@@ -12,6 +12,7 @@ import {
   scheduleCloudSync,
   uploadMediaToCloud,
 } from "./src/cloud_sync.mjs";
+import { getMailerProvider, sendResetCodeEmail } from "./src/mailer.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = __dirname;
@@ -364,6 +365,7 @@ function renderIndexWithMeta(pathname) {
     "/3d": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场与 3D 世界画廊" },
     "/admin": { title: `管理员后台 - ${cfg.siteName}`, desc: "账号管理、内容审核与站点配置" },
     "/profile": { title: `个人中心 - ${cfg.siteName}`, desc: "个人简介、萌系装扮与印记" },
+    "/forgot-password": { title: `找回密码 - ${cfg.siteName}`, desc: "通过注册邮箱验证码重置账号密码" },
     "/legal/terms": { title: `服务条款 - ${cfg.siteName}`, desc: "平台使用与数字内容条款" },
     "/legal/privacy": { title: `隐私政策 - ${cfg.siteName}`, desc: "用户数据与 Cookie 隐私保护说明" },
     "/legal/refund": { title: `退款政策 - ${cfg.siteName}`, desc: "数字作品退款规则" },
@@ -413,7 +415,7 @@ const server = http.createServer(async (req, res) => {
     res._debounceCloudSync = pathname === "/api/playtime/heartbeat";
 
     if (pathname === "/healthz" && method === "GET") {
-      return sendJson(res, 200, { ok: true, storage: getCloudStatus() });
+      return sendJson(res, 200, { ok: true, storage: getCloudStatus(), mailer: getMailerProvider() });
     }
 
     if (pathname === "/robots.txt" && method === "GET") {
@@ -614,6 +616,70 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
+    if (pathname === "/api/auth/forgot-password/send" && method === "POST") {
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!email.includes("@") || email.length < 5) {
+        return sendJson(res, 400, { error: "请输入有效的注册邮箱" });
+      }
+      const user = db.prepare("SELECT id, email, nickname, status FROM users WHERE LOWER(email) = ?").get(email);
+      if (!user) return sendJson(res, 404, { error: "该邮箱尚未注册，请核对邮箱或联系站长" });
+      if (user.status === "banned") return sendJson(res, 403, { error: "该账号已被封禁，无法重置密码" });
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const last = db.prepare("SELECT created_at FROM password_reset_codes WHERE LOWER(email) = ? ORDER BY id DESC LIMIT 1").get(email);
+      if (last && nowSec - last.created_at < 60) {
+        const retry = 60 - (nowSec - last.created_at);
+        return sendJson(res, 429, { error: `发送太频繁，请 ${retry} 秒后再试`, retry_after_sec: retry });
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+      const codeHash = crypto.createHash("sha256").update(`${email}:${code}`).digest("hex");
+      db.prepare("UPDATE password_reset_codes SET used = 1 WHERE user_id = ? AND used = 0").run(user.id);
+      const info = db.prepare(
+        "INSERT INTO password_reset_codes (user_id, email, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)"
+      ).run(user.id, email, codeHash, nowSec + 600, nowSec);
+
+      try {
+        await sendResetCodeEmail(user.email, user.nickname, code);
+      } catch (err) {
+        db.prepare("UPDATE password_reset_codes SET used = 1 WHERE id = ?").run(info.lastInsertRowid);
+        return sendJson(res, 503, { error: err.message });
+      }
+      return sendJson(res, 200, { ok: true, message: "验证码已发送至您的邮箱，10 分钟内有效", retry_after_sec: 60 });
+    }
+
+    if (pathname === "/api/auth/forgot-password/reset" && method === "POST") {
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const code = String(body.code || "").trim();
+      const newPassword = String(body.newPassword || "");
+      if (!email.includes("@")) return sendJson(res, 400, { error: "请输入有效邮箱" });
+      if (!/^\d{6}$/.test(code)) return sendJson(res, 400, { error: "请输入 6 位数字验证码" });
+      if (newPassword.length < 8) return sendJson(res, 400, { error: "新密码至少 8 位" });
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const row = db.prepare("SELECT * FROM password_reset_codes WHERE LOWER(email) = ? AND used = 0 ORDER BY id DESC LIMIT 1").get(email);
+      if (!row || row.expires_at < nowSec) {
+        return sendJson(res, 400, { error: "验证码已过期或不存在，请重新获取" });
+      }
+      if (row.attempts >= 5) {
+        db.prepare("UPDATE password_reset_codes SET used = 1 WHERE id = ?").run(row.id);
+        return sendJson(res, 429, { error: "错误次数过多，该验证码已作废，请重新获取" });
+      }
+      const expectedHash = crypto.createHash("sha256").update(`${email}:${code}`).digest("hex");
+      const match = crypto.timingSafeEqual(Buffer.from(row.code_hash, "hex"), Buffer.from(expectedHash, "hex"));
+      if (!match) {
+        db.prepare("UPDATE password_reset_codes SET attempts = attempts + 1 WHERE id = ?").run(row.id);
+        return sendJson(res, 400, { error: `验证码不正确，还可尝试 ${Math.max(0, 4 - row.attempts)} 次` });
+      }
+
+      db.prepare("UPDATE password_reset_codes SET used = 1 WHERE id = ?").run(row.id);
+      db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(newPassword), row.user_id);
+      db.prepare("DELETE FROM sessions WHERE user_id = ?").run(row.user_id);
+      return sendJson(res, 200, { ok: true, message: "密码重置成功，请使用新密码登录" });
+    }
+
 function buildUserProfilePayload(targetId, viewerId = null) {
   const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(targetId);
   if (!user) return null;
@@ -741,12 +807,16 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const birthday = String(body.birthday ?? user.birthday ?? "").trim().slice(0, 20);
       const guild_name = String(body.guild_name ?? user.guild_name ?? "贝克街推理社").trim().slice(0, 24);
       const partner_name = String(body.partner_name ?? user.partner_name ?? "").trim().slice(0, 24);
+      const email = body.email !== undefined ? String(body.email).trim().toLowerCase().slice(0, 120) : user.email;
+      if (!email.includes("@") || email.length < 5) return sendJson(res, 400, { error: "请输入有效邮箱地址" });
+      const emailDup = db.prepare("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?").get(email, user.id);
+      if (emailDup) return sendJson(res, 409, { error: "该邮箱已被其他账号使用" });
 
       db.prepare(
         `UPDATE users SET nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
          avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ?,
-         gender = ?, birthday = ?, guild_name = ?, partner_name = ? WHERE id = ?`
-      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, user.id);
+         gender = ?, birthday = ?, guild_name = ?, partner_name = ?, email = ? WHERE id = ?`
+      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, user.id);
 
       const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
       return sendJson(res, 200, { user: updated });

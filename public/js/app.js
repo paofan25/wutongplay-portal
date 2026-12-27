@@ -300,6 +300,7 @@ async function renderHome() {
           <input class="input-field" name="account" placeholder="用户名或邮箱" required />
           <input class="input-field" name="password" type="password" placeholder="密码" required />
           <button type="submit" class="btn btn-primary" style="width:100%;">登录</button>
+          <div style="text-align:right;"><a href="/forgot-password" data-nav style="font-size:12px;color:var(--ink-soft);">忘记密码？</a></div>
         </form>
       </div>
     `;
@@ -1106,6 +1107,74 @@ function renderLegalPage(type) {
   document.getElementById("main-content").innerHTML = `<div class="container section-block"><div class="white-card"><h1>${titles[type] || "条款"}</h1><p>本站点（${esc(cfg.domain)}）由 ${esc(cfg.studioName)} 运营，客服邮箱：${esc(cfg.supportEmail)}。</p></div></div>`;
 }
 
+function renderForgotPasswordPage() {
+  document.getElementById("main-content").innerHTML = `
+    <div class="container section-block" style="max-width:440px;">
+      <div class="white-card">
+        <h1 style="margin-top:0;font-size:21px;">邮箱验证码找回密码</h1>
+        <p style="font-size:13px;color:var(--ink-soft);margin-top:0;">输入您注册时绑定的邮箱，获取 6 位验证码后即可重置密码。</p>
+        <form id="forgot-reset-form" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;gap:8px;">
+            <input class="input-field" id="fp-email" name="email" type="email" placeholder="注册邮箱" required style="flex:1;" />
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-send-code" style="white-space:nowrap;">获取验证码</button>
+          </div>
+          <input class="input-field" name="code" inputmode="numeric" maxlength="6" placeholder="6 位邮箱验证码" required />
+          <input class="input-field" name="newPassword" type="password" minlength="8" placeholder="新密码 (至少 8 位)" required />
+          <input class="input-field" name="confirmPassword" type="password" minlength="8" placeholder="确认新密码" required />
+          <button class="btn btn-primary" type="submit">确认重置密码</button>
+        </form>
+        <div style="margin-top:12px;font-size:13px;">
+          <a href="/login" data-nav style="color:var(--ink-soft);">${svgIcon("arrowLeft", 13)} 返回登录</a>
+        </div>
+      </div>
+    </div>
+  `;
+
+  let cdTimer = null;
+  const sendBtn = document.getElementById("btn-send-code");
+  const emailInput = document.getElementById("fp-email");
+  sendBtn.onclick = async () => {
+    const email = emailInput.value.trim();
+    if (!email.includes("@")) return toast("请先输入有效的注册邮箱");
+    sendBtn.disabled = true;
+    try {
+      const res = await api("/api/auth/forgot-password/send", { method: "POST", body: JSON.stringify({ email }) });
+      toast(res.message || "验证码已发送");
+      let left = res.retry_after_sec || 60;
+      sendBtn.textContent = `${left}s 后重发`;
+      cdTimer = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(cdTimer);
+          sendBtn.disabled = false;
+          sendBtn.textContent = "获取验证码";
+        } else {
+          sendBtn.textContent = `${left}s 后重发`;
+        }
+      }, 1000);
+    } catch (err) {
+      toast(err.message);
+      sendBtn.disabled = false;
+    }
+  };
+
+  document.getElementById("forgot-reset-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const newPassword = fd.get("newPassword");
+    if (newPassword !== fd.get("confirmPassword")) return toast("两次输入的新密码不一致");
+    try {
+      const res = await api("/api/auth/forgot-password/reset", {
+        method: "POST",
+        body: JSON.stringify({ email: fd.get("email"), code: fd.get("code"), newPassword }),
+      });
+      toast(res.message || "密码重置成功！");
+      if (cdTimer) clearInterval(cdTimer);
+      navigate("/login");
+    } catch (err) { toast(err.message); }
+  };
+}
+
 function renderAuthPage(mode) {
   document.getElementById("main-content").innerHTML = `
     <div class="container section-block" style="max-width:440px;">
@@ -1115,6 +1184,7 @@ function renderAuthPage(mode) {
           ${mode === "register" ? `<input class="input-field" name="username" placeholder="用户名 (3-24位)" required /><input class="input-field" name="nickname" placeholder="昵称" required /><input class="input-field" name="email" type="email" placeholder="邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码 (至少6位)" required />` : `<input class="input-field" name="account" placeholder="用户名或邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码" required />`}
           <button class="btn btn-primary" type="submit">${mode === "register" ? "注册并登录" : "登录"}</button>
         </form>
+        ${mode === "login" ? `<div style="margin-top:12px;text-align:right;"><a href="/forgot-password" data-nav style="font-size:13px;color:var(--accent);">忘记密码？通过邮箱找回</a></div>` : ""}
       </div>
     </div>
   `;
@@ -1411,6 +1481,7 @@ async function renderProfilePage(publicUsername = null) {
         <form id="profile-form" style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
           <div class="grid-2" style="gap:10px;">
             <label style="font-size:12.5px;">昵称 <input class="input-field" name="nickname" value="${esc(u.nickname)}" /></label>
+            <label style="font-size:12.5px;">绑定邮箱（用于找回密码） <input class="input-field" name="email" type="email" value="${esc(u.email || "")}" /></label>
             <label style="font-size:12.5px;">佩戴称号
               <select class="input-field" name="equipped_title">
                 ${(state.titlesCatalog || ["见习小侦探", "王牌推理官", "创世馆长"]).map((t) => `<option value="${esc(t)}" ${u.equipped_title === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
@@ -1689,6 +1760,7 @@ function renderRoute() {
   if (p === "/legal/refund") return renderLegalPage("refund");
   if (p === "/login") return renderAuthPage("login");
   if (p === "/register") return renderAuthPage("register");
+  if (p === "/forgot-password") return renderForgotPasswordPage();
   if (p === "/profile") return renderProfilePage();
   const um = p.match(/^\/user\/([^/]+)$/);
   if (um) return renderProfilePage(um[1]);
