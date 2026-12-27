@@ -11,16 +11,18 @@ import { renderAdminPage } from "./admin.js";
 const state = {
   siteConfig: {},
   user: null,
+  checkedInToday: false,
   stats: {},
+  boards: [],
   announcements: [],
+  recentFootprints: [],
+  vrcWorlds: [],
   topScores: [],
-  recentGallery: [],
   chibiRoles: [],
   badgesCatalog: [],
   framesCatalog: [],
   themesCatalog: [],
   games: [],
-  boards: [],
 };
 
 async function api(url, opts = {}) {
@@ -58,14 +60,40 @@ function esc(s) {
 
 function avatarHtml(u, size = 38) {
   const frameClass = `frame-${u?.avatar_frame || "starlight"}`;
-  const src = u?.avatar_url || "/assets/kawaii/roles/role_1.svg";
+  const src = u?.avatar_url || "/assets/kawaii/roles/role_1.png";
   return `<span class="avatar-img-wrap ${frameClass}" style="width:${size}px;height:${size}px;"><img src="${esc(src)}" alt="avatar" /></span>`;
 }
 
 function openLightbox(url) {
   const root = document.getElementById("modal-root");
-  root.innerHTML = `<div class="modal-backdrop" id="lb-bg"><img src="${esc(url)}" style="max-width:92vw;max-height:88vh;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,0.6);" /></div>`;
+  root.innerHTML = `<div class="modal-backdrop" id="lb-bg"><img src="${esc(url)}" style="max-width:92vw;max-height:88vh;border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,0.6);" /></div>`;
   document.getElementById("lb-bg").onclick = () => (root.innerHTML = "");
+}
+
+function openPanoramaModal(title, panoUrl) {
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `
+    <div class="modal-backdrop" id="pano-bg">
+      <div class="modal-box" style="max-width:900px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 style="margin:0;">🌀 360° 全景沉浸预览 · ${esc(title)}（鼠标左右拖拽旋转视角）</h3>
+          <button class="btn btn-sm btn-outline" id="pano-close">✕ 关闭</button>
+        </div>
+        <div class="pano-viewer" id="pano-box" style="background-image:url('${esc(panoUrl)}');background-position:0px 50%;"></div>
+      </div>
+    </div>
+  `;
+  document.getElementById("pano-close").onclick = () => (root.innerHTML = "");
+  const box = document.getElementById("pano-box");
+  let dragging = false, startX = 0, posX = 0;
+  box.onmousedown = (e) => { dragging = true; startX = e.clientX; };
+  window.onmouseup = () => { dragging = false; };
+  window.onmousemove = (e) => {
+    if (!dragging) return;
+    posX += e.clientX - startX;
+    startX = e.clientX;
+    box.style.backgroundPosition = `${posX}px 50%`;
+  };
 }
 
 async function uploadImageFile(file) {
@@ -90,17 +118,16 @@ async function uploadImageFile(file) {
 function renderHeader() {
   const p = window.location.pathname;
   const navLeft = [
-    { path: "/", label: "官网首页" },
-    { path: "/games", label: "游戏大厅" },
-    { path: "/play", label: "在线游乐" },
+    { path: "/", label: "社区主页" },
+    { path: "/footprints", label: "印迹广场" },
+    { path: "/forum", label: "论坛板块" },
   ];
   const navRight = [
-    { path: "/forum", label: "推理论坛" },
-    { path: "/store", label: "正版商店" },
-    { path: "/support", label: "客服中心" },
+    { path: "/vrc", label: "VRC 地图" },
+    { path: "/arcade", label: "3D与小游戏" },
   ];
   if (state.user && state.user.role === "admin") {
-    navRight.push({ path: "/admin", label: "🛡️ 管理后台" });
+    navRight.push({ path: "/admin", label: "🛡️ 后台" });
   }
 
   document.getElementById("site-header").innerHTML = `
@@ -110,7 +137,7 @@ function renderHeader() {
       </div>
       <a href="/" data-nav class="brand-emblem">
         <span class="brand-title">${esc(state.siteConfig.siteName || "梧桐推理游研社")}</span>
-        <span class="brand-sub">聪明人的萌系派对 · 游戏分发</span>
+        <span class="brand-sub">同好论坛 · 印迹</span>
       </a>
       <div class="nav-group">
         ${navRight.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p.startsWith(n.path) ? "active" : ""}">${n.label}</a>`).join("")}
@@ -128,34 +155,34 @@ function renderFooter() {
   const cfg = state.siteConfig;
   document.getElementById("site-footer").innerHTML = `
     <div class="container">
-      <div>抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</div>
+      <div>${esc(cfg.tagline || "推理同好论坛 · 印迹动态 · VRChat 地图与自研 3D/2D 作品分享")}</div>
       <div class="footer-links">
-        <a href="/legal/terms" data-nav>服务条款 (Terms of Service)</a>
+        <a href="/store" data-nav>☕ 支持创作与作品合集</a>
         <span>|</span>
-        <a href="/legal/privacy" data-nav>隐私政策 (Privacy Policy)</a>
+        <a href="/legal/terms" data-nav>服务条款</a>
         <span>|</span>
-        <a href="/legal/refund" data-nav>退款政策 (Refund Policy)</a>
+        <a href="/legal/privacy" data-nav>隐私政策</a>
         <span>|</span>
-        <a href="/support" data-nav>客服中心 (${esc(cfg.supportEmail || "support@yourdomain.com")})</a>
+        <a href="/legal/refund" data-nav>退款政策</a>
+        <span>|</span>
+        <a href="/support" data-nav>联系我们 (${esc(cfg.supportEmail || "support@wutongplay.top")})</a>
       </div>
-      <div>${esc(cfg.studioName || "梧桐独立游戏工作室")} · 域名: ${esc(cfg.domain || "yourdomain.com")} · ${esc(cfg.icpNumber || "待备案")}</div>
+      <div>${esc(cfg.studioName || "梧桐独立游戏工作室")} · ${esc(cfg.domain || "wutongplay.top")}</div>
     </div>
   `;
 }
 
-function renderHome() {
-  const featured = state.games.filter((g) => g.featured).slice(0, 4);
-  const gamesToShow = featured.length >= 4 ? featured : state.games.slice(0, 4);
-  let newsTab = "all";
-  let slideIdx = 0;
-  let activeRoleIdx = 0;
+async function renderHome() {
+  let activeBoard = "";
+  let sortMode = "latest";
+  let showComposer = false;
+  const postsRes = await api("/api/forum/posts");
+  let allPosts = postsRes.posts;
 
-  const slides = gamesToShow.map((g) => ({
-    img: g.cover_url,
-    title: g.title_zh,
-    sub: `${g.collection} · ${g.playtime}`,
-    slug: g.slug,
-  }));
+  let myBadges = [];
+  if (state.user) {
+    try { myBadges = JSON.parse(state.user.badges_json || "[]"); } catch {}
+  }
 
   const loginCardHtml = state.user
     ? `
@@ -165,22 +192,20 @@ function renderHome() {
             ${avatarHtml(state.user, 42)}
             <div>
               <div>${esc(state.user.nickname)} <span class="title-chip">${esc(state.user.equipped_title || "见习小侦探")}</span></div>
-              <small style="color:var(--ink-soft);font-family:var(--font-mono);">PTS ${state.user.points} · @${esc(state.user.username)}</small>
+              <small style="color:var(--ink-soft);font-family:var(--font-mono);">PTS ${state.user.points} · 印记 ${myBadges.length}/10</small>
             </div>
           </div>
         </div>
         <div class="login-actions-row">
-          <a href="/play" data-nav class="btn btn-sm btn-gold cut-pill">⚡ 立即开玩</a>
-          <a href="/forum" data-nav class="btn btn-sm btn-blue cut-pill">💬 推理论坛</a>
-          <a href="/profile" data-nav class="btn btn-sm btn-outline">✨ 个人装扮</a>
-          ${state.user.role === "admin" ? `<a href="/admin" data-nav class="btn btn-sm btn-dark">🛡️ 管理后台</a>` : `<button class="btn btn-sm btn-outline" id="btn-logout-home">退出登录</button>`}
+          <button class="btn btn-sm ${state.checkedInToday ? "btn-outline" : "btn-gold"}" id="btn-checkin">${state.checkedInToday ? "☀️ 今日已签到 ✓" : "☀️ 每日签到 +15"}</button>
+          <a href="/profile" data-nav class="btn btn-sm btn-blue">✨ 个人与印记</a>
         </div>
       </div>
     `
     : `
       <div class="login-panel cut-br">
         <div class="login-panel-title">
-          <span>玩家通行证 · 快速登录</span>
+          <span>社员通行证 · 登录</span>
           <small style="color:var(--ink-soft);font-family:var(--font-mono);">admin / Admin123456!</small>
         </div>
         <form id="home-login-form" class="login-form-row">
@@ -191,271 +216,450 @@ function renderHome() {
           <button type="submit" class="btn-gold-tall">登录</button>
         </form>
         <div class="login-actions-row">
-          <a href="/store" data-nav class="btn btn-sm btn-blue">¥ 快速充值</a>
-          <a href="/register" data-nav class="btn btn-sm btn-outline">👤 立即注册</a>
+          <a href="/register" data-nav class="btn btn-sm btn-blue">👤 注册入社</a>
+          <a href="/footprints" data-nav class="btn btn-sm btn-outline">🐾 逛印迹广场</a>
         </div>
       </div>
     `;
 
-  const galleryItems = state.recentGallery.length
-    ? state.recentGallery
-    : gamesToShow.map((g) => ({ url: g.cover_url, title: g.title_zh, slug: g.slug }));
+  function drawHome() {
+    const shownPosts = activeBoard ? allPosts.filter((p) => p.board_slug === activeBoard) : allPosts;
+    const sortedPosts = sortMode === "hot"
+      ? [...shownPosts].sort((a, b) => (b.likes_count * 3 + b.replies_count * 2) - (a.likes_count * 3 + a.replies_count * 2))
+      : shownPosts;
 
-  const firstGame = gamesToShow[0];
-  const restGames = gamesToShow.slice(1, 4);
-
-  document.getElementById("main-content").innerHTML = `
-    <section class="hero-banner">
-      <div class="container grid-12" style="align-items:center;">
-        <div class="span-7">
-          <div class="hero-eyebrow">ISSUE 01 // 萌系推理 × 独立游戏分发档案</div>
-          <h1 class="hero-headline">聪明人的<span>萌系游戏厅</span></h1>
-          <p class="hero-sub">集结 ${state.stats.totalGames || 0} 款自研 2D/3D 独立游戏与经典网页推理派对。即点即玩、正版下载、萌系角色装扮与玩家社区一站直达。</p>
-          <div class="hero-mono-strip">
-            <span>NO.01 // 收录 ${state.stats.totalGames || 0} 款作品</span>
-            <span>NO.02 // WEBGL ${state.stats.webglGames || 0} 款即玩</span>
-            <span>NO.03 // 社区 ${state.stats.posts || 0} 篇讨论</span>
-          </div>
-          <div class="hero-cta-row">
-            <a href="/play" data-nav class="btn btn-gold cut-pill">⚡ 在线游乐场（免下载）</a>
-            <a href="/games" data-nav class="btn btn-dark cut-pill">📦 浏览全部自研游戏</a>
-          </div>
-        </div>
-        <div class="span-5">
-          <div class="hero-stage cut-br">
-            <img src="/assets/kawaii/hero_chiffon_cutout.png" alt="戚风看板娘" class="hero-cutout" />
-            ${loginCardHtml}
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section-wrap">
-      <div class="watermark-num">01</div>
-      <div class="container">
-        <div class="ruler-head">
-          <span class="ruler-index">01</span>
-          <h2 class="ruler-title">精选展映与案件简报</h2>
-          <div class="ruler-line"></div>
-          <a href="/forum" data-nav style="font-size:13px;font-weight:800;color:var(--sky);">进入推理论坛 →</a>
-        </div>
-        <div class="grid-12">
-          <div class="span-7 sheet-panel cut-br" style="padding:0;overflow:hidden;">
-            <div class="carousel-art">
-              <img id="car-img" src="${esc(slides[0]?.img || "/assets/kawaii/hero_chiffon_cutout.png")}" alt="carousel" />
+    document.getElementById("main-content").innerHTML = `
+      <section class="hero-banner" style="padding:22px 0;">
+        <div class="container grid-12" style="align-items:center;">
+          <div class="span-7">
+            <div class="hero-eyebrow">WUTONG COMMUNITY // 贝克街式同好推理社区</div>
+            <h1 class="hero-headline" style="font-size:36px;">梧桐推理<span>同好论坛</span></h1>
+            <p class="hero-sub">分享推理脑洞、日常印迹打卡、收集社员印记，顺便一起逛自建 VRChat 地图与 3D 小空间。</p>
+            <div class="hero-cta-row">
+              <button class="btn btn-gold cut-pill" id="btn-toggle-compose">✍️ 立即发帖</button>
+              <a href="/footprints" data-nav class="btn btn-berry cut-pill">🐾 写一条印迹</a>
+              <a href="/vrc" data-nav class="btn btn-outline">🌐 VRC 地图馆</a>
+              <a href="/arcade" data-nav class="btn btn-outline">🧊 3D与小游戏</a>
             </div>
-            <div class="carousel-bar">
+          </div>
+          <div class="span-5">
+            <div class="hero-stage cut-br" style="min-height:220px;">
+              <img src="/assets/kawaii/hero_chiffon_cutout.png" alt="戚风看板娘" class="hero-cutout" style="width:170px;top:-28px;" />
+              ${loginCardHtml}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-wrap">
+        <div class="container grid-12">
+          <!-- Left 8 Cols: Primary Forum -->
+          <div class="span-8">
+            <div class="sheet-panel" style="margin-bottom:16px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+                <div class="tab-pills">
+                  <button class="tab-pill ${activeBoard === "" ? "active" : ""}" data-hboard="">全部 (${allPosts.length})</button>
+                  ${state.boards.map((b) => `<button class="tab-pill ${activeBoard === b.slug ? "active" : ""}" data-hboard="${esc(b.slug)}">${esc(b.icon)} ${esc(b.name)}</button>`).join("")}
+                </div>
+                <div class="tab-pills">
+                  <button class="tab-pill ${sortMode === "latest" ? "active" : ""}" data-hsort="latest">最新</button>
+                  <button class="tab-pill ${sortMode === "hot" ? "active" : ""}" data-hsort="hot">热门</button>
+                </div>
+              </div>
+
+              ${
+                showComposer
+                  ? `
+                <form id="inline-post-form" style="background:var(--paper-alt);padding:14px;border:1.5px solid var(--ink);margin-bottom:14px;display:flex;flex-direction:column;gap:8px;">
+                  <div style="display:flex;gap:8px;">
+                    <select class="input-field" name="board_slug" style="max-width:180px;">${state.boards.map((b) => `<option value="${esc(b.slug)}">${esc(b.name)}</option>`).join("")}</select>
+                    <input class="input-field" name="title" placeholder="帖子标题..." required />
+                  </div>
+                  <textarea class="input-field" name="content" rows="3" placeholder="写下你的推理、日常或分享..." required></textarea>
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                    <input type="file" id="inline-post-img" accept="image/*" style="font-size:12px;" />
+                    <div style="display:flex;gap:6px;">
+                      <button class="btn btn-sm btn-gold" type="submit">发布帖子 (+10积分)</button>
+                      <button class="btn btn-sm btn-outline" type="button" id="cancel-inline-post">收起</button>
+                    </div>
+                  </div>
+                </form>`
+                  : ""
+              }
+
               <div>
-                <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--berry);font-weight:700;" id="car-idx">NO.01 / 0${slides.length}</div>
-                <strong id="car-title" style="font-family:var(--font-display);font-size:17px;">${esc(slides[0]?.title || "精选作品")}</strong>
-                <div id="car-sub" style="font-size:12.5px;color:var(--ink-soft);">${esc(slides[0]?.sub || "")}</div>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;">
-                ${slides.map((_, i) => `<button class="btn btn-sm ${i === 0 ? "btn-dark" : "btn-outline"}" data-slide-dot="${i}">0${i + 1}</button>`).join("")}
-                <button class="btn btn-sm btn-gold" id="car-go">详情 →</button>
+                ${sortedPosts
+                  .slice(0, 14)
+                  .map(
+                    (p) => `
+                  <div class="post-row" data-open-post="${p.id}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                      <strong style="font-size:15.5px;">${p.is_pinned ? "📌 " : ""}${esc(p.title)}</strong>
+                      <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-soft);">👍 ${p.likes_count} · 💬 ${p.replies_count}</span>
+                    </div>
+                    <div style="font-size:13px;color:var(--ink-soft);margin:4px 0 6px;">${esc((p.content || "").slice(0, 88))}${(p.content || "").length > 88 ? "..." : ""}</div>
+                    <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-soft);">
+                      ${avatarHtml(p, 22)} <strong>${esc(p.author_name)}</strong>
+                      <span class="title-chip">${esc(p.equipped_title || "社员")}</span>
+                      <span>[${esc(p.board_name)}] · ${esc(p.created_at)}</span>
+                    </div>
+                  </div>`
+                  )
+                  .join("")}
               </div>
             </div>
           </div>
 
-          <div class="span-5 sheet-panel">
-            <div class="card-header">
-              <div class="tab-pills" id="news-tabs">
-                <button class="tab-pill active" data-ntab="all">综合</button>
-                <button class="tab-pill" data-ntab="announcements">公告</button>
-                <button class="tab-pill" data-ntab="deduction">推理</button>
-                <button class="tab-pill" data-ntab="guides">攻略</button>
+          <!-- Right 4 Cols: 印迹 + 印记 + VRC & 3D 辅助 -->
+          <div class="span-4" style="display:flex;flex-direction:column;gap:16px;">
+            <div class="sheet-panel tint-berry">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <strong style="font-family:var(--font-display);font-size:16px;">🐾 社员印迹动态</strong>
+                <a href="/footprints" data-nav style="font-size:12px;color:var(--berry);font-weight:700;">全部印迹 →</a>
               </div>
-            </div>
-            <div id="news-tab-body"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section-wrap">
-      <div class="watermark-num">02</div>
-      <div class="container">
-        <div class="ruler-head">
-          <span class="ruler-index">02</span>
-          <h2 class="ruler-title">梧桐角色志与玩家晒图</h2>
-          <div class="ruler-line"></div>
-          <a href="/profile" data-nav style="font-size:13px;font-weight:800;color:var(--sky);">个人装扮中心 →</a>
-        </div>
-        <div class="grid-12">
-          <div class="span-5 sheet-panel tint-sky">
-            <div id="role-spotlight-box"></div>
-            <div class="role-mini-grid">
-              ${state.chibiRoles
+              <form id="quick-fp-form" style="display:flex;gap:6px;margin-bottom:10px;">
+                <input class="input-field" name="content" placeholder="留下一条此刻的印迹..." required />
+                <button class="btn btn-sm btn-berry" type="submit">发布</button>
+              </form>
+              ${state.recentFootprints
+                .slice(0, 4)
                 .map(
-                  (r, i) => `
-                <div class="role-mini ${i === 0 ? "active" : ""}" data-role-idx="${i}">
-                  <img src="${esc(r.url)}" alt="${esc(r.name)}" />
-                  <span>${esc((r.name.split("·")[0] || r.name).trim())}</span>
+                  (f) => `
+                <div class="fp-card">
+                  <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+                    <strong>${esc(f.nickname)}</strong>
+                    <span class="fp-mood">${esc(f.mood)}</span>
+                  </div>
+                  <div style="font-size:13px;color:var(--ink);">${esc(f.content)}</div>
                 </div>`
                 )
                 .join("")}
             </div>
-          </div>
 
-          <div class="span-7 sheet-panel" style="position:relative;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-              <strong style="font-family:var(--font-display);font-size:16px;">📸 玩家晒图与实机画廊</strong>
-              <span class="stamp-seal" id="btn-go-share" style="position:absolute;top:-18px;right:14px;">我要<br>晒图发帖</span>
-            </div>
-            <div class="bento-gallery">
-              <div class="bento-main" data-lightbox="${esc(galleryItems[0]?.url || "")}">
-                <img src="${esc(galleryItems[0]?.url || "")}" alt="${esc(galleryItems[0]?.title || "gallery")}" />
+            <div class="sheet-panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <strong style="font-family:var(--font-display);font-size:16px;">🏅 社员印记 (${myBadges.length}/10)</strong>
+                <a href="/footprints" data-nav style="font-size:12px;color:var(--sky);font-weight:700;">图鉴 →</a>
               </div>
-              <div class="bento-side">
-                <div class="bento-sub" data-lightbox="${esc(galleryItems[1]?.url || galleryItems[0]?.url || "")}">
-                  <img src="${esc(galleryItems[1]?.url || galleryItems[0]?.url || "")}" alt="gallery 2" />
-                </div>
-                <div class="bento-sub" data-lightbox="${esc(galleryItems[2]?.url || galleryItems[0]?.url || "")}">
-                  <img src="${esc(galleryItems[2]?.url || galleryItems[0]?.url || "")}" alt="gallery 3" />
-                </div>
+              <div class="seal-grid">
+                ${state.badgesCatalog
+                  .map((b) => {
+                    const has = myBadges.includes(b.id);
+                    return `<div class="seal-item ${has ? "unlocked" : "locked"}" title="${esc(b.desc)}"><span style="font-size:18px;">${b.icon}</span><span>${esc(b.name.slice(0, 4))}</span></div>`;
+                  })
+                  .join("")}
               </div>
             </div>
+
+            <div class="sheet-panel tint-sky">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <strong style="font-family:var(--font-display);font-size:16px;">🌐 VRC 地图 & 3D 辅助</strong>
+                <a href="/vrc" data-nav style="font-size:12px;color:var(--sky);font-weight:700;">全部 →</a>
+              </div>
+              ${state.vrcWorlds
+                .slice(0, 2)
+                .map(
+                  (w) => `
+                <div style="display:flex;gap:10px;align-items:center;background:#fff;padding:8px;border:1px solid var(--border-ink);margin-bottom:8px;">
+                  <img src="${esc(w.cover_url)}" style="width:68px;height:46px;object-fit:cover;" />
+                  <div style="flex:1;min-width:0;">
+                    <div style="font-weight:700;font-size:13px;">${esc(w.title)}</div>
+                    <a href="/vrc" data-nav style="font-size:11.5px;color:var(--sky);">进入地图 / 360°全景 →</a>
+                  </div>
+                </div>`
+                )
+                .join("")}
+              <a href="/arcade" data-nav class="btn btn-sm btn-dark" style="width:100%;">🧊 打开 3D 展厅与小游戏</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+
+    document.getElementById("btn-toggle-compose").onclick = () => {
+      if (!state.user) return navigate("/login");
+      showComposer = !showComposer;
+      drawHome();
+    };
+    const cancelBtn = document.getElementById("cancel-inline-post");
+    if (cancelBtn) cancelBtn.onclick = () => { showComposer = false; drawHome(); };
+
+    const inlineForm = document.getElementById("inline-post-form");
+    if (inlineForm) {
+      inlineForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(inlineForm);
+        const file = document.getElementById("inline-post-img").files[0];
+        const images = file ? [await uploadImageFile(file)] : [];
+        const res = await api("/api/forum/posts", {
+          method: "POST",
+          body: JSON.stringify({ board_slug: fd.get("board_slug"), title: fd.get("title"), content: fd.get("content"), images }),
+        });
+        toast("发帖成功！积分 +10");
+        navigate(`/forum/${res.post.id}`);
+      };
+    }
+
+    document.getElementById("quick-fp-form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!state.user) return navigate("/login");
+      const content = new FormData(e.target).get("content");
+      const res = await api("/api/footprints", { method: "POST", body: JSON.stringify({ content }) });
+      state.recentFootprints.unshift(res.footprint);
+      toast("印迹已发布！解锁「留下印迹」印记");
+      drawHome();
+    };
+
+    const checkinBtn = document.getElementById("btn-checkin");
+    if (checkinBtn) {
+      checkinBtn.onclick = async () => {
+        const res = await api("/api/checkin", { method: "POST" });
+        state.checkedInToday = true;
+        state.user.points = res.points;
+        toast(res.alreadyCheckedIn ? "今天已经签过到啦" : "签到成功！积分 +15，解锁「晨光打卡」印记");
+        renderHome();
+      };
+    }
+
+    document.querySelectorAll("[data-hboard]").forEach((b) => (b.onclick = () => { activeBoard = b.dataset.hboard; drawHome(); }));
+    document.querySelectorAll("[data-hsort]").forEach((b) => (b.onclick = () => { sortMode = b.dataset.hsort; drawHome(); }));
+    document.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
+
+    const loginForm = document.getElementById("home-login-form");
+    if (loginForm) {
+      loginForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(loginForm);
+        try {
+          const res = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ account: fd.get("account"), password: fd.get("password") }) });
+          state.user = res.user;
+          toast(`欢迎回来，${res.user.nickname}！`);
+          renderHeader();
+          renderHome();
+        } catch (err) { toast(err.message); }
+      };
+    }
+  }
+  drawHome();
+}
+
+async function renderFootprintsPage() {
+  const data = await api("/api/footprints");
+  let myBadges = [];
+  if (state.user) { try { myBadges = JSON.parse(state.user.badges_json || "[]"); } catch {} }
+
+  document.getElementById("main-content").innerHTML = `
+    <div class="container section-block grid-12">
+      <div class="span-8">
+        <div class="sheet-panel" style="margin-bottom:16px;">
+          <h1 style="margin:0 0 10px;font-size:22px;">🐾 印迹广场（社员动态）</h1>
+          <form id="fp-page-form" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select class="input-field" name="mood" style="max-width:140px;">
+                <option>☕ 摸鱼</option><option>🔍 推理中</option><option>🌐 VRC打卡</option><option>🧊 3D漫游</option><option>💡 脑洞</option>
+              </select>
+              <input class="input-field" name="location_tag" placeholder="所在地点/作品标签（可选）" style="max-width:220px;" />
+            </div>
+            <textarea class="input-field" name="content" rows="2" placeholder="${state.user ? "记录此刻的想法、推理灵感或游玩截图..." : "请先登录后发布印迹"}" required></textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <input type="file" id="fp-img-input" accept="image/*" style="font-size:12px;" />
+              <button class="btn btn-sm btn-berry" type="submit">发布印迹 (+5积分)</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="fp-list">
+          ${data.footprints
+            .map(
+              (f) => `
+            <div class="sheet-panel" style="margin-bottom:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  ${avatarHtml(f, 34)}
+                  <a href="/user/${esc(f.username)}" data-nav style="font-weight:700;">${esc(f.nickname)}</a>
+                  <span class="fp-mood">${esc(f.mood)}</span>
+                  ${f.location_tag ? `<small style="color:var(--sky);">📍 ${esc(f.location_tag)}</small>` : ""}
+                </div>
+                <small style="color:var(--ink-soft);">${esc(f.created_at)}</small>
+              </div>
+              <p style="margin:0 0 8px;">${esc(f.content)}</p>
+              ${f.image_url ? `<img src="${esc(f.image_url)}" data-lightbox="${esc(f.image_url)}" style="max-height:180px;border-radius:8px;margin-bottom:8px;cursor:pointer;" />` : ""}
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button class="btn btn-sm ${f.likedByMe ? "btn-gold" : "btn-outline"}" data-fp-like="${f.id}">🐾 踩一脚 (${f.likes_count})</button>
+                ${state.user && (state.user.id === f.user_id || state.user.role === "admin") ? `<button class="btn btn-sm btn-danger" data-fp-del="${f.id}">删除</button>` : ""}
+              </div>
+              <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-ink);">
+                ${(f.comments || []).map((c) => `<div style="font-size:13px;margin-bottom:4px;"><strong>${esc(c.nickname)}：</strong>${esc(c.content)}</div>`).join("")}
+                <form class="fp-c-form" data-fp-cid="${f.id}" style="display:flex;gap:6px;margin-top:6px;">
+                  <input class="input-field" name="content" placeholder="回复这条印迹..." style="padding:5px 8px;font-size:12.5px;" required />
+                  <button class="btn btn-sm btn-blue" type="submit">回复</button>
+                </form>
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+
+      <div class="span-4">
+        <div class="sheet-panel">
+          <h2 style="margin-top:0;font-size:18px;">🏅 推理社印记图鉴 (${myBadges.length}/10)</h2>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${state.badgesCatalog
+              .map((b) => {
+                const has = myBadges.includes(b.id);
+                return `
+                <div style="display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--border-ink);background:${has ? "#FFFDF9" : "#f1f5f9"};opacity:${has ? 1 : 0.6};">
+                  <span style="font-size:22px;">${b.icon}</span>
+                  <div style="flex:1;">
+                    <div style="font-weight:700;font-size:13.5px;">${esc(b.name)} ${has ? "✅" : "🔒"}</div>
+                    <div style="font-size:12px;color:var(--ink-soft);">${esc(b.desc)}</div>
+                  </div>
+                </div>`;
+              })
+              .join("")}
           </div>
         </div>
       </div>
-    </section>
+    </div>
+  `;
 
-    <section class="section-wrap">
-      <div class="watermark-num">03</div>
-      <div class="container">
-        <div class="ruler-head">
-          <span class="ruler-index">03</span>
-          <h2 class="ruler-title">自研游戏矩阵分发</h2>
-          <div class="ruler-line"></div>
-          <a href="/games" data-nav class="btn btn-sm btn-dark cut-pill">查看全部 ${state.stats.totalGames || 0} 款 →</a>
+  document.getElementById("fp-page-form").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!state.user) return navigate("/login");
+    const fd = new FormData(e.target);
+    const file = document.getElementById("fp-img-input").files[0];
+    const image_url = file ? await uploadImageFile(file) : "";
+    await api("/api/footprints", {
+      method: "POST",
+      body: JSON.stringify({ mood: fd.get("mood"), location_tag: fd.get("location_tag"), content: fd.get("content"), image_url }),
+    });
+    toast("印迹发布成功！");
+    renderFootprintsPage();
+  };
+  document.querySelectorAll("[data-fp-like]").forEach((b) => (b.onclick = async () => { await api(`/api/footprints/${b.dataset.fpLike}/like`, { method: "POST" }); renderFootprintsPage(); }));
+  document.querySelectorAll("[data-fp-del]").forEach((b) => (b.onclick = async () => { await api(`/api/footprints/${b.dataset.fpDel}`, { method: "DELETE" }); renderFootprintsPage(); }));
+  document.querySelectorAll(".fp-c-form").forEach((f) => {
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!state.user) return navigate("/login");
+      await api(`/api/footprints/${f.dataset.fpCid}/comments`, { method: "POST", body: JSON.stringify({ content: new FormData(f).get("content") }) });
+      renderFootprintsPage();
+    };
+  });
+}
+
+async function renderVrcPage() {
+  const data = await api("/api/vrc");
+  const worlds = data.worlds;
+  document.getElementById("main-content").innerHTML = `
+    <div class="container section-block">
+      <div class="sheet-panel" style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h1 style="margin:0;font-size:22px;">🌐 VRChat 地图馆 (${worlds.length} 个自建世界)</h1>
+          <p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">点击直达 VRChat 地图链接，支持 360° 全景网页沉浸预览</p>
         </div>
-        ${
-          firstGame
-            ? `
-          <div class="sheet-panel cut-br grid-12" style="margin-bottom:20px;align-items:center;">
-            <div class="span-5" style="overflow:hidden;border:1.5px solid var(--ink);">
-              <img src="${esc(firstGame.cover_url)}" alt="${esc(firstGame.title_zh)}" style="width:100%;aspect-ratio:16/10;object-fit:cover;display:block;" />
+        ${state.user?.role === "admin" ? `<a href="/admin" data-nav class="btn btn-sm btn-gold">⚙️ 在后台管理/添加 VRC 链接</a>` : ""}
+      </div>
+      <div class="grid-3">
+        ${worlds
+          .map(
+            (w) => `
+          <div class="game-card">
+            <div class="game-cover-wrap">
+              <img src="${esc(w.cover_url)}" alt="${esc(w.title)}" />
+              <span class="game-badge">${esc(w.category)}</span>
             </div>
-            <div class="span-7">
-              <div style="font-family:var(--font-mono);font-size:12px;color:var(--berry);font-weight:700;margin-bottom:4px;">SPOTLIGHT // ${esc(firstGame.collection)} · ${esc(firstGame.dimension)}</div>
-              <h3 style="font-family:var(--font-display);font-size:24px;margin:0 0 8px;">${esc(firstGame.title_zh)}</h3>
-              <p style="color:var(--ink-soft);font-size:14px;margin:0 0 12px;">${esc(firstGame.summary_zh.replace(/2D 2D/g, "2D"))}</p>
-              <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                <button class="btn btn-sm btn-blue" data-game-detail="${esc(firstGame.slug)}">详情与评价 (★ ${firstGame.avg_rating || 5.0})</button>
-                ${firstGame.webgl_playable ? `<button class="btn btn-sm btn-gold" data-webgl-play="${esc(firstGame.slug)}">🌐 网页即玩</button>` : ""}
+            <div class="game-body">
+              <h3 class="game-title">${esc(w.title)}</h3>
+              <div class="game-meta">${esc(w.subtitle)} · 访问 ${w.visits_count}</div>
+              <p style="font-size:13px;color:var(--ink-soft);margin:4px 0;">${esc(w.description)}</p>
+              <div class="game-actions" style="flex-wrap:wrap;">
+                <button class="btn btn-sm btn-blue" data-vrc-go="${w.id}" data-url="${esc(w.world_url)}" style="flex:1;">🚀 打开 VRC 地图</button>
+                ${w.panorama_url ? `<button class="btn btn-sm btn-gold" data-pano-title="${esc(w.title)}" data-pano-url="${esc(w.panorama_url)}">🌀 360°全景</button>` : ""}
               </div>
             </div>
           </div>`
-            : ""
-        }
-        <div class="grid-3">
-          ${restGames.map(renderGameCard).join("")}
-        </div>
+          )
+          .join("")}
       </div>
-    </section>
+    </div>
   `;
+  document.querySelectorAll("[data-vrc-go]").forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/vrc/${b.dataset.vrcGo}/visit`, { method: "POST" });
+      window.open(b.dataset.url, "_blank");
+    };
+  });
+  document.querySelectorAll("[data-pano-url]").forEach((b) => {
+    b.onclick = () => openPanoramaModal(b.dataset.panoTitle, b.dataset.panoUrl);
+  });
+}
 
-  function drawRoleSpotlight() {
-    const r = state.chibiRoles[activeRoleIdx] || state.chibiRoles[0];
-    if (!r) return;
-    document.getElementById("role-spotlight-box").innerHTML = `
-      <div class="role-spotlight">
-        <img src="${esc(r.url)}" alt="${esc(r.name)}" />
-        <div style="flex:1;">
-          <div style="font-family:var(--font-mono);font-size:11px;color:var(--sky);font-weight:700;">ROLE 0${activeRoleIdx + 1} // ${esc(r.role)}</div>
-          <div style="font-family:var(--font-display);font-size:18px;font-weight:800;margin:2px 0 8px;">${esc(r.name)}</div>
-          <button class="btn btn-sm btn-berry" id="btn-set-role-avatar">设为我的头像</button>
+function renderArcadePage() {
+  const games3dWeb = state.games.filter((g) => g.dimension === "3D" && g.webgl_playable);
+  const games3dLarge = state.games.filter((g) => g.dimension === "3D" && !g.webgl_playable);
+  let activeTab = "3d_web";
+  let active3dSlug = games3dWeb[0]?.slug || "sunstone-vault-dash";
+  let activeBuiltin = BUILTIN_GAMES[0].id;
+
+  function draw() {
+    document.getElementById("main-content").innerHTML = `
+      <div class="container section-block">
+        <div class="sheet-panel" style="margin-bottom:18px;">
+          <h1 style="margin:0 0 8px;font-size:22px;">🧊 3D 展厅与辅助游乐场</h1>
+          <div class="tab-pills">
+            <button class="tab-pill ${activeTab === "3d_web" ? "active" : ""}" data-atab="3d_web">🧊 3D 实机剧场 (${games3dWeb.length}款直玩)</button>
+            <button class="tab-pill ${activeTab === "3d_gallery" ? "active" : ""}" data-atab="3d_gallery">🏛️ 大型 3D 世界展馆 (${games3dLarge.length}款)</button>
+            <button class="tab-pill ${activeTab === "mini" ? "active" : ""}" data-atab="mini">🕵️ 休闲推理小游戏 (4款)</button>
+            <a href="/games" data-nav class="tab-pill">📦 全部 ${state.games.length} 款归档</a>
+          </div>
         </div>
+        <div id="arcade-tab-body"></div>
       </div>
     `;
-    document.getElementById("btn-set-role-avatar").onclick = async () => {
-      if (!state.user) return toast("请先登录后再更换萌系头像");
-      const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ avatar_url: r.url }) });
-      state.user = res.user;
-      toast(`已更换头像为 ${r.name}！`);
-      renderHeader();
-      renderHome();
-    };
+    document.querySelectorAll("[data-atab]").forEach((b) => (b.onclick = () => { activeTab = b.dataset.atab; draw(); }));
+    const body = document.getElementById("arcade-tab-body");
+
+    if (activeTab === "3d_web") {
+      body.innerHTML = `
+        <div class="sheet-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+            <div class="tab-pills">
+              ${games3dWeb.map((g) => `<button class="tab-pill ${active3dSlug === g.slug ? "active" : ""}" data-3dslug="${esc(g.slug)}">${esc(g.title_zh)}</button>`).join("")}
+            </div>
+            <a href="/webgl/${esc(active3dSlug)}/index.html" target="_blank" class="btn btn-sm btn-gold">⛶ 新窗口全屏运行</a>
+          </div>
+          <iframe class="webgl-theater" src="/webgl/${esc(active3dSlug)}/index.html" allowfullscreen></iframe>
+        </div>
+      `;
+      if (state.user) api("/api/seals/unlock", { method: "POST", body: JSON.stringify({ seal: "explorer_3d" }) }).catch(() => {});
+      body.querySelectorAll("[data-3dslug]").forEach((b) => (b.onclick = () => { active3dSlug = b.dataset["3dslug"]; draw(); }));
+    } else if (activeTab === "3d_gallery") {
+      body.innerHTML = `<div class="grid-3">${games3dLarge.map(renderGameCard).join("")}</div>`;
+    } else {
+      body.innerHTML = `
+        <div class="sheet-panel">
+          <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
+            <div class="tab-pills">${BUILTIN_GAMES.map((g) => `<button class="tab-pill ${activeBuiltin === g.id ? "active" : ""}" data-builtin="${g.id}">${g.title}</button>`).join("")}</div>
+            <button class="btn btn-sm btn-outline" id="toggle-sfx">${sfx.muted ? "🔇 静音" : "🔊 音效"}</button>
+          </div>
+          <div id="arcade-mount"></div>
+        </div>
+      `;
+      document.getElementById("toggle-sfx").onclick = () => { sfx.muted = !sfx.muted; draw(); };
+      body.querySelectorAll("[data-builtin]").forEach((b) => (b.onclick = () => { activeBuiltin = b.dataset.builtin; draw(); }));
+      const mount = document.getElementById("arcade-mount");
+      const onScore = async (game_id, score, detail_text) => {
+        try { await api("/api/scores", { method: "POST", body: JSON.stringify({ game_id, score, detail_text }) }); toast(`成绩 ${score} 已上传！`); } catch {}
+      };
+      if (activeBuiltin === "nightfall-deduction") mountNightfall(mount, onScore);
+      if (activeBuiltin === "ember-clock-arcade") mountEmberSurvivor(mount, onScore);
+      if (activeBuiltin === "tidelantern-duel") mountTidelanternDuel(mount, onScore);
+      if (activeBuiltin === "cipher-breaker") mountCipherBreaker(mount, onScore);
+    }
   }
-  drawRoleSpotlight();
-
-  document.querySelectorAll("[data-role-idx]").forEach((el) => {
-    el.onclick = () => {
-      activeRoleIdx = Number(el.dataset.roleIdx);
-      document.querySelectorAll("[data-role-idx]").forEach((x) => x.classList.remove("active"));
-      el.classList.add("active");
-      drawRoleSpotlight();
-    };
-  });
-
-  document.querySelectorAll("[data-slide-dot]").forEach((btn) => {
-    btn.onclick = () => {
-      slideIdx = Number(btn.dataset.slideDot);
-      const s = slides[slideIdx];
-      document.getElementById("car-img").src = s.img;
-      document.getElementById("car-idx").textContent = `NO.0${slideIdx + 1} / 0${slides.length}`;
-      document.getElementById("car-title").textContent = s.title;
-      document.getElementById("car-sub").textContent = s.sub;
-      document.querySelectorAll("[data-slide-dot]").forEach((b, i) => {
-        b.className = `btn btn-sm ${i === slideIdx ? "btn-dark" : "btn-outline"}`;
-      });
-    };
-  });
-
-  document.getElementById("btn-go-share").onclick = () => navigate("/forum");
-
-  function drawNews() {
-    const list = newsTab === "all" ? state.announcements : state.announcements.filter((p) => p.board_slug === newsTab);
-    const first = list[0];
-    const rest = list.slice(1, 5);
-    document.getElementById("news-tab-body").innerHTML = `
-      ${first ? `<div class="featured-strip" data-post-id="${first.id}"><span>🔥 ${esc(first.title)}</span><small>${first.replies_count} 回复</small></div>` : ""}
-      <ul class="news-list">
-        ${rest.map((p, i) => `<li class="news-item" data-post-id="${p.id}"><span class="news-title"><strong style="font-family:var(--font-mono);color:var(--sky);">0${i + 1}</strong> ${esc(p.title)}</span><span style="color:var(--ink-soft);font-size:12px;">💬 ${p.replies_count}</span></li>`).join("") || "<li class='news-item'>该版块暂无更多动态</li>"}
-      </ul>
-    `;
-    document.querySelectorAll("[data-post-id]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.postId}`)));
-  }
-  drawNews();
-
-  document.querySelectorAll("[data-ntab]").forEach((btn) => {
-    btn.onclick = () => {
-      document.querySelectorAll("[data-ntab]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      newsTab = btn.dataset.ntab;
-      drawNews();
-    };
-  });
-
-  document.getElementById("car-go").onclick = () => {
-    if (slides[slideIdx]) navigate(`/games/${slides[slideIdx].slug}`);
-  };
-
-  const loginForm = document.getElementById("home-login-form");
-  if (loginForm) {
-    loginForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(loginForm);
-      try {
-        const res = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ account: fd.get("account"), password: fd.get("password") }) });
-        state.user = res.user;
-        toast(`欢迎回来，${res.user.nickname}！`);
-        renderHeader();
-        renderHome();
-      } catch (err) {
-        toast(err.message);
-      }
-    };
-  }
-  const logoutBtn = document.getElementById("btn-logout-home");
-  if (logoutBtn) {
-    logoutBtn.onclick = async () => {
-      await api("/api/auth/logout", { method: "POST" });
-      state.user = null;
-      renderHeader();
-      renderHome();
-    };
-  }
+  draw();
 }
 
 function renderGameCard(g) {
@@ -486,134 +690,61 @@ async function renderGameDetailPage(slug) {
     document.getElementById("main-content").innerHTML = `
       <div class="container section-block">
         <div class="white-card" style="margin-bottom:18px;">
-          <a href="/games" data-nav class="btn btn-sm btn-outline" style="margin-bottom:14px;">← 返回游戏大厅</a>
+          <a href="/games" data-nav class="btn btn-sm btn-outline" style="margin-bottom:14px;">← 返回作品库</a>
           <div class="grid-2" style="align-items:start;">
             <div>
-              <img src="${esc(g.cover_url)}" style="width:100%;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,0.15);" />
+              <img src="${esc(g.cover_url)}" style="width:100%;border-radius:10px;" />
               <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-                ${(g.screenshots || []).map((s) => `<img src="${esc(s)}" data-lightbox="${esc(s)}" style="width:96px;height:60px;object-fit:cover;border-radius:8px;cursor:pointer;" />`).join("")}
+                ${(g.screenshots || []).map((s) => `<img src="${esc(s)}" data-lightbox="${esc(s)}" style="width:96px;height:60px;object-fit:cover;cursor:pointer;" />`).join("")}
               </div>
             </div>
             <div>
               <h1 style="margin:0 0 8px;font-size:24px;">${esc(g.title_zh)}</h1>
-              <div style="color:#64748b;font-size:13px;margin-bottom:12px;">${esc(g.title_en)} · ⭐ ${g.avg_rating || 5.0} (${reviews.length} 条评价) · 下载 ${g.downloads} 次</div>
-              <p style="line-height:1.7;color:#334155;">${esc(g.summary_zh)}</p>
-              <div style="background:#f8fafc;padding:12px;border-radius:10px;font-size:13px;margin:14px 0;">
-                <div>📁 分类：${esc(g.collection)} (${esc(g.dimension)})</div>
-                <div>⏱️ 时长：${esc(g.playtime)} | 💾 体积：${g.file_size_mb} MB</div>
-                <div>💰 正版定价：¥${g.price_cny} / $${g.price_usd}</div>
-              </div>
-              <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                <a href="/api/download/${esc(g.slug)}" class="btn btn-blue">⬇️ 下载完整版</a>
-                <button class="btn btn-gold" id="btn-buy-game">💎 支持正版 / 立即购买</button>
-                ${g.webgl_playable ? `<a href="/webgl/${esc(g.slug)}/index.html" target="_blank" class="btn btn-dark">🌐 Unity WebGL 在线试玩</a>` : ""}
+              <div style="color:var(--ink-soft);font-size:13px;margin-bottom:12px;">${esc(g.title_en)} · ⭐ ${g.avg_rating || 5.0} (${reviews.length} 条评价)</div>
+              <p style="line-height:1.7;">${esc(g.summary_zh.replace(/2D 2D/g, "2D"))}</p>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+                <a href="/api/download/${esc(g.slug)}" class="btn btn-blue">⬇️ 下载离线包 (${g.file_size_mb} MB)</a>
+                ${g.webgl_playable ? `<a href="/webgl/${esc(g.slug)}/index.html" target="_blank" class="btn btn-gold">🌐 网页试玩</a>` : ""}
               </div>
             </div>
           </div>
         </div>
-
         <div class="white-card">
-          <h2 style="margin-top:0;">⭐ 玩家评分与评论 (${reviews.length})</h2>
-          <form id="review-form" style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;background:#f8fafc;padding:14px;border-radius:10px;">
-            <div style="display:flex;gap:10px;align-items:center;">
-              <label>评分：</label>
-              <select class="input-field" name="rating" style="max-width:140px;">
-                <option value="5">⭐⭐⭐⭐⭐ (5分)</option>
-                <option value="4">⭐⭐⭐⭐ (4分)</option>
-                <option value="3">⭐⭐⭐ (3分)</option>
-                <option value="2">⭐⭐ (2分)</option>
-                <option value="1">⭐ (1分)</option>
-              </select>
-            </div>
-            <textarea class="input-field" name="content" rows="2" placeholder="${state.user ? "写下你的游玩体验..." : "请先登录后发表评价"}" required></textarea>
+          <h2 style="margin-top:0;">⭐ 玩家评价 (${reviews.length})</h2>
+          <form id="review-form" style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
+            <select class="input-field" name="rating" style="max-width:140px;"><option value="5">⭐⭐⭐⭐⭐</option><option value="4">⭐⭐⭐⭐</option><option value="3">⭐⭐⭐</option></select>
+            <textarea class="input-field" name="content" rows="2" placeholder="写下你的游玩体验..." required></textarea>
             <button class="btn btn-blue btn-sm" type="submit" style="align-self:flex-start;">发表评价</button>
           </form>
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            ${reviews
-              .map(
-                (r) => `
-              <div style="padding:12px;border:1px solid #e2e8f0;border-radius:10px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;">
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    ${avatarHtml(r, 30)}
-                    <a href="/user/${esc(r.username)}" data-nav style="font-weight:700;">${esc(r.nickname)}</a>
-                    <span class="title-chip">${esc(r.equipped_title || "玩家")}</span>
-                    <span style="color:#f59e0b;">${"⭐".repeat(r.rating)}</span>
-                  </div>
-                  ${state.user && (state.user.id === r.user_id || state.user.role === "admin") ? `<button class="btn btn-sm btn-danger" data-del-rev="${r.id}">删除</button>` : ""}
-                </div>
-                <p style="margin:8px 0 0;font-size:14px;">${esc(r.content)}</p>
-              </div>`
-              )
-              .join("") || "<p style='color:#64748b;'>暂无评论，快来抢沙发！</p>"}
-          </div>
+          ${reviews.map((r) => `<div style="padding:10px;border-bottom:1px dashed var(--border-ink);"><strong>${esc(r.nickname)}</strong> ⭐${r.rating}：${esc(r.content)}</div>`).join("")}
         </div>
       </div>
     `;
-
-    document.getElementById("btn-buy-game").onclick = () => {
-      if (g.checkout_url && g.checkout_url.startsWith("http")) {
-        window.open(g.checkout_url, "_blank");
-      } else {
-        toast("该游戏暂未绑定外部支付直链，管理员可在后台「游戏与支付链接」中配置 Creem/Stripe 链接");
-      }
-    };
-
     document.getElementById("review-form").onsubmit = async (e) => {
       e.preventDefault();
       if (!state.user) return navigate("/login");
       const fd = new FormData(e.target);
-      try {
-        await api(`/api/games/${slug}/reviews`, {
-          method: "POST",
-          body: JSON.stringify({ rating: Number(fd.get("rating")), content: fd.get("content") }),
-        });
-        toast("评价发表成功！积分 +5");
-        renderGameDetailPage(slug);
-      } catch (err) {
-        toast(err.message);
-      }
+      await api(`/api/games/${slug}/reviews`, { method: "POST", body: JSON.stringify({ rating: Number(fd.get("rating")), content: fd.get("content") }) });
+      toast("评价成功！");
+      renderGameDetailPage(slug);
     };
-
-    document.querySelectorAll("[data-del-rev]").forEach((btn) => {
-      btn.onclick = async () => {
-        await api(`/api/games/${slug}/reviews/${btn.dataset.delRev}`, { method: "DELETE" });
-        toast("评论已删除");
-        renderGameDetailPage(slug);
-      };
-    });
-  } catch (err) {
-    toast(err.message);
-    navigate("/games");
-  }
+  } catch { navigate("/games"); }
 }
 
 function renderGamesPage() {
   const collections = [...new Set(state.games.map((g) => g.collection))];
-  let activeCol = "";
-  let query = "";
-
+  let activeCol = "", query = "";
   function draw() {
-    const filtered = state.games.filter((g) => {
-      if (activeCol && g.collection !== activeCol) return false;
-      if (query) {
-        const q = query.toLowerCase();
-        return g.title_zh.toLowerCase().includes(q) || g.title_en.toLowerCase().includes(q) || g.genre.toLowerCase().includes(q);
-      }
-      return true;
-    });
+    const filtered = state.games.filter((g) => (!activeCol || g.collection === activeCol) && (!query || g.title_zh.toLowerCase().includes(query.toLowerCase())));
     document.getElementById("main-content").innerHTML = `
       <div class="container section-block">
         <div class="white-card" style="margin-bottom:18px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-            <div>
-              <h1 style="margin:0;font-size:22px;">📦 全部自研游戏库 (${filtered.length} 款)</h1>
-              <p style="margin:4px 0 0;font-size:13px;color:#64748b;">点击任意卡片查看详情、下载与玩家评价</p>
-            </div>
-            <input class="input-field" id="games-search" value="${esc(query)}" placeholder="搜索游戏名称、类型..." style="max-width:260px;" />
+            <h1 style="margin:0;font-size:22px;">📦 全部自研作品归档 (${filtered.length} 款)</h1>
+            <input class="input-field" id="games-search" value="${esc(query)}" placeholder="搜索作品..." style="max-width:240px;" />
           </div>
-          <div class="tab-pills" style="margin-top:14px;">
-            <button class="tab-pill ${activeCol === "" ? "active" : ""}" data-col="">全部 (${state.games.length})</button>
+          <div class="tab-pills" style="margin-top:12px;">
+            <button class="tab-pill ${activeCol === "" ? "active" : ""}" data-col="">全部</button>
             ${collections.map((c) => `<button class="tab-pill ${activeCol === c ? "active" : ""}" data-col="${esc(c)}">${esc(c)}</button>`).join("")}
           </div>
         </div>
@@ -621,276 +752,87 @@ function renderGamesPage() {
       </div>
     `;
     document.getElementById("games-search").oninput = (e) => { query = e.target.value; draw(); };
-    document.querySelectorAll("[data-col]").forEach((btn) => (btn.onclick = () => { activeCol = btn.dataset.col; draw(); }));
-  }
-  draw();
-}
-
-function renderPlayPage() {
-  const webglGames = state.games.filter((g) => g.webgl_playable);
-  let activeBuiltin = BUILTIN_GAMES[0].id;
-  function draw() {
-    document.getElementById("main-content").innerHTML = `
-      <div class="container section-block">
-        <div class="white-card" style="margin-bottom:18px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-            <div>
-              <h1 style="margin:0;font-size:22px;">🎮 在线游乐场（即点即玩）</h1>
-              <p style="margin:4px 0 0;font-size:13px;color:#64748b;">内置 4 款推理与动作网页游戏，支持成绩上传排行榜</p>
-            </div>
-            <button class="btn btn-sm btn-outline" id="toggle-sfx">${sfx.muted ? "🔇 音效已关" : "🔊 音效已开"}</button>
-          </div>
-          <div class="tab-pills" style="margin-top:14px;">
-            ${BUILTIN_GAMES.map((g) => `<button class="tab-pill ${activeBuiltin === g.id ? "active" : ""}" data-builtin="${g.id}">${g.title}</button>`).join("")}
-          </div>
-          <div id="arcade-mount" style="margin-top:14px;"></div>
-        </div>
-        <div class="white-card">
-          <h2 style="margin-top:0;font-size:18px;">🌐 自研 Unity 网页版（WebGL 即点即玩 · ${webglGames.length} 款）</h2>
-          <div class="grid-4">${webglGames.map(renderGameCard).join("")}</div>
-        </div>
-      </div>
-    `;
-    document.getElementById("toggle-sfx").onclick = () => { sfx.muted = !sfx.muted; draw(); };
-    document.querySelectorAll("[data-builtin]").forEach((btn) => (btn.onclick = () => { activeBuiltin = btn.dataset.builtin; draw(); }));
-    const mount = document.getElementById("arcade-mount");
-    const onScore = async (game_id, score, detail_text) => {
-      try { await api("/api/scores", { method: "POST", body: JSON.stringify({ game_id, score, detail_text }) }); toast(`成绩 ${score} 分已记录到排行榜！`); } catch {}
-    };
-    if (activeBuiltin === "nightfall-deduction") mountNightfall(mount, onScore);
-    if (activeBuiltin === "ember-clock-arcade") mountEmberSurvivor(mount, onScore);
-    if (activeBuiltin === "tidelantern-duel") mountTidelanternDuel(mount, onScore);
-    if (activeBuiltin === "cipher-breaker") mountCipherBreaker(mount, onScore);
+    document.querySelectorAll("[data-col]").forEach((b) => (b.onclick = () => { activeCol = b.dataset.col; draw(); }));
   }
   draw();
 }
 
 async function renderForumPage(postId = null) {
   if (postId) {
-    try {
-      const data = await api(`/api/forum/posts/${postId}`);
-      const p = data.post;
-      let postImgs = [];
-      try { postImgs = JSON.parse(p.images_json || "[]"); } catch {}
-      const canDelete = state.user && (state.user.id === p.author_id || state.user.role === "admin");
-
-      document.getElementById("main-content").innerHTML = `
-        <div class="container section-block">
-          <div class="white-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-              <a href="/forum" data-nav class="btn btn-sm btn-outline">← 返回论坛列表</a>
-              ${canDelete ? `<button class="btn btn-sm btn-danger" id="btn-del-post">删除帖子</button>` : ""}
-            </div>
-            <h1 style="margin:0 0 10px;font-size:22px;">${esc(p.title)}</h1>
-            <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:#64748b;margin-bottom:16px;">
-              ${avatarHtml(p, 34)}
-              <a href="/user/${esc(p.username)}" data-nav style="font-weight:700;color:#0f172a;">${esc(p.author_name)}</a>
-              <span class="title-chip">${esc(p.equipped_title || "玩家")}</span>
-              <span>· 版块：${esc(p.board_name)} · 浏览 ${p.views}</span>
-            </div>
-            <div style="white-space:pre-wrap;font-size:15px;line-height:1.7;padding:14px;background:#f8fafc;border-radius:10px;margin-bottom:14px;">${esc(p.content)}</div>
-            ${
-              postImgs.length
-                ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">${postImgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="max-height:180px;border-radius:10px;cursor:pointer;" />`).join("")}</div>`
-                : ""
-            }
-            ${p.signature ? `<div style="font-size:12px;color:#94a3b8;margin-bottom:12px;font-style:italic;">—— ${esc(p.signature)}</div>` : ""}
-            <button class="btn btn-sm ${p.likedByMe ? "btn-gold" : "btn-blue"}" id="btn-like-post">👍 点赞 (${p.likes_count})</button>
-
-            <hr style="margin:22px 0;border:none;border-top:1px solid #e2e8f0;" />
-            <h3 style="margin-top:0;">💬 全部回复 (${data.replies.length})</h3>
-            <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
-              ${data.replies
-                .map(
-                  (r) => `
-                <div style="padding:12px;background:#f8fafc;border-radius:8px;">
-                  <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:6px;">
-                    ${avatarHtml(r, 26)}
-                    <a href="/user/${esc(r.username)}" data-nav>${esc(r.author_name)}</a>
-                    <span class="title-chip">${esc(r.equipped_title || "玩家")}</span>
-                    <small style="color:#94a3b8;font-weight:400;">${esc(r.created_at)}</small>
-                  </div>
-                  <div style="font-size:14px;">${esc(r.content)}</div>
-                  ${r.image_url ? `<img src="${esc(r.image_url)}" data-lightbox="${esc(r.image_url)}" style="max-height:140px;border-radius:8px;margin-top:8px;cursor:pointer;" />` : ""}
-                </div>`
-                )
-                .join("")}
-            </div>
-            <form id="reply-form" style="display:flex;flex-direction:column;gap:10px;">
-              <textarea class="input-field" name="content" rows="3" placeholder="${state.user ? "发表你的推理或看法..." : "请先登录后再回复..."}" required></textarea>
-              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-                <input type="file" id="reply-img-input" accept="image/*" style="font-size:12px;" />
-                <button class="btn btn-blue" type="submit">发表回复</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      `;
-
-      document.getElementById("btn-like-post").onclick = async () => {
-        try { await api(`/api/forum/posts/${postId}/like`, { method: "POST" }); renderForumPage(postId); } catch (err) { toast(err.message); }
-      };
-      const delBtn = document.getElementById("btn-del-post");
-      if (delBtn) delBtn.onclick = async () => { await api(`/api/forum/posts/${postId}`, { method: "DELETE" }); toast("帖子已删除"); navigate("/forum"); };
-
-      document.getElementById("reply-form").onsubmit = async (e) => {
-        e.preventDefault();
-        const content = new FormData(e.target).get("content");
-        const file = document.getElementById("reply-img-input").files[0];
-        try {
-          let image_url = "";
-          if (file) image_url = await uploadImageFile(file);
-          await api(`/api/forum/posts/${postId}/replies`, { method: "POST", body: JSON.stringify({ content, image_url }) });
-          toast("回复成功！");
-          renderForumPage(postId);
-        } catch (err) {
-          toast(err.message);
-        }
-      };
-    } catch (err) {
-      toast(err.message);
-      navigate("/forum");
-    }
-    return;
-  }
-
-  let activeBoard = "";
-  const [boardsRes, postsRes] = await Promise.all([api("/api/forum/boards"), api("/api/forum/posts")]);
-  state.boards = boardsRes.boards;
-  const posts = postsRes.posts;
-
-  function drawForum() {
-    const shown = activeBoard ? posts.filter((p) => p.board_slug === activeBoard) : posts;
+    const data = await api(`/api/forum/posts/${postId}`);
+    const p = data.post;
+    let postImgs = [];
+    try { postImgs = JSON.parse(p.images_json || "[]"); } catch {}
     document.getElementById("main-content").innerHTML = `
-      <div class="container section-block forum-layout">
-        <div class="white-card" style="align-self:start;">
-          <h3 style="margin-top:0;">📂 社区版块</h3>
-          <div class="board-item ${activeBoard === "" ? "active" : ""}" data-board=""><span>🌐 全部帖子</span><span>${posts.length}</span></div>
-          ${state.boards.map((b) => `<div class="board-item ${activeBoard === b.slug ? "active" : ""}" data-board="${esc(b.slug)}"><span>${esc(b.icon)} ${esc(b.name)}</span><span>${b.post_count}</span></div>`).join("")}
-        </div>
+      <div class="container section-block">
         <div class="white-card">
-          <div class="card-header">
-            <h2 style="margin:0;font-size:19px;">💬 推理论坛与晒图社区</h2>
-            <button class="btn btn-gold btn-sm" id="btn-new-post">✍️ 发布新帖</button>
+          <a href="/forum" data-nav class="btn btn-sm btn-outline" style="margin-bottom:12px;">← 返回论坛</a>
+          <h1 style="margin:0 0 10px;">${esc(p.title)}</h1>
+          <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-soft);margin-bottom:14px;">
+            ${avatarHtml(p, 32)} <a href="/user/${esc(p.username)}" data-nav style="font-weight:700;">${esc(p.author_name)}</a> · ${esc(p.board_name)}
           </div>
-          <div>
-            ${shown
-              .map(
-                (p) => `
-              <div class="post-row" data-open-post="${p.id}">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                  <strong style="font-size:15px;">${p.is_pinned ? "📌 " : ""}${esc(p.title)}</strong>
-                  <span style="font-size:12px;color:#64748b;">👍 ${p.likes_count} · 💬 ${p.replies_count}</span>
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:#64748b;margin-top:5px;">
-                  ${avatarHtml(p, 22)} ${esc(p.author_name)} · [${esc(p.board_name)}] · ${esc(p.created_at)}
-                </div>
-              </div>`
-              )
-              .join("")}
-          </div>
+          <div style="white-space:pre-wrap;padding:14px;background:var(--paper);border:1px solid var(--border-ink);margin-bottom:12px;">${esc(p.content)}</div>
+          ${postImgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="max-height:180px;margin-right:8px;cursor:pointer;" />`).join("")}
+          <div style="margin:12px 0;"><button class="btn btn-sm ${p.likedByMe ? "btn-gold" : "btn-blue"}" id="btn-like-post">👍 点赞 (${p.likes_count})</button></div>
+          <hr style="border:none;border-top:1px dashed var(--border-ink);margin:16px 0;" />
+          <h3>💬 回复 (${data.replies.length})</h3>
+          ${data.replies.map((r) => `<div style="padding:10px;background:var(--paper);margin-bottom:8px;"><strong>${esc(r.author_name)}：</strong>${esc(r.content)}</div>`).join("")}
+          <form id="reply-form" style="display:flex;gap:8px;margin-top:10px;">
+            <input class="input-field" name="content" placeholder="发表你的看法..." required />
+            <button class="btn btn-blue" type="submit">回复</button>
+          </form>
         </div>
       </div>
     `;
-
-    document.querySelectorAll("[data-board]").forEach((el) => (el.onclick = () => { activeBoard = el.dataset.board; drawForum(); }));
-    document.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
-    document.getElementById("btn-new-post").onclick = () => {
-      if (!state.user) { toast("请先登录后再发帖"); return navigate("/login"); }
-      const root = document.getElementById("modal-root");
-      root.innerHTML = `
-        <div class="modal-backdrop"><div class="modal-box">
-          <h2 style="margin-top:0;">✍️ 发布新主题</h2>
-          <form id="new-post-form" style="display:flex;flex-direction:column;gap:10px;">
-            <select class="input-field" name="board_slug">${state.boards.map((b) => `<option value="${esc(b.slug)}">${esc(b.name)}</option>`).join("")}</select>
-            <input class="input-field" name="title" placeholder="请输入帖子标题" required />
-            <textarea class="input-field" name="content" rows="5" placeholder="分享你的推理思路、攻略或晒图..." required></textarea>
-            <label style="font-size:13px;">📷 上传配图（可选，最多4张）：<input type="file" id="post-imgs-input" accept="image/*" multiple /></label>
-            <div style="display:flex;gap:10px;"><button class="btn btn-blue" type="submit">立即发布</button><button class="btn btn-outline" type="button" id="cancel-post">取消</button></div>
-          </form>
-        </div></div>
-      `;
-      document.getElementById("cancel-post").onclick = () => (root.innerHTML = "");
-      document.getElementById("new-post-form").onsubmit = async (e) => {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const files = [...document.getElementById("post-imgs-input").files].slice(0, 4);
-        try {
-          const images = [];
-          for (const f of files) images.push(await uploadImageFile(f));
-          const res = await api("/api/forum/posts", {
-            method: "POST",
-            body: JSON.stringify({ board_slug: fd.get("board_slug"), title: fd.get("title"), content: fd.get("content"), images }),
-          });
-          root.innerHTML = "";
-          toast("发帖成功！积分 +10");
-          navigate(`/forum/${res.post.id}`);
-        } catch (err) {
-          toast(err.message);
-        }
-      };
+    document.getElementById("btn-like-post").onclick = async () => { await api(`/api/forum/posts/${postId}/like`, { method: "POST" }); renderForumPage(postId); };
+    document.getElementById("reply-form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!state.user) return navigate("/login");
+      await api(`/api/forum/posts/${postId}/replies`, { method: "POST", body: JSON.stringify({ content: new FormData(e.target).get("content") }) });
+      renderForumPage(postId);
     };
+    return;
   }
-  drawForum();
+  const postsRes = await api("/api/forum/posts");
+  document.getElementById("main-content").innerHTML = `
+    <div class="container section-block">
+      <div class="white-card">
+        <div class="card-header"><h1 style="margin:0;font-size:20px;">💬 全部论坛帖子</h1><a href="/" data-nav class="btn btn-sm btn-gold">返回主页发帖</a></div>
+        ${postsRes.posts.map((p) => `<div class="post-row" data-open-post="${p.id}"><strong>${p.is_pinned ? "📌 " : ""}${esc(p.title)}</strong> <small style="color:var(--ink-soft);">· ${esc(p.author_name)} · 💬 ${p.replies_count}</small></div>`).join("")}
+      </div>
+    </div>
+  `;
+  document.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
 }
 
 function renderStorePage() {
   const cfg = state.siteConfig;
-  const passUrl = cfg.checkoutUrls?.pass || "";
   document.getElementById("main-content").innerHTML = `
     <div class="container section-block">
-      <div class="white-card" style="margin-bottom:18px;">
-        <h1 style="margin:0 0 6px;font-size:22px;">💎 正版授权与支付方案 (Store & Pricing)</h1>
-        <p style="margin:0;color:#64748b;font-size:14px;">透明定价、即时数字交付。支持 Creem / Stripe / 支付宝 / 微信商户审核。</p>
-      </div>
-      <div class="grid-3">
-        <div class="white-card">
-          <h3>🎮 单品买断版</h3>
-          <div style="font-size:28px;font-weight:900;color:var(--accent-blue);margin:8px 0;">¥12 – ¥42</div>
-          <p style="font-size:13.5px;color:#475569;">任选单款自研 2D/3D 独立游戏，含完整离线包与后续更新。</p>
-          <a href="/games" data-nav class="btn btn-blue" style="width:100%;">前往游戏大厅挑选</a>
-        </div>
-        <div class="white-card" style="border:2px solid var(--accent-gold);">
-          <h3>👑 全站畅玩通行证</h3>
-          <div style="font-size:28px;font-weight:900;color:#d97706;margin:8px 0;">¥98 <small style="font-size:14px;color:#64748b;">/ $14.99</small></div>
-          <p style="font-size:13.5px;color:#475569;">解锁全站 ${state.stats.totalGames || 39} 款自研游戏无限下载 + 社区专属徽章。</p>
-          <button class="btn btn-gold" id="btn-buy-pass" style="width:100%;">立即开通</button>
-        </div>
-        <div class="white-card">
-          <h3>☕ 工作室赞助支持</h3>
-          <div style="font-size:28px;font-weight:900;color:#10b981;margin:8px 0;">¥30 <small style="font-size:14px;color:#64748b;">/ $4.99</small></div>
-          <p style="font-size:13.5px;color:#475569;">支持独立游戏持续开发与服务器维护，附赠论坛鸣谢头衔。</p>
-          <button class="btn btn-dark" onclick="alert('支持邮箱：${esc(cfg.supportEmail || "support@yourdomain.com")}')">支持我们</button>
+      <div class="white-card">
+        <h1 style="margin-top:0;">☕ 支持创作与作品合集</h1>
+        <p style="color:var(--ink-soft);">本社区以兴趣交流为主，所有网页小游戏与论坛功能均免费开放。如果您喜欢我们的自研单机作品，欢迎通过下方方式支持服务器维护与后续创作：</p>
+        <div class="grid-3" style="margin-top:16px;">
+          <div class="sheet-panel"><h3>🎮 单品支持</h3><p>¥12 – ¥42 / $2.99–$7.99</p><a href="/games" data-nav class="btn btn-sm btn-blue">浏览作品</a></div>
+          <div class="sheet-panel"><h3>👑 全站合集支持</h3><p>¥98 / $14.99</p><button class="btn btn-sm btn-gold" onclick="alert('可在后台配置支付链接')">支持我们</button></div>
+          <div class="sheet-panel"><h3>📮 客服邮箱</h3><p>${esc(cfg.supportEmail || "support@wutongplay.top")}</p><a href="/support" data-nav class="btn btn-sm btn-outline">联系我们</a></div>
         </div>
       </div>
     </div>
   `;
-  document.getElementById("btn-buy-pass").onclick = () => {
-    if (passUrl.startsWith("http")) window.open(passUrl, "_blank");
-    else toast("管理员可在「管理后台 -> 站点与域名设置」中填入 Creem / Stripe 收款链接");
-  };
 }
 
 function renderSupportPage() {
-  const cfg = state.siteConfig;
   document.getElementById("main-content").innerHTML = `
-    <div class="container section-block grid-2">
-      <div class="white-card">
-        <h1 style="margin-top:0;font-size:22px;">📮 联系客服 (Customer Support)</h1>
-        <form id="support-form" style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+    <div class="container section-block">
+      <div class="white-card" style="max-width:600px;">
+        <h1 style="margin-top:0;">📮 联系我们 (${esc(state.siteConfig.supportEmail)})</h1>
+        <form id="support-form" style="display:flex;flex-direction:column;gap:10px;">
           <input class="input-field" name="name" placeholder="您的称呼" required />
           <input class="input-field" name="email" type="email" placeholder="联系邮箱" required />
-          <select class="input-field" name="category"><option>订单与支付咨询</option><option>游戏下载与运行问题</option><option>账号与社区反馈</option></select>
-          <textarea class="input-field" name="message" rows="4" placeholder="请详细描述您的问题..." required></textarea>
-          <button class="btn btn-blue" type="submit">提交工单</button>
+          <textarea class="input-field" name="message" rows="4" placeholder="请描述您的问题或建议..." required></textarea>
+          <button class="btn btn-blue" type="submit">提交留言</button>
         </form>
-      </div>
-      <div class="white-card">
-        <h2 style="margin-top:0;">🏢 工作室信息</h2>
-        <p><strong>主体名称：</strong>${esc(cfg.studioName)}</p>
-        <p><strong>官方网站：</strong>${esc(cfg.domain)}</p>
-        <p><strong>客服邮箱：</strong>${esc(cfg.supportEmail)}</p>
-        <p><strong>服务时间：</strong>${esc(cfg.businessHours)}</p>
       </div>
     </div>
   `;
@@ -904,23 +846,18 @@ function renderSupportPage() {
 
 function renderLegalPage(type) {
   const cfg = state.siteConfig;
-  const map = {
-    terms: { title: "服务条款 (Terms of Service)", body: `本站（${cfg.siteName} / ${cfg.domain}）由 ${cfg.studioName} 运营，提供数字游戏分发、网页试玩与社区交流服务。` },
-    privacy: { title: "隐私政策 (Privacy Policy)", body: `我们仅收集提供账号登录、社区发帖与客服工单所必需的最少信息，绝不向第三方出售个人数据。联系：${cfg.supportEmail}` },
-    refund: { title: "退款政策 (Refund Policy)", body: `数字游戏商品在未下载前支持 7 天内无理由全额退款。联系：${cfg.supportEmail}` },
-  };
-  const item = map[type] || map.terms;
-  document.getElementById("main-content").innerHTML = `<div class="container section-block"><div class="white-card"><h1 style="margin-top:0;">${item.title}</h1><p style="line-height:1.8;">${esc(item.body)}</p></div></div>`;
+  const titles = { terms: "服务条款", privacy: "隐私政策", refund: "退款政策" };
+  document.getElementById("main-content").innerHTML = `<div class="container section-block"><div class="white-card"><h1>${titles[type] || "条款"}</h1><p>本站点（${esc(cfg.domain)}）由 ${esc(cfg.studioName)} 运营，客服邮箱：${esc(cfg.supportEmail)}。</p></div></div>`;
 }
 
 function renderAuthPage(mode) {
   document.getElementById("main-content").innerHTML = `
-    <div class="container section-block" style="max-width:460px;">
+    <div class="container section-block" style="max-width:440px;">
       <div class="white-card">
-        <h1 style="margin-top:0;font-size:22px;">${mode === "register" ? "👤 注册新玩家账号" : "🔑 登录梧桐推理游研社"}</h1>
+        <h1 style="margin-top:0;">${mode === "register" ? "👤 注册入社" : "🔑 社员登录"}</h1>
         <form id="auth-page-form" style="display:flex;flex-direction:column;gap:10px;">
-          ${mode === "register" ? `<input class="input-field" name="username" placeholder="用户名 (3-24位)" required /><input class="input-field" name="nickname" placeholder="社区昵称" required /><input class="input-field" name="email" type="email" placeholder="邮箱地址" required /><input class="input-field" name="password" type="password" placeholder="密码 (至少6位)" required />` : `<input class="input-field" name="account" placeholder="用户名或邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码" required />`}
-          <button class="btn btn-gold" type="submit">${mode === "register" ? "立即注册并登录" : "登录"}</button>
+          ${mode === "register" ? `<input class="input-field" name="username" placeholder="用户名 (3-24位)" required /><input class="input-field" name="nickname" placeholder="昵称" required /><input class="input-field" name="email" type="email" placeholder="邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码 (至少6位)" required />` : `<input class="input-field" name="account" placeholder="用户名或邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码" required />`}
+          <button class="btn btn-gold" type="submit">${mode === "register" ? "注册并登录" : "登录"}</button>
         </form>
       </div>
     </div>
@@ -933,9 +870,7 @@ function renderAuthPage(mode) {
       toast("登录成功！");
       renderHeader();
       navigate("/");
-    } catch (err) {
-      toast(err.message);
-    }
+    } catch (err) { toast(err.message); }
   };
 }
 
@@ -953,64 +888,25 @@ async function renderProfilePage(publicUsername = null) {
         <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
           ${avatarHtml(u, 76)}
           <div>
-            <h1 style="margin:0;font-size:24px;">${esc(u.nickname)} <span class="title-chip">${esc(u.equipped_title || "见习小侦探")}</span></h1>
-            <div style="opacity:0.9;font-size:13.5px;margin-top:4px;">@${esc(u.username)} · 积分 ${u.points} · 兴趣：${esc(u.favorite_tags || "推理派对")}</div>
-            <p style="margin:8px 0 0;font-size:14px;">${esc(u.bio)}</p>
-            ${u.signature ? `<div style="margin-top:6px;font-size:12.5px;opacity:0.85;">个性签名：${esc(u.signature)}</div>` : ""}
+            <h1 style="margin:0;">${esc(u.nickname)} <span class="title-chip">${esc(u.equipped_title || "社员")}</span></h1>
+            <div>@${esc(u.username)} · 积分 ${u.points} · 印记 ${badges.length}/10</div>
+            <p style="margin:6px 0 0;">${esc(u.bio)}</p>
           </div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
-          ${badges.map((bid) => {
-            const b = state.badgesCatalog.find((x) => x.id === bid) || { icon: "🏅", name: bid, color: "#64748b" };
-            return `<span class="badge-pill" style="background:${b.color};">${b.icon} ${esc(b.name)}</span>`;
-          }).join("")}
-        </div>
       </div>
-
       <div class="grid-2">
-        ${
-          isSelf
-            ? `
-          <div class="white-card">
-            <h3 style="margin-top:0;">✨ 个人简介与萌系装扮</h3>
-            <form id="profile-form" style="display:flex;flex-direction:column;gap:10px;">
-              <input class="input-field" name="nickname" value="${esc(u.nickname)}" placeholder="昵称" />
-              <textarea class="input-field" name="bio" rows="2" placeholder="个人简介">${esc(u.bio)}</textarea>
-              <input class="input-field" name="signature" value="${esc(u.signature || "")}" placeholder="个性签名" />
-              <input class="input-field" name="favorite_tags" value="${esc(u.favorite_tags || "")}" placeholder="兴趣标签（逗号分隔）" />
-              <label style="font-size:13px;">选择头像框：
-                <select class="input-field" name="avatar_frame">
-                  ${state.framesCatalog.map((f) => `<option value="${f.id}" ${u.avatar_frame === f.id ? "selected" : ""}>${f.name}</option>`).join("")}
-                </select>
-              </label>
-              <label style="font-size:13px;">选择主页主题：
-                <select class="input-field" name="profile_theme">
-                  ${state.themesCatalog.map((t) => `<option value="${t.id}" ${u.profile_theme === t.id ? "selected" : ""}>${t.name}</option>`).join("")}
-                </select>
-              </label>
-              <button class="btn btn-blue" type="submit">保存装扮与简介</button>
-            </form>
-          </div>`
-            : `<div class="white-card"><h3 style="margin-top:0;">⭐ 最近游戏评价 (${(data.reviews || []).length})</h3>${(data.reviews || []).map((r) => `<p style="font-size:13.5px;"><strong>${esc(r.game_slug)}</strong> ⭐${r.rating}：${esc(r.content)}</p>`).join("") || "<p>暂无评价</p>"}</div>`
-        }
-        <div class="white-card">
-          <h3 style="margin-top:0;">📝 发布过的帖子 (${data.posts.length})</h3>
-          <ul class="news-list">
-            ${data.posts.map((p) => `<li class="news-item" data-post-id="${p.id}"><span>${esc(p.title)}</span><span>💬 ${p.replies_count}</span></li>`).join("") || "<li class='news-item'>暂无发帖</li>"}
-          </ul>
-        </div>
+        ${isSelf ? `<div class="white-card"><h3 style="margin-top:0;">✨ 个人简介与装扮</h3><form id="profile-form" style="display:flex;flex-direction:column;gap:8px;"><input class="input-field" name="nickname" value="${esc(u.nickname)}" /><textarea class="input-field" name="bio" rows="2">${esc(u.bio)}</textarea><button class="btn btn-blue" type="submit">保存</button></form></div>` : ""}
+        <div class="white-card"><h3 style="margin-top:0;">📝 发布过的帖子 (${data.posts.length})</h3>${data.posts.map((p) => `<div class="post-row" data-open-post="${p.id}">${esc(p.title)}</div>`).join("")}</div>
       </div>
     </div>
   `;
-
-  document.querySelectorAll("[data-post-id]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.postId}`)));
+  document.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
   if (isSelf) {
     document.getElementById("profile-form").onsubmit = async (e) => {
       e.preventDefault();
       const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
       state.user = res.user;
-      toast("个人资料与装扮已保存！");
-      renderHeader();
+      toast("已保存！");
       renderProfilePage();
     };
   }
@@ -1021,10 +917,12 @@ function renderRoute() {
   renderFooter();
   const p = window.location.pathname;
   if (p === "/") return renderHome();
+  if (p === "/footprints") return renderFootprintsPage();
+  if (p === "/vrc") return renderVrcPage();
+  if (p === "/arcade" || p === "/play" || p === "/3d") return renderArcadePage();
   if (p === "/games") return renderGamesPage();
   const gm = p.match(/^\/games\/([^/]+)$/);
   if (gm) return renderGameDetailPage(gm[1]);
-  if (p === "/play") return renderPlayPage();
   if (p === "/forum") return renderForumPage();
   const fm = p.match(/^\/forum\/(\d+)$/);
   if (fm) return renderForumPage(fm[1]);
@@ -1060,10 +958,13 @@ async function init() {
   Object.assign(state, {
     siteConfig: boot.siteConfig,
     user: boot.user,
+    checkedInToday: boot.checkedInToday,
     stats: boot.stats,
-    announcements: boot.announcements,
-    topScores: boot.topScores,
-    recentGallery: boot.recentGallery || [],
+    boards: boot.boards || [],
+    announcements: boot.announcements || [],
+    recentFootprints: boot.recentFootprints || [],
+    vrcWorlds: boot.vrcWorlds || [],
+    topScores: boot.topScores || [],
     chibiRoles: boot.chibiRoles || [],
     badgesCatalog: boot.badgesCatalog || [],
     framesCatalog: boot.framesCatalog || [],

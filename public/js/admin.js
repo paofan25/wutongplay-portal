@@ -26,6 +26,7 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
     { id: "content", label: "💬 论坛与评论审核" },
     { id: "tickets", label: "📮 客服工单" },
     { id: "games", label: "🎮 游戏与支付链接" },
+    { id: "vrc", label: "🌐 VRChat 地图管理" },
     { id: "site", label: "⚙️ 站点与域名设置" },
   ];
 
@@ -371,6 +372,58 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
           if (co === null) return;
           await api(`/api/admin/games/${btn.dataset.cfgG}`, { method: "PATCH", body: JSON.stringify({ checkout_url: co }) });
           toast("游戏支付链接已保存");
+          renderTab();
+        };
+      });
+      return;
+    }
+
+    if (activeTab === "vrc") {
+      const data = await api("/api/vrc");
+      bodyEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <h2 style="margin:0;">🌐 VRChat 地图管理 (${data.worlds.length})</h2>
+          <button class="btn btn-gold btn-sm" id="adm-add-vrc">➕ 添加 VRC 地图</button>
+        </div>
+        <table class="admin-table">
+          <thead><tr><th>地图名称</th><th>分类</th><th>VRChat 链接</th><th>访问</th><th>操作</th></tr></thead>
+          <tbody>
+            ${data.worlds.map((w) => `
+              <tr>
+                <td><strong>${esc(w.title)}</strong><br><small>${esc(w.subtitle)}</small></td>
+                <td>${esc(w.category)}</td>
+                <td><small>${esc(w.world_url)}</small></td>
+                <td>${w.visits_count}</td>
+                <td>
+                  <button class="btn btn-sm btn-blue" data-edit-vrc="${w.id}" data-url="${esc(w.world_url)}">改链接</button>
+                  <button class="btn btn-sm btn-danger" data-del-vrc="${w.id}">删除</button>
+                </td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      `;
+      document.getElementById("adm-add-vrc").onclick = async () => {
+        const title = prompt("地图名称：");
+        if (!title) return;
+        const world_url = prompt("VRChat 地图链接 (https://vrchat.com/home/world/wrld_...)：", "https://vrchat.com/home/worlds");
+        if (!world_url) return;
+        await api("/api/admin/vrc", { method: "POST", body: JSON.stringify({ title, world_url }) });
+        toast("VRC 地图已添加");
+        renderTab();
+      };
+      bodyEl.querySelectorAll("[data-edit-vrc]").forEach((btn) => {
+        btn.onclick = async () => {
+          const url = prompt("输入新的 VRChat 地图链接：", btn.dataset.url);
+          if (!url) return;
+          await api(`/api/admin/vrc/${btn.dataset.editVrc}`, { method: "PATCH", body: JSON.stringify({ world_url: url }) });
+          toast("链接已更新");
+          renderTab();
+        };
+      });
+      bodyEl.querySelectorAll("[data-del-vrc]").forEach((btn) => {
+        btn.onclick = async () => {
+          await api(`/api/admin/vrc/${btn.dataset.delVrc}`, { method: "DELETE" });
+          toast("已删除");
           renderTab();
         };
       });

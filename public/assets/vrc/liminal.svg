@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <rect width="640" height="400" fill="#F3ECE6"/>
+  <circle cx="510" cy="95" r="85" fill="#1F2438" fill-opacity="0.18"/>
+  <circle cx="120" cy="320" r="110" fill="#1F2438" fill-opacity="0.12"/>
+  <rect x="36" y="36" width="150" height="30" fill="#1F2438"/>
+  <text x="111" y="56" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-size="13" font-weight="700">VRChat World</text>
+  <text x="36" y="190" fill="#1F2438" font-family="serif" font-size="34" font-weight="900">阈限空间回廊</text>
+  <text x="36" y="235" fill="#5A6075" font-family="sans-serif" font-size="18">Liminal Space Room · 梦核探索</text>
+  <rect x="36" y="280" width="120" height="5" fill="#1F2438"/>
+  <text x="36" y="340" fill="#1F2438" font-family="monospace" font-size="14">WUTONGPLAY.TOP // VRC</text>
+</svg>

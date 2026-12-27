@@ -13,12 +13,16 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 export const db = new DatabaseSync(path.join(DATA_DIR, "portal.db"));
 
 export const BADGE_CATALOG = [
-  { id: "newbie", name: "见习侦探", icon: "🔍", color: "#38bdf8" },
-  { id: "founder", name: "创世馆长", icon: "👑", color: "#f59e0b" },
-  { id: "detective", name: "王牌推理官", icon: "🕵️", color: "#8b5cf6" },
-  { id: "arcade_ace", name: "游乐场冠军", icon: "🏆", color: "#10b981" },
-  { id: "reviewer", name: "鉴赏家", icon: "⭐", color: "#ec4899" },
-  { id: "vip", name: "正版支持者", icon: "💎", color: "#3091e3" },
+  { id: "newbie", name: "初入推理社", icon: "🐾", color: "#38bdf8", desc: "加入梧桐推理社" },
+  { id: "checkin_1", name: "晨光打卡", icon: "☀️", color: "#f59e0b", desc: "完成每日签到" },
+  { id: "footprint_1", name: "留下印迹", icon: "🪶", color: "#ec4899", desc: "发布第一条印迹动态" },
+  { id: "poster_1", name: "笔耕不辍", icon: "✍️", color: "#8b5cf6", desc: "在论坛发表主题帖" },
+  { id: "detective", name: "王牌推理官", icon: "🔍", color: "#6366f1", desc: "参与推理谜案讨论" },
+  { id: "vrc_traveler", name: "VRC 异界旅人", icon: "🌐", color: "#0ea5e9", desc: "访问 VRChat 地图馆" },
+  { id: "explorer_3d", name: "3D 空间漫游者", icon: "🧊", color: "#14b8a6", desc: "体验 3D 展厅作品" },
+  { id: "arcade_ace", name: "游乐场达人", icon: "🏆", color: "#10b981", desc: "在游乐场留下战绩" },
+  { id: "reviewer", name: "细心鉴赏家", icon: "⭐", color: "#f97316", desc: "为自研作品撰写评价" },
+  { id: "founder", name: "创世馆长", icon: "👑", color: "#eab308", desc: "社区创始人印记" },
 ];
 
 export const FRAME_CATALOG = [
@@ -159,7 +163,73 @@ db.exec(`
     checkout_url TEXT DEFAULT '',
     featured INTEGER
   );
+
+  CREATE TABLE IF NOT EXISTS footprints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    mood TEXT DEFAULT '☕ 摸鱼',
+    content TEXT NOT NULL,
+    image_url TEXT DEFAULT '',
+    location_tag TEXT DEFAULT '',
+    likes_count INTEGER DEFAULT 0,
+    replies_count INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS footprint_likes (
+    user_id INTEGER NOT NULL,
+    footprint_id INTEGER NOT NULL,
+    PRIMARY KEY (user_id, footprint_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (footprint_id) REFERENCES footprints(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS footprint_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    footprint_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (footprint_id) REFERENCES footprints(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS user_checkins (
+    user_id INTEGER NOT NULL,
+    checkin_date TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, checkin_date),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS vrc_worlds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    subtitle TEXT DEFAULT '',
+    world_url TEXT NOT NULL,
+    world_id TEXT DEFAULT '',
+    category TEXT DEFAULT '温馨居所',
+    cover_url TEXT DEFAULT '',
+    panorama_url TEXT DEFAULT '',
+    description TEXT DEFAULT '',
+    tags TEXT DEFAULT '',
+    visits_count INTEGER DEFAULT 0,
+    sort_order INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
 `);
+
+export function grantBadge(userId, badgeId) {
+  const row = db.prepare("SELECT badges_json FROM users WHERE id = ?").get(userId);
+  if (!row) return false;
+  let arr = [];
+  try { arr = JSON.parse(row.badges_json || "[]"); } catch {}
+  if (arr.includes(badgeId)) return false;
+  arr.push(badgeId);
+  db.prepare("UPDATE users SET badges_json = ? WHERE id = ?").run(JSON.stringify(arr), userId);
+  return true;
+}
 
 function ensureColumn(table, column, definition) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
@@ -333,3 +403,41 @@ export function seedDatabase() {
 }
 
 seedDatabase();
+
+
+// v4 Hobbyist Forum, 印迹, 印记 & VRChat Seeds
+(function seedV4() {
+  db.prepare("INSERT OR IGNORE INTO forum_boards (slug, name, description, icon, sort_order) VALUES (?, ?, ?, ?, ?)").run(
+    "lounge", "茶话闲聊", "贝克街茶话会：日常摸鱼、签到打卡与同好闲聊", "☕", 3
+  );
+  db.prepare("INSERT OR IGNORE INTO forum_boards (slug, name, description, icon, sort_order) VALUES (?, ?, ?, ?, ?)").run(
+    "vrc", "VRChat 地图馆", "VRC 地图打卡、聚会合影与世界制作心得", "🌐", 4
+  );
+  db.prepare("UPDATE forum_boards SET name = '游戏交流与攻略' WHERE slug = 'guides'").run();
+
+  const fpCount = db.prepare("SELECT COUNT(*) AS c FROM footprints").get().c;
+  if (fpCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    const lin = db.prepare("SELECT id FROM users WHERE username = 'detective_lin'").get();
+    const momo = db.prepare("SELECT id FROM users WHERE username = 'arcade_momo'").get();
+    if (admin && lin && momo) {
+      const insFp = db.prepare("INSERT INTO footprints (user_id, mood, content, location_tag, likes_count, replies_count) VALUES (?, ?, ?, ?, ?, ?)");
+      const f1 = insFp.run(admin.id, "☕ 摸鱼", "把主页改成了以论坛和印迹为主的同好小站！大家有好玩的推理脑洞或者 VRC 地图都欢迎发上来~", "贝克街茶话会", 12, 1).lastInsertRowid;
+      insFp.run(lin.id, "🔍 推理中", "刚把《午夜庄园》第二案的时间线盘顺了，原来女仆的证词里藏了一个小彩蛋。", "午夜庄园", 8, 0);
+      insFp.run(momo.id, "🌐 VRC打卡", "昨晚在宿舍重建世界里挂机听雨声，氛围太治愈了！", "Dorm Reconstruction", 9, 0);
+      insFp.run(admin.id, "🧊 3D漫游", "把 4 款 3D WebGL 作品直接嵌进了站内 3D 展厅，打开浏览器就能逛，不用再跳转了。", "3D 展厅", 7, 0);
+      db.prepare("INSERT INTO footprint_comments (footprint_id, user_id, content) VALUES (?, ?, ?)").run(f1, lin.id, "太喜欢这种氛围了！印迹功能很像以前逛推理学院的感觉。");
+    }
+  }
+
+  const vrcCount = db.prepare("SELECT COUNT(*) AS c FROM vrc_worlds").get().c;
+  if (vrcCount === 0) {
+    const insV = db.prepare("INSERT INTO vrc_worlds (title, subtitle, world_url, world_id, category, cover_url, panorama_url, description, tags, visits_count, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    insV.run("温馨宿舍重建", "Dorm Reconstruction", "https://vrchat.com/home/worlds", "", "温馨居所", "/assets/vrc/dorm_cover.jpg", "/assets/vrc/dorm_360.jpg", "1:1 写实氛围宿舍空间重建，支持 360° 全景网页预览与 VRChat 联机挂机。", "写实,挂机,360全景", 42, 1);
+    insV.run("琥珀湖畔暖锅小屋", "Amberlake Fondue", "https://vrchat.com/home/worlds", "", "休闲聚会", "/assets/vrc/amberlake.svg", "", "湖畔木屋与暖冬火锅聚会世界，适合朋友连麦聊天。", "聚会,暖冬,木屋", 28, 2);
+    insV.run("猫爬架树屋世界", "ModelWorldCatTree", "https://vrchat.com/home/worlds", "", "奇幻探索", "/assets/vrc/cattree.svg", "", "围绕巨型猫爬架与树屋搭建的童话立体空间。", "萌系,树屋,拍照", 35, 3);
+    insV.run("阈限空间回廊", "Liminal Space Room", "https://vrchat.com/home/worlds", "", "阈限空间", "/assets/vrc/liminal.svg", "", "微光长廊与梦核空间探索地图，适合拍氛围感照片。", "梦核,阈限,探索", 19, 4);
+    insV.run("2025 同好小屋", "2025 Bilibili House", "https://vrchat.com/home/worlds", "", "温馨居所", "/assets/vrc/bilibilihouse.svg", "", "带有音乐播放器与投影幕布的二次元同好聚会客厅。", "客厅,影音,同好", 24, 5);
+    insV.run("ROKO 王国", "ROKO Kingdom", "https://vrchat.com/home/worlds", "", "奇幻探索", "/assets/vrc/roko.svg", "", "奇幻风格生态聚落与史莱姆主题探索地图。", "奇幻,冒险,打卡", 31, 6);
+  }
+})();

@@ -7,6 +7,7 @@ import {
   db,
   hashPassword,
   verifyPassword,
+  grantBadge,
   BADGE_CATALOG,
   FRAME_CATALOG,
   THEME_CATALOG,
@@ -243,6 +244,10 @@ function renderIndexWithMeta(pathname) {
     "/forum": { title: `玩家推理社区论坛 - ${cfg.siteName}`, desc: "攻略评测、推理谜案与玩家交流" },
     "/store": { title: `正版授权与支持计划 - ${cfg.siteName}`, desc: "单品买断、全站通行证与独立开发支持" },
     "/support": { title: `客服与联系我们 - ${cfg.siteName}`, desc: `客服邮箱 ${cfg.supportEmail}` },
+    "/footprints": { title: `印迹广场与印记图鉴 - ${cfg.siteName}`, desc: "社员动态、每日打卡与印记收集" },
+    "/vrc": { title: `VRChat 地图馆 - ${cfg.siteName}`, desc: "自制 VRChat 世界链接与 360° 全景预览" },
+    "/arcade": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场、3D 世界画廊与休闲推理小游戏" },
+    "/3d": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场与 3D 世界画廊" },
     "/admin": { title: `管理员后台 - ${cfg.siteName}`, desc: "账号管理、内容审核与站点配置" },
     "/profile": { title: `个人中心 - ${cfg.siteName}`, desc: "个人简介、萌系装扮与战绩" },
     "/legal/terms": { title: `服务条款 (Terms of Service) - ${cfg.siteName}`, desc: "平台使用与数字内容授权条款" },
@@ -300,9 +305,32 @@ const server = http.createServer(async (req, res) => {
         } catch {}
       }
 
+      const boards = db
+        .prepare(
+          `SELECT b.*, COUNT(p.id) AS post_count
+           FROM forum_boards b LEFT JOIN forum_posts p ON p.board_slug = b.slug
+           GROUP BY b.slug ORDER BY b.sort_order ASC`
+        )
+        .all();
+
+      const recentFootprints = db
+        .prepare(
+          `SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title
+           FROM footprints f JOIN users u ON u.id = f.user_id
+           ORDER BY f.created_at DESC LIMIT 6`
+        )
+        .all();
+
+      const vrcWorlds = db.prepare("SELECT * FROM vrc_worlds ORDER BY sort_order ASC, id ASC").all();
+      const today = new Date().toISOString().slice(0, 10);
+      const checkedInToday = user
+        ? Boolean(db.prepare("SELECT 1 FROM user_checkins WHERE user_id = ? AND checkin_date = ?").get(user.id, today))
+        : false;
+
       return sendJson(res, 200, {
         siteConfig: cfg,
         user,
+        checkedInToday,
         stats: {
           totalGames: games.length,
           webglGames: games.filter((g) => g.webgl_playable).length,
@@ -310,7 +338,10 @@ const server = http.createServer(async (req, res) => {
           posts: postCount,
           downloads: dlSum,
         },
+        boards,
         announcements,
+        recentFootprints,
+        vrcWorlds,
         topScores,
         recentGallery,
         chibiRoles: CHIBI_ROLES,
@@ -526,6 +557,7 @@ const server = http.createServer(async (req, res) => {
         .prepare("INSERT INTO game_reviews (game_slug, user_id, rating, content) VALUES (?, ?, ?, ?)")
         .run(slug, user.id, rating, content);
       db.prepare("UPDATE users SET points = points + 5 WHERE id = ?").run(user.id);
+      grantBadge(user.id, "reviewer");
       const review = db
         .prepare(
           `SELECT r.*, u.username, u.nickname, u.avatar_url, u.avatar_emoji, u.avatar_bg, u.avatar_frame, u.equipped_title
@@ -653,6 +685,7 @@ const server = http.createServer(async (req, res) => {
         )
         .run(board_slug, user.id, game_slug, title, content, tags, JSON.stringify(images));
       db.prepare("UPDATE users SET points = points + 10 WHERE id = ?").run(user.id);
+      grantBadge(user.id, "poster_1");
       const post = db.prepare("SELECT * FROM forum_posts WHERE id = ?").get(info.lastInsertRowid);
       return sendJson(res, 201, { post });
     }
@@ -767,6 +800,153 @@ const server = http.createServer(async (req, res) => {
       }
       db.prepare("INSERT INTO support_tickets (name, email, category, message) VALUES (?, ?, ?, ?)").run(name, email, category, message);
       return sendJson(res, 201, { ok: true, message: "工单已提交，客服将在 24 小时内回复您的邮箱" });
+    }
+
+    // 6.5 Check-in, Seals, Footprints & VRChat Worlds
+    if (pathname === "/api/checkin" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录后再签到" });
+      const today = new Date().toISOString().slice(0, 10);
+      const exists = db.prepare("SELECT 1 FROM user_checkins WHERE user_id = ? AND checkin_date = ?").get(user.id, today);
+      if (exists) return sendJson(res, 200, { ok: true, alreadyCheckedIn: true, points: user.points });
+      db.prepare("INSERT INTO user_checkins (user_id, checkin_date) VALUES (?, ?)").run(user.id, today);
+      db.prepare("UPDATE users SET points = points + 15 WHERE id = ?").run(user.id);
+      const newlyUnlocked = grantBadge(user.id, "checkin_1") ? ["checkin_1"] : [];
+      const updated = db.prepare("SELECT points FROM users WHERE id = ?").get(user.id);
+      return sendJson(res, 200, { ok: true, alreadyCheckedIn: false, points: updated.points, newlyUnlocked });
+    }
+
+    if (pathname === "/api/seals/unlock" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 200, { ok: false });
+      const body = await readBody(req);
+      const seal = String(body.seal || "");
+      if (["vrc_traveler", "explorer_3d", "arcade_ace"].includes(seal)) {
+        grantBadge(user.id, seal);
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/footprints" && method === "GET") {
+      const user = getSessionUser(req);
+      const uname = (urlObj.searchParams.get("user") || "").trim();
+      const rows = uname
+        ? db.prepare(`SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.badges_json FROM footprints f JOIN users u ON u.id = f.user_id WHERE u.username = ? ORDER BY f.created_at DESC LIMIT 50`).all(uname)
+        : db.prepare(`SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.badges_json FROM footprints f JOIN users u ON u.id = f.user_id ORDER BY f.created_at DESC LIMIT 50`).all();
+
+      const footprints = rows.map((f) => {
+        const likedByMe = user ? Boolean(db.prepare("SELECT 1 FROM footprint_likes WHERE user_id = ? AND footprint_id = ?").get(user.id, f.id)) : false;
+        const comments = db.prepare(`SELECT c.*, u.username, u.nickname, u.avatar_url FROM footprint_comments c JOIN users u ON u.id = c.user_id WHERE c.footprint_id = ? ORDER BY c.created_at ASC`).all(f.id);
+        return { ...f, likedByMe, comments };
+      });
+      return sendJson(res, 200, { footprints });
+    }
+
+    if (pathname === "/api/footprints" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const body = await readBody(req);
+      const mood = String(body.mood || "☕ 摸鱼").trim().slice(0, 20);
+      const content = String(body.content || "").trim();
+      const location_tag = String(body.location_tag || "").trim().slice(0, 40);
+      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      if (content.length < 2) return sendJson(res, 400, { error: "印迹内容至少 2 个字" });
+
+      const info = db.prepare("INSERT INTO footprints (user_id, mood, content, image_url, location_tag) VALUES (?, ?, ?, ?, ?)").run(
+        user.id, mood, content, image_url, location_tag
+      );
+      db.prepare("UPDATE users SET points = points + 5 WHERE id = ?").run(user.id);
+      grantBadge(user.id, "footprint_1");
+      const fp = db.prepare("SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title FROM footprints f JOIN users u ON u.id = f.user_id WHERE f.id = ?").get(info.lastInsertRowid);
+      return sendJson(res, 201, { footprint: { ...fp, likedByMe: false, comments: [] } });
+    }
+
+    const fpLikeMatch = pathname.match(/^\/api\/footprints\/(\d+)\/like$/);
+    if (fpLikeMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const id = Number(fpLikeMatch[1]);
+      const exists = db.prepare("SELECT 1 FROM footprint_likes WHERE user_id = ? AND footprint_id = ?").get(user.id, id);
+      if (exists) {
+        db.prepare("DELETE FROM footprint_likes WHERE user_id = ? AND footprint_id = ?").run(user.id, id);
+        db.prepare("UPDATE footprints SET likes_count = MAX(0, likes_count - 1) WHERE id = ?").run(id);
+      } else {
+        db.prepare("INSERT INTO footprint_likes (user_id, footprint_id) VALUES (?, ?)").run(user.id, id);
+        db.prepare("UPDATE footprints SET likes_count = likes_count + 1 WHERE id = ?").run(id);
+      }
+      const row = db.prepare("SELECT likes_count FROM footprints WHERE id = ?").get(id);
+      return sendJson(res, 200, { liked: !exists, likes_count: row?.likes_count || 0 });
+    }
+
+    const fpCommentMatch = pathname.match(/^\/api\/footprints\/(\d+)\/comments$/);
+    if (fpCommentMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const id = Number(fpCommentMatch[1]);
+      const body = await readBody(req);
+      const content = String(body.content || "").trim();
+      if (content.length < 1) return sendJson(res, 400, { error: "评论不能为空" });
+      db.prepare("INSERT INTO footprint_comments (footprint_id, user_id, content) VALUES (?, ?, ?)").run(id, user.id, content);
+      db.prepare("UPDATE footprints SET replies_count = replies_count + 1 WHERE id = ?").run(id);
+      db.prepare("UPDATE users SET points = points + 2 WHERE id = ?").run(user.id);
+      return sendJson(res, 201, { ok: true });
+    }
+
+    const fpDelMatch = pathname.match(/^\/api\/footprints\/(\d+)$/);
+    if (fpDelMatch && method === "DELETE") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "未登录" });
+      const id = Number(fpDelMatch[1]);
+      const fp = db.prepare("SELECT user_id FROM footprints WHERE id = ?").get(id);
+      if (!fp) return sendJson(res, 404, { error: "印迹不存在" });
+      if (fp.user_id !== user.id && user.role !== "admin") return sendJson(res, 403, { error: "无权删除" });
+      db.prepare("DELETE FROM footprints WHERE id = ?").run(id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/vrc" && method === "GET") {
+      return sendJson(res, 200, { worlds: db.prepare("SELECT * FROM vrc_worlds ORDER BY sort_order ASC, id ASC").all() });
+    }
+
+    const vrcVisitMatch = pathname.match(/^\/api\/vrc\/(\d+)\/visit$/);
+    if (vrcVisitMatch && method === "POST") {
+      const id = Number(vrcVisitMatch[1]);
+      db.prepare("UPDATE vrc_worlds SET visits_count = visits_count + 1 WHERE id = ?").run(id);
+      const user = getSessionUser(req);
+      if (user) grantBadge(user.id, "vrc_traveler");
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/admin/vrc" && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const b = await readBody(req);
+      const info = db.prepare(`INSERT INTO vrc_worlds (title, subtitle, world_url, world_id, category, cover_url, panorama_url, description, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        String(b.title || "").trim(), String(b.subtitle || "").trim(), String(b.world_url || "https://vrchat.com/home/worlds").trim(),
+        String(b.world_id || "").trim(), String(b.category || "温馨居所").trim(), String(b.cover_url || "/assets/vrc/dorm_cover.jpg").trim(),
+        String(b.panorama_url || "").trim(), String(b.description || "").trim(), String(b.tags || "").trim()
+      );
+      return sendJson(res, 201, { id: info.lastInsertRowid });
+    }
+
+    const adminVrcMatch = pathname.match(/^\/api\/admin\/vrc\/(\d+)$/);
+    if (adminVrcMatch && method === "PATCH") {
+      if (!requireAdmin(req, res)) return;
+      const id = Number(adminVrcMatch[1]);
+      const cur = db.prepare("SELECT * FROM vrc_worlds WHERE id = ?").get(id);
+      if (!cur) return sendJson(res, 404, { error: "地图不存在" });
+      const b = await readBody(req);
+      db.prepare(`UPDATE vrc_worlds SET title = ?, subtitle = ?, world_url = ?, category = ?, cover_url = ?, description = ?, tags = ? WHERE id = ?`).run(
+        String(b.title ?? cur.title).trim(), String(b.subtitle ?? cur.subtitle).trim(), String(b.world_url ?? cur.world_url).trim(),
+        String(b.category ?? cur.category).trim(), String(b.cover_url ?? cur.cover_url).trim(), String(b.description ?? cur.description).trim(),
+        String(b.tags ?? cur.tags).trim(), id
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (adminVrcMatch && method === "DELETE") {
+      if (!requireAdmin(req, res)) return;
+      db.prepare("DELETE FROM vrc_worlds WHERE id = ?").run(Number(adminVrcMatch[1]));
+      return sendJson(res, 200, { ok: true });
     }
 
     // 7. ADMIN APIs
