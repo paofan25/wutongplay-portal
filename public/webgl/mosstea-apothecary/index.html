@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+  <title>Mosstea Apothecary</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #10131d;
+      color: #f2e2bf;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "Hiragino Sans", sans-serif;
+    }
+    #matrix-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #1e2438 0%, #0f121b 75%);
+    }
+    #unity-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+      background: #121622;
+    }
+    #matrix-loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: radial-gradient(circle at 50% 42%, #1f253a 0%, #0f121b 80%);
+      z-index: 20;
+      transition: opacity 0.35s ease;
+    }
+    #matrix-loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .matrix-title {
+      font-size: clamp(20px, 3vw, 32px);
+      letter-spacing: 0.08em;
+      color: #f5dfb0;
+      text-shadow: 0 2px 14px rgba(232, 168, 56, 0.35);
+    }
+    .matrix-bar-wrap {
+      width: min(420px, 78vw);
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(232, 168, 56, 0.45);
+      overflow: hidden;
+    }
+    .matrix-bar-fill {
+      height: 100%;
+      width: 4%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #4ce0d2, #e8a838);
+      transition: width 0.12s linear;
+    }
+    .matrix-pct {
+      font-size: 13px;
+      color: rgba(242, 226, 191, 0.78);
+    }
+    #matrix-error {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      background: rgba(180, 35, 50, 0.92);
+      border-radius: 6px;
+      font-size: 13px;
+      display: none;
+      z-index: 30;
+    }
+  </style>
+  <script>
+    window.__DEFAULT_LANG__ = window.__DEFAULT_LANG__ || "en-US";
+    window.__MATRIX_PLATFORM__ = window.__MATRIX_PLATFORM__ || "universal";
+    window.__MATRIX_SDK__ = window.__MATRIX_SDK__ || {
+      gameLoadingFinished: function () {},
+      gameplayStart: function () {},
+      gameplayStop: function () {},
+      happytime: function () {},
+      requestMidgameAd: function (done) { if (typeof done === "function") done(); },
+      requestRewardedAd: function (done) { if (typeof done === "function") done(false); }
+    };
+  </script>
+  <!-- MATRIX_SDK_INJECT -->
+</head>
+<body>
+  <div id="matrix-container">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="matrix-loading">
+      <div class="matrix-title">Mosstea Apothecary</div>
+      <div class="matrix-bar-wrap"><div id="matrix-bar-fill" class="matrix-bar-fill"></div></div>
+      <div id="matrix-pct" class="matrix-pct">0%</div>
+    </div>
+    <div id="matrix-error"></div>
+  </div>
+  <script src="Build/webgl_base.loader.js"></script>
+  <script>
+    (function () {
+      var canvas = document.querySelector("#unity-canvas");
+      var loading = document.querySelector("#matrix-loading");
+      var barFill = document.querySelector("#matrix-bar-fill");
+      var pctEl = document.querySelector("#matrix-pct");
+      var errEl = document.querySelector("#matrix-error");
+
+      function showError(msg) {
+        errEl.style.display = "block";
+        errEl.textContent = msg;
+      }
+
+      var config = {
+        dataUrl: "Build/webgl_base.data.unityweb",
+        frameworkUrl: "Build/webgl_base.framework.js.unityweb",
+        codeUrl: "Build/webgl_base.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "IndieMatrixFactory",
+        productName: "Mosstea Apothecary",
+        productVersion: "1.0.0",
+        showBanner: function (msg, type) {
+          if (type === "error") showError(msg);
+        }
+      };
+
+      createUnityInstance(canvas, config, function (progress) {
+        var p = Math.max(0, Math.min(100, Math.round(progress * 100)));
+        barFill.style.width = Math.max(4, p) + "%";
+        pctEl.textContent = p + "%";
+      }).then(function (instance) {
+        window.__MATRIX_UNITY_INSTANCE__ = instance;
+        loading.classList.add("hidden");
+        setTimeout(function () { loading.style.display = "none"; }, 420);
+        if (window.__MATRIX_SDK__ && typeof window.__MATRIX_SDK__.gameLoadingFinished === "function") {
+          window.__MATRIX_SDK__.gameLoadingFinished();
+        }
+      }).catch(function (err) {
+        showError("Failed to start game: " + err);
+      });
+    })();
+  </script>
+</body>
+</html>

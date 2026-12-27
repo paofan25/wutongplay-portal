@@ -28,7 +28,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\001_ember-clock-survivor\\dist\\cn_direct\\ember-clock-survivor-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\001_ember-clock-survivor\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/ember-clock-survivor",
     "webgl_playable": true,
     "featured": true,
     "updated_at": "2026-12-26T17:35:05+08:00"
@@ -62,7 +62,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\002_sunstone-vault-dash\\dist\\cn_direct\\sunstone-vault-dash-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\002_sunstone-vault-dash\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/sunstone-vault-dash",
     "webgl_playable": true,
     "featured": true,
     "updated_at": "2026-12-26T19:36:20+08:00"
@@ -96,7 +96,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\003_tidelantern-deckrun\\dist\\cn_direct\\tidelantern-deckrun-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\003_tidelantern-deckrun\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/tidelantern-deckrun",
     "webgl_playable": true,
     "featured": true,
     "updated_at": "2026-12-26T21:34:53+08:00"
@@ -130,7 +130,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\005_mosstea-apothecary\\dist\\cn_direct\\mosstea-apothecary-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\005_mosstea-apothecary\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/mosstea-apothecary",
     "webgl_playable": true,
     "featured": true,
     "updated_at": "2026-12-27T01:37:39+08:00"
@@ -164,7 +164,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\006_frostline-relay\\dist\\cn_direct\\frostline-relay-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\006_frostline-relay\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/frostline-relay",
     "webgl_playable": true,
     "featured": false,
     "updated_at": "2026-12-27T04:04:49+08:00"
@@ -198,7 +198,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\007_honeycomb-bastion\\dist\\cn_direct\\honeycomb-bastion-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\007_honeycomb-bastion\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/honeycomb-bastion",
     "webgl_playable": true,
     "featured": false,
     "updated_at": "2026-12-27T06:05:14+08:00"
@@ -232,7 +232,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\008_porcelain-bell-run\\dist\\cn_direct\\porcelain-bell-run-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\008_porcelain-bell-run\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/porcelain-bell-run",
     "webgl_playable": true,
     "featured": false,
     "updated_at": "2026-12-27T07:35:38+08:00"
@@ -266,7 +266,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\009_velvet-rail-deck\\dist\\cn_direct\\velvet-rail-deck-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\009_velvet-rail-deck\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/velvet-rail-deck",
     "webgl_playable": true,
     "featured": false,
     "updated_at": "2026-12-27T10:07:23+08:00"
@@ -300,7 +300,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\010_saltplumb-flip\\dist\\cn_direct\\saltplumb-flip-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\010_saltplumb-flip\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/saltplumb-flip",
     "webgl_playable": true,
     "featured": false,
     "updated_at": "2026-12-27T12:05:54+08:00"
@@ -334,7 +334,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\011_flourbloom-bakery\\dist\\cn_direct\\flourbloom-bakery-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\011_flourbloom-bakery\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/flourbloom-bakery",
     "webgl_playable": true,
     "featured": false,
     "updated_at": "2026-12-27T14:20:16+08:00"
@@ -368,7 +368,7 @@
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\012_silverplate-hall\\dist\\cn_direct\\silverplate-hall-win64-cn-portable.zip",
     "external_download_url": "",
-    "local_webgl_dir": "F:\\Indie_1h_Matrix_Factory\\games\\012_silverplate-hall\\builds\\webgl_base",
+    "local_webgl_dir": "public/webgl/silverplate-hall",
     "webgl_playable": true,
     "featured": false,
     "updated_at": "2026-12-27T16:26:20+08:00"

@@ -200,7 +200,19 @@ function readBody(req, maxBytes = 1024 * 1024) {
 function serveFile(res, filePath, method = "GET") {
   const ext = path.extname(filePath).toLowerCase();
   const headers = {};
-  if (filePath.endsWith(".gz")) {
+  if (filePath.endsWith(".unityweb")) {
+    try {
+      const fd = fs.openSync(filePath, "r");
+      const magic = Buffer.alloc(2);
+      fs.readSync(fd, magic, 0, 2, 0);
+      fs.closeSync(fd);
+      if (magic[0] === 0x1f && magic[1] === 0x8b) {
+        headers["Content-Encoding"] = "gzip";
+      }
+    } catch {}
+    const innerExt = path.extname(filePath.slice(0, -".unityweb".length)).toLowerCase();
+    headers["Content-Type"] = MIME[innerExt] || "application/octet-stream";
+  } else if (filePath.endsWith(".gz")) {
     headers["Content-Encoding"] = "gzip";
     const innerExt = path.extname(filePath.slice(0, -3)).toLowerCase();
     headers["Content-Type"] = MIME[innerExt] || "application/octet-stream";
@@ -1032,9 +1044,19 @@ const server = http.createServer(async (req, res) => {
       const parts = pathname.slice("/webgl/".length).split("/");
       const slug = parts.shift();
       const rel = parts.join("/") || "index.html";
-      const game = readGamesWithOverrides().find((g) => g.slug === slug && g.local_webgl_dir);
-      if (!game) { res.writeHead(404); return res.end("WebGL build not found"); }
-      const base = path.resolve(game.local_webgl_dir);
+      const bundledDir = path.join(PUBLIC_DIR, "webgl", slug);
+      let base = null;
+      if (fs.existsSync(path.join(bundledDir, "index.html"))) {
+        base = bundledDir;
+      } else {
+        const game = readGamesWithOverrides().find((g) => g.slug === slug && g.local_webgl_dir);
+        if (game) {
+          base = path.isAbsolute(game.local_webgl_dir)
+            ? path.resolve(game.local_webgl_dir)
+            : path.resolve(ROOT, game.local_webgl_dir);
+        }
+      }
+      if (!base) { res.writeHead(404); return res.end("WebGL build not found"); }
       const target = path.resolve(base, rel);
       if (!target.startsWith(base) || !fs.existsSync(target) || fs.statSync(target).isDirectory()) {
         res.writeHead(404);
