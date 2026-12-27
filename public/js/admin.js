@@ -21,20 +21,20 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
   let userStatus = "";
 
   const tabs = [
-    { id: "overview", label: "📊 数据总览" },
-    { id: "users", label: "👥 账号管理" },
-    { id: "content", label: "💬 论坛与评论审核" },
-    { id: "tickets", label: "📮 客服工单" },
-    { id: "games", label: "🎮 游戏与支付链接" },
-    { id: "vrc", label: "🌐 VRChat 地图管理" },
-    { id: "site", label: "⚙️ 站点与域名设置" },
+    { id: "overview", label: "数据总览" },
+    { id: "users", label: "账号管理" },
+    { id: "content", label: "论坛与评论审核" },
+    { id: "tickets", label: "客服工单" },
+    { id: "games", label: "游戏与支付链接" },
+    { id: "vrc", label: "VRChat 地图管理" },
+    { id: "site", label: "站点与域名设置" },
   ];
 
   async function renderTab() {
     main.innerHTML = `
       <div class="container section-block admin-layout">
         <div class="white-card" style="align-self:start;">
-          <h3 style="margin-top:0;">🛡️ 管理员后台</h3>
+          <h3 style="margin-top:0;">管理员后台</h3>
           ${tabs
             .map(
               (t) => `<div class="board-item ${activeTab === t.id ? "active" : ""}" data-admtab="${t.id}"><span>${t.label}</span></div>`
@@ -58,14 +58,14 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
       const data = await api("/api/admin/overview");
       const s = data.stats;
       bodyEl.innerHTML = `
-        <h2 style="margin-top:0;">📊 平台数据总览</h2>
+        <h2 style="margin-top:0;">平台数据总览</h2>
         <div class="grid-4" style="margin-bottom:18px;">
-          <div style="background:#f8fafc;padding:14px;border-radius:10px;"><div>总用户</div><strong style="font-size:24px;color:var(--accent-blue);">${s.usersTotal}</strong></div>
-          <div style="background:#f8fafc;padding:14px;border-radius:10px;"><div>正常 / 禁言 / 封禁</div><strong style="font-size:18px;">${s.usersActive} / ${s.usersMuted} / ${s.usersBanned}</strong></div>
-          <div style="background:#f8fafc;padding:14px;border-radius:10px;"><div>帖子 / 评论</div><strong style="font-size:24px;color:#8b5cf6;">${s.postsTotal} / ${s.reviewsTotal}</strong></div>
-          <div style="background:#f8fafc;padding:14px;border-radius:10px;"><div>待处理工单</div><strong style="font-size:24px;color:#e11d48;">${s.ticketsOpen}</strong></div>
+          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>总用户</div><strong style="font-size:24px;color:var(--accent);">${s.usersTotal}</strong></div>
+          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>正常 / 禁言 / 封禁</div><strong style="font-size:18px;">${s.usersActive} / ${s.usersMuted} / ${s.usersBanned}</strong></div>
+          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>帖子 / 评论</div><strong style="font-size:24px;color:#7c3aed;">${s.postsTotal} / ${s.reviewsTotal}</strong></div>
+          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>待处理工单</div><strong style="font-size:24px;color:var(--danger);">${s.ticketsOpen}</strong></div>
         </div>
-        <h3>🆕 最近注册用户</h3>
+        <h3>最近注册用户</h3>
         <table class="admin-table">
           <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>身份</th><th>状态</th><th>积分</th></tr></thead>
           <tbody>
@@ -88,8 +88,8 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
 
       bodyEl.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-          <h2 style="margin:0;">👥 账号管理系统 (${data.users.length})</h2>
-          <button class="btn btn-gold btn-sm" id="adm-create-user">➕ 新建账号</button>
+          <h2 style="margin:0;">账号管理系统 (${data.users.length})</h2>
+          <button class="btn btn-primary btn-sm" id="adm-create-user">新建账号</button>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
           <input class="input-field" id="adm-u-search" value="${esc(userSearch)}" placeholder="搜索用户名、昵称、邮箱..." style="max-width:260px;" />

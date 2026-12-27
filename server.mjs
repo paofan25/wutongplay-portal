@@ -249,7 +249,7 @@ function sanitizeHtml(raw) {
     const srcMatch = attrs.match(/src\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
     const src = srcMatch ? (srcMatch[1] || srcMatch[2] || "").trim() : "";
     if (!allowIframe.test(src)) return "";
-    return `<iframe src="${escHtml(src)}" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" allowfullscreen loading="lazy" style="width:100%;aspect-ratio:16/9;border:1.5px solid #1F2438;"></iframe>`;
+    return `<iframe src="${escHtml(src)}" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" allowfullscreen loading="lazy" style="width:100%;aspect-ratio:16/9;border:1px solid #E8E0D7;border-radius:8px;"></iframe>`;
   });
   return html;
 }
@@ -257,20 +257,20 @@ function sanitizeHtml(raw) {
 function buildSsrBody(pathname, cfg) {
   if (pathname === "/vrc") {
     const worlds = db.prepare("SELECT title, subtitle, description FROM vrc_worlds ORDER BY sort_order ASC").all();
-    return `<h1>VRChat 地图馆 - ${escHtml(cfg.siteName)}</h1><ul>${worlds.map((w) => `<li><strong>${escHtml(w.title)}</strong> (${escHtml(w.subtitle)})：${escHtml(w.description)}</li>`).join("")}</ul>`;
+    return `<div class="container ssr-shell"><h1>VRChat 地图馆 - ${escHtml(cfg.siteName)}</h1><ul>${worlds.map((w) => `<li><strong>${escHtml(w.title)}</strong> (${escHtml(w.subtitle)})：${escHtml(w.description)}</li>`).join("")}</ul></div>`;
   }
   const posts = db.prepare("SELECT p.id, p.title, p.content, u.nickname FROM forum_posts p JOIN users u ON u.id = p.author_id ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT 12").all();
   const games = readGamesWithOverrides().slice(0, 8);
   return `
-    <section>
+    <div class="container ssr-shell">
       <h1>${escHtml(cfg.siteName)} - 推理同好论坛与自研游戏社区</h1>
       <p>${escHtml(cfg.tagline)}</p>
-      <nav><a href="/footprints">印迹广场</a> | <a href="/forum">论坛板块</a> | <a href="/vrc">VRChat 地图馆</a> | <a href="/arcade">3D与小游戏</a> | <a href="/games">全部作品</a></nav>
+      <nav><a href="/footprints">印迹广场</a><a href="/forum">论坛板块</a><a href="/vrc">VRChat 地图馆</a><a href="/arcade">3D与小游戏</a><a href="/games">全部作品</a></nav>
       <h2>最新论坛讨论</h2>
       <ul>${posts.map((p) => `<li><a href="/forum/${p.id}">${escHtml(p.title)}</a> - ${escHtml(p.nickname)}</li>`).join("")}</ul>
       <h2>自研 3D / 2D 作品</h2>
       <ul>${games.map((g) => `<li><a href="/games/${escHtml(g.slug)}">${escHtml(g.title_zh)}</a> (${escHtml(g.dimension)})</li>`).join("")}</ul>
-    </section>
+    </div>
   `;
 }
 

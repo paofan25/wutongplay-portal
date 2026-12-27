@@ -70,8 +70,8 @@ export function mountStickerPopover(triggerBtn, inputEl) {
     pop.dataset.owner = triggerBtn.id || "";
     pop.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <strong style="font-size:12.5px;">🎀 萌系贴纸 & 颜文字</strong>
-        <button type="button" class="btn btn-sm btn-outline" id="stk-close" style="padding:2px 6px;">✕</button>
+        <strong style="font-size:12.5px;">梧桐贴纸 &amp; 颜文字</strong>
+        <button type="button" class="btn btn-sm btn-outline" id="stk-close" style="padding:2px 7px;">×</button>
       </div>
       <div class="sticker-grid">
         ${STICKERS.map((s) => `<button type="button" class="stk-btn" data-ins="[sticker:${s.id}]" title="${s.label}"><img src="${s.url}" alt="${s.label}" /></button>`).join("")}

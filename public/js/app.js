@@ -8,6 +8,7 @@ import {
 } from "./games/arcade.js";
 import { renderAdminPage } from "./admin.js";
 import { renderRichContent, mountStickerPopover, insertAtCursor } from "./stickers.js";
+import { svgIcon, stripEmoji } from "./icons.js";
 
 const state = {
   siteConfig: {},
@@ -77,8 +78,8 @@ function openPanoramaModal(title, panoUrl) {
     <div class="modal-backdrop" id="pano-bg">
       <div class="modal-box" style="max-width:900px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <h3 style="margin:0;">🌀 360° 全景沉浸预览 · ${esc(title)}（鼠标左右拖拽旋转视角）</h3>
-          <button class="btn btn-sm btn-outline" id="pano-close">✕ 关闭</button>
+          <h3 style="margin:0;display:flex;align-items:center;gap:6px;">${svgIcon("globe", 18)} 360° 全景沉浸预览 · ${esc(title)}（鼠标左右拖拽旋转视角）</h3>
+          <button class="btn btn-sm btn-outline" id="pano-close">${svgIcon("close", 14)} 关闭</button>
         </div>
         <div class="pano-viewer" id="pano-box" style="background-image:url('${esc(panoUrl)}');background-position:0px 50%;"></div>
       </div>
@@ -128,24 +129,24 @@ function renderHeader() {
     { path: "/arcade", label: "3D与小游戏" },
   ];
   if (state.user && state.user.role === "admin") {
-    navRight.push({ path: "/admin", label: "🛡️ 后台" });
+    navRight.push({ path: "/admin", label: `${svgIcon("shield", 14)} 后台` });
   }
 
   document.getElementById("site-header").innerHTML = `
     <div class="container nav-inner">
       <div class="nav-group">
+        <a href="/" data-nav class="brand-emblem">
+          <span class="brand-title">${esc(state.siteConfig.siteName || "梧桐推理游研社")}</span>
+          <span class="brand-sub">同好社区</span>
+        </a>
         ${navLeft.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p === n.path ? "active" : ""}">${n.label}</a>`).join("")}
       </div>
-      <a href="/" data-nav class="brand-emblem">
-        <span class="brand-title">${esc(state.siteConfig.siteName || "梧桐推理游研社")}</span>
-        <span class="brand-sub">同好论坛 · 印迹</span>
-      </a>
       <div class="nav-group">
         ${navRight.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p.startsWith(n.path) ? "active" : ""}">${n.label}</a>`).join("")}
         ${
           state.user
             ? `<a href="/profile" data-nav class="nav-link ${p === "/profile" ? "active" : ""}" style="display:inline-flex;align-items:center;gap:6px;">${avatarHtml(state.user, 24)} ${esc(state.user.nickname)}</a>`
-            : `<a href="/login" data-nav class="nav-link ${p === "/login" ? "active" : ""}">登录/注册</a>`
+            : `<a href="/login" data-nav class="nav-link ${p === "/login" ? "active" : ""}">登录</a><a href="/register" data-nav class="btn btn-sm btn-secondary">加入社团</a>`
         }
       </div>
     </div>
@@ -158,7 +159,7 @@ function renderFooter() {
     <div class="container">
       <div>${esc(cfg.tagline || "推理同好论坛 · 印迹动态 · VRChat 地图与自研 3D/2D 作品分享")}</div>
       <div class="footer-links">
-        <a href="/store" data-nav>☕ 支持创作与作品合集</a>
+        <a href="/store" data-nav>支持创作与作品合集</a>
         <span>|</span>
         <a href="/legal/terms" data-nav>服务条款</a>
         <span>|</span>
@@ -187,39 +188,33 @@ async function renderHome() {
 
   const loginCardHtml = state.user
     ? `
-      <div class="login-panel cut-br">
-        <div class="login-panel-title">
+      <div class="panel">
+        <div class="panel-head" style="margin-bottom:10px;">
           <div style="display:flex;align-items:center;gap:10px;">
             ${avatarHtml(state.user, 42)}
             <div>
-              <div>${esc(state.user.nickname)} <span class="title-chip">${esc(state.user.equipped_title || "见习小侦探")}</span></div>
-              <small style="color:var(--ink-soft);font-family:var(--font-mono);">PTS ${state.user.points} · 印记 ${myBadges.length}/10</small>
+              <div style="font-weight:700;">${esc(state.user.nickname)} <span class="title-chip">${esc(state.user.equipped_title || "见习小侦探")}</span></div>
+              <small style="color:var(--ink-muted);font-family:var(--font-mono);">积分 ${state.user.points} · 印记 ${myBadges.length}/10</small>
             </div>
           </div>
         </div>
         <div class="login-actions-row">
-          <button class="btn btn-sm ${state.checkedInToday ? "btn-outline" : "btn-gold"}" id="btn-checkin">${state.checkedInToday ? "☀️ 今日已签到 ✓" : "☀️ 每日签到 +15"}</button>
-          <a href="/profile" data-nav class="btn btn-sm btn-blue">✨ 个人与印记</a>
+          <button class="btn btn-sm ${state.checkedInToday ? "btn-outline" : "btn-primary"}" id="btn-checkin">${svgIcon("sun", 14)} ${state.checkedInToday ? "今日已签到" : "今日签到 +15"}</button>
+          <a href="/profile" data-nav class="btn btn-sm btn-outline">${svgIcon("user", 14)} 个人主页</a>
         </div>
       </div>
     `
     : `
-      <div class="login-panel cut-br">
-        <div class="login-panel-title">
-          <span>社员通行证 · 登录</span>
-          <small style="color:var(--ink-soft);">社员专属通行证</small>
+      <div class="panel">
+        <div class="panel-head" style="margin-bottom:10px;">
+          <h3 class="panel-title">社员登录</h3>
+          <a href="/register" data-nav class="panel-more">注册入社</a>
         </div>
-        <form id="home-login-form" class="login-form-row">
-          <div class="login-inputs">
-            <input class="input-field" name="account" placeholder="用户名或邮箱" required />
-            <input class="input-field" name="password" type="password" placeholder="密码" required />
-          </div>
-          <button type="submit" class="btn-gold-tall">登录</button>
+        <form id="home-login-form" class="login-form-stack">
+          <input class="input-field" name="account" placeholder="用户名或邮箱" required />
+          <input class="input-field" name="password" type="password" placeholder="密码" required />
+          <button type="submit" class="btn btn-primary" style="width:100%;">登录</button>
         </form>
-        <div class="login-actions-row">
-          <a href="/register" data-nav class="btn btn-sm btn-blue">👤 注册入社</a>
-          <a href="/footprints" data-nav class="btn btn-sm btn-outline">🐾 逛印迹广场</a>
-        </div>
       </div>
     `;
 
@@ -230,37 +225,26 @@ async function renderHome() {
       : shownPosts;
 
     document.getElementById("main-content").innerHTML = `
-      <section class="hero-banner" style="padding:22px 0;">
-        <div class="container grid-12" style="align-items:center;">
-          <div class="span-7">
-            <div class="hero-eyebrow">WUTONG COMMUNITY // 贝克街式同好推理社区</div>
-            <h1 class="hero-headline" style="font-size:36px;">梧桐推理<span>同好论坛</span></h1>
-            <p class="hero-sub">分享推理脑洞、日常印迹打卡、收集社员印记，顺便一起逛自建 VRChat 地图与 3D 小空间。</p>
-            <div class="hero-cta-row">
-              <button class="btn btn-gold cut-pill" id="btn-toggle-compose">✍️ 立即发帖</button>
-              <a href="/footprints" data-nav class="btn btn-berry cut-pill">🐾 写一条印迹</a>
-              <a href="/vrc" data-nav class="btn btn-outline">🌐 VRC 地图馆</a>
-              <a href="/arcade" data-nav class="btn btn-outline">🧊 3D与小游戏</a>
+      <div class="container">
+        <section class="community-banner">
+          <div class="banner-copy">
+            <h1 class="banner-title">梧桐推理同好社区</h1>
+            <p class="banner-desc">聊推理谜案、留日常印迹、攒社员印记，也一起逛逛自建的 VRC 世界与 3D 小空间。</p>
+            <div class="banner-actions">
+              <button class="btn btn-primary" id="btn-toggle-compose">${svgIcon("pen", 15)} 发新帖</button>
+              <a href="/footprints" data-nav class="btn btn-outline">${svgIcon("footprint", 15)} 写一条印迹</a>
             </div>
           </div>
-          <div class="span-5">
-            <div class="hero-stage cut-br" style="min-height:220px;">
-              <img src="/assets/kawaii/hero_chiffon_cutout.png" alt="戚风看板娘" class="hero-cutout" style="width:170px;top:-28px;" />
-              ${loginCardHtml}
-            </div>
-          </div>
-        </div>
-      </section>
+          <img src="/assets/kawaii/hero_chiffon_cutout.png" alt="戚风看板娘" class="banner-mascot" />
+        </section>
 
-      <section class="section-wrap">
-        <div class="container grid-12">
-          <!-- Left 8 Cols: Primary Forum -->
-          <div class="span-8">
-            <div class="sheet-panel" style="margin-bottom:16px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <div class="forum-main-grid">
+          <div class="main-col">
+            <div class="panel">
+              <div class="tab-bar">
                 <div class="tab-pills">
                   <button class="tab-pill ${activeBoard === "" ? "active" : ""}" data-hboard="">全部 (${allPosts.length})</button>
-                  ${state.boards.map((b) => `<button class="tab-pill ${activeBoard === b.slug ? "active" : ""}" data-hboard="${esc(b.slug)}">${esc(b.icon)} ${esc(b.name)}</button>`).join("")}
+                  ${state.boards.map((b) => `<button class="tab-pill ${activeBoard === b.slug ? "active" : ""}" data-hboard="${esc(b.slug)}">${esc(b.name)}</button>`).join("")}
                 </div>
                 <div class="tab-pills">
                   <button class="tab-pill ${sortMode === "latest" ? "active" : ""}" data-hsort="latest">最新</button>
@@ -271,30 +255,30 @@ async function renderHome() {
               ${
                 showComposer
                   ? `
-                <form id="inline-post-form" style="background:var(--paper-alt);padding:14px;border:1.5px solid var(--ink);margin-bottom:14px;display:flex;flex-direction:column;gap:8px;">
+                <form id="inline-post-form" style="background:var(--paper);padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);margin:12px 0;display:flex;flex-direction:column;gap:8px;">
                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
                     <select class="input-field" name="board_slug" style="max-width:170px;">${state.boards.map((b) => `<option value="${esc(b.slug)}">${esc(b.name)}</option>`).join("")}</select>
                     <input class="input-field" name="title" placeholder="帖子标题..." required style="flex:1;min-width:180px;" />
-                    <select class="input-field" id="inline-post-fmt" name="content_format" style="max-width:150px;">
-                      <option value="text">📝 普通文本</option>
-                      <option value="html">&lt;/&gt; HTML 嵌入</option>
+                    <select class="input-field" id="inline-post-fmt" name="content_format" style="max-width:140px;">
+                      <option value="text">普通文本</option>
+                      <option value="html">HTML 嵌入</option>
                     </select>
                   </div>
                   <div id="html-snippets-bar" style="display:none;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sm btn-outline" data-snip="bili">📺 插入B站视频</button>
-                    <button type="button" class="btn btn-sm btn-outline" data-snip="details">🕵️ 插入折叠剧透</button>
-                    <button type="button" class="btn btn-sm btn-outline" data-snip="card">🎨 插入彩色便签</button>
+                    <button type="button" class="btn btn-sm btn-outline" data-snip="bili">插入B站视频</button>
+                    <button type="button" class="btn btn-sm btn-outline" data-snip="details">插入折叠剧透</button>
+                    <button type="button" class="btn btn-sm btn-outline" data-snip="card">插入推理便签</button>
                   </div>
                   <textarea class="input-field" id="inline-post-ta" name="content" rows="4" placeholder="写下你的推理、日常或 HTML 嵌入代码..." required></textarea>
-                  <div id="inline-html-preview" class="forum-html-body" style="display:none;background:#fff;padding:10px;border:1px dashed var(--sky);"></div>
+                  <div id="inline-html-preview" class="forum-html-body" style="display:none;background:#fff;padding:10px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);"></div>
                   <div class="composer-toolbar" style="justify-content:space-between;">
                     <div style="display:flex;gap:6px;align-items:center;">
-                      <button type="button" class="btn btn-sm btn-outline" id="btn-home-post-stk">😊 表情包</button>
-                      <label class="upload-chip">📷 发图 <input type="file" id="inline-post-img" accept="image/*" multiple style="display:none;" /></label>
-                      <button type="button" class="btn btn-sm btn-outline" id="btn-home-html-prev" style="display:none;">👁️ 预览HTML</button>
+                      <button type="button" class="btn btn-sm btn-outline" id="btn-home-post-stk">${svgIcon("smile", 14)} 表情包</button>
+                      <label class="upload-chip">${svgIcon("image", 14)} 发图 <input type="file" id="inline-post-img" accept="image/*" multiple style="display:none;" /></label>
+                      <button type="button" class="btn btn-sm btn-outline" id="btn-home-html-prev" style="display:none;">${svgIcon("eye", 14)} 预览</button>
                     </div>
                     <div style="display:flex;gap:6px;">
-                      <button class="btn btn-sm btn-gold" type="submit">发布帖子 (+10积分)</button>
+                      <button class="btn btn-sm btn-primary" type="submit">发布帖子 (+10积分)</button>
                       <button class="btn btn-sm btn-outline" type="button" id="cancel-inline-post">收起</button>
                     </div>
                   </div>
@@ -308,15 +292,23 @@ async function renderHome() {
                   .map(
                     (p) => `
                   <div class="post-row" data-open-post="${p.id}">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                      <strong style="font-size:15.5px;">${p.is_pinned ? "📌 " : ""}${esc(p.title)}</strong>
-                      <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-soft);">👍 ${p.likes_count} · 💬 ${p.replies_count}</span>
+                    ${avatarHtml(p, 38)}
+                    <div class="post-row-body">
+                      <div class="post-row-title">
+                        ${p.is_pinned ? `<span class="pin-tag">置顶</span>` : ""}
+                        <span>${esc(p.title)}</span>
+                        <span class="board-tag">${esc(p.board_name)}</span>
+                      </div>
+                      <div class="post-row-preview">${esc((p.content || "").replace(/<[^>]+>/g, " ").slice(0, 90))}${(p.content || "").length > 90 ? "..." : ""}</div>
+                      <div class="post-row-meta">
+                        <span>${esc(p.author_name)}</span>
+                        <span class="title-chip">${esc(p.equipped_title || "社员")}</span>
+                        <span>${esc(p.created_at)}</span>
+                      </div>
                     </div>
-                    <div style="font-size:13px;color:var(--ink-soft);margin:4px 0 6px;">${esc((p.content || "").slice(0, 88))}${(p.content || "").length > 88 ? "..." : ""}</div>
-                    <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-soft);">
-                      ${avatarHtml(p, 22)} <strong>${esc(p.author_name)}</strong>
-                      <span class="title-chip">${esc(p.equipped_title || "社员")}</span>
-                      <span>[${esc(p.board_name)}] · ${esc(p.created_at)}</span>
+                    <div class="post-row-stats">
+                      <span class="post-stat" title="点赞">${svgIcon("heart", 13)} ${p.likes_count}</span>
+                      <span class="post-stat" title="回复">${svgIcon("comment", 13)} ${p.replies_count}</span>
                     </div>
                   </div>`
                   )
@@ -325,77 +317,82 @@ async function renderHome() {
             </div>
           </div>
 
-          <!-- Right 4 Cols: 印迹 + 印记 + VRC & 3D 辅助 -->
-          <div class="span-4" style="display:flex;flex-direction:column;gap:16px;">
-            <div class="sheet-panel tint-berry">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <strong style="font-family:var(--font-display);font-size:16px;">🐾 社员印迹动态</strong>
-                <a href="/footprints" data-nav style="font-size:12px;color:var(--berry);font-weight:700;">全部印迹 →</a>
+          <aside class="side-col">
+            ${loginCardHtml}
+
+            <div class="panel">
+              <div class="panel-head">
+                <h3 class="panel-title">社员印迹</h3>
+                <a href="/footprints" data-nav class="panel-more">全部 ${svgIcon("arrowRight", 13)}</a>
               </div>
-              <form id="quick-fp-form" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">
+              <form id="quick-fp-form" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
                 <input class="input-field" id="quick-fp-input" name="content" placeholder="留下一条此刻的印迹..." />
                 <div class="composer-toolbar" style="justify-content:space-between;">
-                  <div style="display:flex;gap:4px;">
-                    <button type="button" class="btn btn-sm btn-outline" id="btn-quick-fp-stk">😊</button>
-                    <label class="upload-chip">📷 发图 <input type="file" id="quick-fp-img" accept="image/*" style="display:none;" /></label>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-quick-fp-stk" title="表情包">${svgIcon("smile", 14)}</button>
+                    <label class="upload-chip" title="发图">${svgIcon("image", 14)} 发图 <input type="file" id="quick-fp-img" accept="image/*" style="display:none;" /></label>
                   </div>
-                  <button class="btn btn-sm btn-berry" type="submit">发布</button>
+                  <button class="btn btn-sm btn-primary" type="submit">发布</button>
                 </div>
               </form>
-              ${state.recentFootprints
-                .slice(0, 4)
-                .map(
-                  (f) => `
-                <div class="fp-card">
-                  <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-                    <strong>${esc(f.nickname)}</strong>
-                    <span class="fp-mood">${esc(f.mood)}</span>
-                  </div>
-                  <div style="font-size:13px;color:var(--ink);">${renderRichContent(f.content, "text")}</div>
-                  ${f.image_url ? `<img src="${esc(f.image_url)}" data-lightbox="${esc(f.image_url)}" style="max-height:110px;border-radius:6px;margin-top:6px;cursor:pointer;" />` : ""}
-                </div>`
-                )
-                .join("")}
+              <div>
+                ${state.recentFootprints
+                  .slice(0, 4)
+                  .map(
+                    (f) => `
+                  <div class="fp-item">
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:4px;">
+                      <strong style="color:var(--ink);">${esc(f.nickname)}</strong>
+                      <span class="fp-mood">${esc(stripEmoji(f.mood))}</span>
+                    </div>
+                    <div style="font-size:13px;color:var(--ink-soft);">${renderRichContent(f.content, "text")}</div>
+                    ${f.image_url ? `<img src="${esc(f.image_url)}" data-lightbox="${esc(f.image_url)}" style="max-height:110px;border-radius:6px;margin-top:6px;cursor:pointer;" />` : ""}
+                  </div>`
+                  )
+                  .join("")}
+              </div>
             </div>
 
-            <div class="sheet-panel">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <strong style="font-family:var(--font-display);font-size:16px;">🏅 社员印记 (${myBadges.length}/10)</strong>
-                <a href="/footprints" data-nav style="font-size:12px;color:var(--sky);font-weight:700;">图鉴 →</a>
+            <div class="panel">
+              <div class="panel-head">
+                <h3 class="panel-title">社员印记 (${myBadges.length}/10)</h3>
+                <a href="/footprints" data-nav class="panel-more">图鉴 ${svgIcon("arrowRight", 13)}</a>
               </div>
               <div class="seal-grid">
                 ${state.badgesCatalog
                   .map((b) => {
                     const has = myBadges.includes(b.id);
-                    return `<div class="seal-item ${has ? "unlocked" : "locked"}" title="${esc(b.desc)}"><span style="font-size:18px;">${b.icon}</span><span>${esc(b.name.slice(0, 4))}</span></div>`;
+                    return `<div class="seal-item ${has ? "unlocked" : "locked"}" title="${esc(b.desc)}"><span style="font-size:16px;">${b.icon}</span><span>${esc(b.name.slice(0, 4))}</span></div>`;
                   })
                   .join("")}
               </div>
             </div>
 
-            <div class="sheet-panel tint-sky">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <strong style="font-family:var(--font-display);font-size:16px;">🌐 VRC 地图 & 3D 辅助</strong>
-                <a href="/vrc" data-nav style="font-size:12px;color:var(--sky);font-weight:700;">全部 →</a>
+            <div class="panel">
+              <div class="panel-head">
+                <h3 class="panel-title">VRC 地图与 3D 展厅</h3>
+                <a href="/vrc" data-nav class="panel-more">全部 ${svgIcon("arrowRight", 13)}</a>
               </div>
-              ${state.vrcWorlds
-                .slice(0, 2)
-                .map(
-                  (w) => `
-                <div style="display:flex;gap:10px;align-items:center;background:#fff;padding:8px;border:1px solid var(--border-ink);margin-bottom:8px;">
-                  <img src="${esc(w.cover_url)}" style="width:68px;height:46px;object-fit:cover;" />
-                  <div style="flex:1;min-width:0;">
-                    <div style="font-weight:700;font-size:13px;">${esc(w.title)}</div>
-                    <a href="/vrc" data-nav style="font-size:11.5px;color:var(--sky);">进入地图 / 360°全景 →</a>
-                  </div>
-                </div>`
-                )
-                .join("")}
-              <a href="/arcade" data-nav class="btn btn-sm btn-dark" style="width:100%;">🧊 打开 3D 展厅与小游戏</a>
+              <div>
+                ${state.vrcWorlds
+                  .slice(0, 2)
+                  .map(
+                    (w) => `
+                  <div class="vrc-mini-row">
+                    <img src="${esc(w.cover_url)}" alt="${esc(w.title)}" />
+                    <div style="flex:1;min-width:0;">
+                      <div style="font-weight:700;font-size:13px;">${esc(w.title)}</div>
+                      <a href="/vrc" data-nav style="font-size:12px;color:var(--accent);">进入地图 / 360°全景</a>
+                    </div>
+                  </div>`
+                  )
+                  .join("")}
+              </div>
+              <a href="/arcade" data-nav class="btn btn-sm btn-outline" style="width:100%;margin-top:10px;">${svgIcon("cube", 14)} 逛逛 3D 展厅与小游戏</a>
             </div>
-          </div>
+          </aside>
         </div>
-      </section>
+      </div>
     `;
 
     document.getElementById("btn-toggle-compose").onclick = () => {
@@ -509,22 +506,22 @@ async function renderFootprintsPage() {
   document.getElementById("main-content").innerHTML = `
     <div class="container section-block grid-12">
       <div class="span-8">
-        <div class="sheet-panel" style="margin-bottom:16px;">
-          <h1 style="margin:0 0 10px;font-size:22px;">🐾 印迹广场（社员动态）</h1>
+        <div class="panel" style="margin-bottom:16px;">
+          <h1 style="margin:0 0 10px;font-size:20px;">印迹广场</h1>
           <form id="fp-page-form" style="display:flex;flex-direction:column;gap:8px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <select class="input-field" name="mood" style="max-width:140px;">
-                <option>☕ 摸鱼</option><option>🔍 推理中</option><option>🌐 VRC打卡</option><option>🧊 3D漫游</option><option>💡 脑洞</option>
+                <option value="摸鱼">摸鱼</option><option value="推理中">推理中</option><option value="VRC打卡">VRC打卡</option><option value="3D漫游">3D漫游</option><option value="脑洞">脑洞</option>
               </select>
               <input class="input-field" name="location_tag" placeholder="所在地点/作品标签（可选）" style="max-width:220px;" />
             </div>
             <textarea class="input-field" id="fp-page-ta" name="content" rows="2" placeholder="${state.user ? "记录此刻的想法、推理灵感或游玩截图..." : "请先登录后发布印迹"}"></textarea>
             <div class="composer-toolbar" style="justify-content:space-between;">
               <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="btn btn-sm btn-outline" id="btn-fp-page-stk">😊 表情包</button>
-                <label class="upload-chip">📷 发图 (最多4张) <input type="file" id="fp-img-input" accept="image/*" multiple style="display:none;" /></label>
+                <button type="button" class="btn btn-sm btn-outline" id="btn-fp-page-stk">${svgIcon("smile", 14)} 表情包</button>
+                <label class="upload-chip">${svgIcon("image", 14)} 发图 (最多4张) <input type="file" id="fp-img-input" accept="image/*" multiple style="display:none;" /></label>
               </div>
-              <button class="btn btn-sm btn-berry" type="submit">发布印迹 (+5积分)</button>
+              <button class="btn btn-sm btn-primary" type="submit">发布印迹 (+5积分)</button>
             </div>
           </form>
         </div>
@@ -533,15 +530,15 @@ async function renderFootprintsPage() {
           ${data.footprints
             .map(
               (f) => `
-            <div class="sheet-panel" style="margin-bottom:12px;">
+            <div class="panel" style="margin-bottom:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                 <div style="display:flex;align-items:center;gap:8px;">
                   ${avatarHtml(f, 34)}
                   <a href="/user/${esc(f.username)}" data-nav style="font-weight:700;">${esc(f.nickname)}</a>
-                  <span class="fp-mood">${esc(f.mood)}</span>
-                  ${f.location_tag ? `<small style="color:var(--sky);">📍 ${esc(f.location_tag)}</small>` : ""}
+                  <span class="fp-mood">${esc(stripEmoji(f.mood))}</span>
+                  ${f.location_tag ? `<small style="color:var(--accent);">${esc(f.location_tag)}</small>` : ""}
                 </div>
-                <small style="color:var(--ink-soft);">${esc(f.created_at)}</small>
+                <small style="color:var(--ink-muted);">${esc(f.created_at)}</small>
               </div>
               <div style="margin:0 0 8px;">${renderRichContent(f.content, "text")}</div>
               ${(() => {
@@ -551,16 +548,16 @@ async function renderFootprintsPage() {
                 return imgs.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">${imgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="max-height:160px;border-radius:8px;cursor:pointer;" />`).join("")}</div>` : "";
               })()}
               <div style="display:flex;gap:8px;align-items:center;">
-                <button class="btn btn-sm ${f.likedByMe ? "btn-gold" : "btn-outline"}" data-fp-like="${f.id}">🐾 踩一脚 (${f.likes_count})</button>
+                <button class="btn btn-sm ${f.likedByMe ? "btn-primary" : "btn-outline"}" data-fp-like="${f.id}">${svgIcon("heart", 13)} 踩一脚 (${f.likes_count})</button>
                 ${state.user && (state.user.id === f.user_id || state.user.role === "admin") ? `<button class="btn btn-sm btn-danger" data-fp-del="${f.id}">删除</button>` : ""}
               </div>
-              <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-ink);">
+              <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
                 ${(f.comments || []).map((c) => `<div style="font-size:13px;margin-bottom:6px;"><strong>${esc(c.nickname)}：</strong>${renderRichContent(c.content, "text")}${c.image_url ? `<br><img src="${esc(c.image_url)}" data-lightbox="${esc(c.image_url)}" style="max-height:110px;border-radius:6px;margin-top:4px;cursor:pointer;" />` : ""}</div>`).join("")}
                 <form class="fp-c-form" data-fp-cid="${f.id}" style="display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap;">
                   <input class="input-field" id="fp-c-in-${f.id}" name="content" placeholder="回复这条印迹..." style="padding:5px 8px;font-size:12.5px;flex:1;min-width:140px;" />
-                  <button type="button" class="btn btn-sm btn-outline fp-c-stk" data-target="fp-c-in-${f.id}">😊</button>
-                  <label class="upload-chip">📷 <input type="file" class="fp-c-img" accept="image/*" style="display:none;" /></label>
-                  <button class="btn btn-sm btn-blue" type="submit">回复</button>
+                  <button type="button" class="btn btn-sm btn-outline fp-c-stk" data-target="fp-c-in-${f.id}">${svgIcon("smile", 14)}</button>
+                  <label class="upload-chip">${svgIcon("image", 14)} <input type="file" class="fp-c-img" accept="image/*" style="display:none;" /></label>
+                  <button class="btn btn-sm btn-secondary" type="submit">回复</button>
                 </form>
               </div>
             </div>`
@@ -570,17 +567,17 @@ async function renderFootprintsPage() {
       </div>
 
       <div class="span-4">
-        <div class="sheet-panel">
-          <h2 style="margin-top:0;font-size:18px;">🏅 推理社印记图鉴 (${myBadges.length}/10)</h2>
+        <div class="panel">
+          <h2 style="margin-top:0;font-size:17px;">推理社印记图鉴 (${myBadges.length}/10)</h2>
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${state.badgesCatalog
               .map((b) => {
                 const has = myBadges.includes(b.id);
                 return `
-                <div style="display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--border-ink);background:${has ? "#FFFDF9" : "#f1f5f9"};opacity:${has ? 1 : 0.6};">
-                  <span style="font-size:22px;">${b.icon}</span>
+                <div style="display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--border);border-radius:6px;background:${has ? "var(--blush)" : "var(--paper)"};opacity:${has ? 1 : 0.6};">
+                  <span style="font-size:20px;">${b.icon}</span>
                   <div style="flex:1;">
-                    <div style="font-weight:700;font-size:13.5px;">${esc(b.name)} ${has ? "✅" : "🔒"}</div>
+                    <div style="font-weight:700;font-size:13.5px;">${esc(b.name)} ${has ? svgIcon("check", 13) : svgIcon("lock", 13)}</div>
                     <div style="font-size:12px;color:var(--ink-soft);">${esc(b.desc)}</div>
                   </div>
                 </div>`;
@@ -627,12 +624,12 @@ async function renderVrcPage() {
   const worlds = data.worlds;
   document.getElementById("main-content").innerHTML = `
     <div class="container section-block">
-      <div class="sheet-panel" style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div class="panel" style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
         <div>
-          <h1 style="margin:0;font-size:22px;">🌐 VRChat 地图馆 (${worlds.length} 个自建世界)</h1>
+          <h1 style="margin:0;font-size:20px;">VRChat 地图馆 (${worlds.length} 个自建世界)</h1>
           <p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">点击直达 VRChat 地图链接，支持 360° 全景网页沉浸预览</p>
         </div>
-        ${state.user?.role === "admin" ? `<a href="/admin" data-nav class="btn btn-sm btn-gold">⚙️ 在后台管理/添加 VRC 链接</a>` : ""}
+        ${state.user?.role === "admin" ? `<a href="/admin" data-nav class="btn btn-sm btn-outline">在后台管理/添加 VRC 链接</a>` : ""}
       </div>
       <div class="grid-3">
         ${worlds
@@ -648,8 +645,8 @@ async function renderVrcPage() {
               <div class="game-meta">${esc(w.subtitle)} · 访问 ${w.visits_count}</div>
               <p style="font-size:13px;color:var(--ink-soft);margin:4px 0;">${esc(w.description)}</p>
               <div class="game-actions" style="flex-wrap:wrap;">
-                <button class="btn btn-sm btn-blue" data-vrc-go="${w.id}" data-url="${esc(w.world_url)}" style="flex:1;">🚀 打开 VRC 地图</button>
-                ${w.panorama_url ? `<button class="btn btn-sm btn-gold" data-pano-title="${esc(w.title)}" data-pano-url="${esc(w.panorama_url)}">🌀 360°全景</button>` : ""}
+                <button class="btn btn-sm btn-primary" data-vrc-go="${w.id}" data-url="${esc(w.world_url)}" style="flex:1;">${svgIcon("external", 13)} 打开 VRC 地图</button>
+                ${w.panorama_url ? `<button class="btn btn-sm btn-outline" data-pano-title="${esc(w.title)}" data-pano-url="${esc(w.panorama_url)}">${svgIcon("globe", 13)} 360°全景</button>` : ""}
               </div>
             </div>
           </div>`
@@ -679,13 +676,13 @@ function renderArcadePage() {
   function draw() {
     document.getElementById("main-content").innerHTML = `
       <div class="container section-block">
-        <div class="sheet-panel" style="margin-bottom:18px;">
-          <h1 style="margin:0 0 8px;font-size:22px;">🧊 3D 展厅与辅助游乐场</h1>
+        <div class="panel" style="margin-bottom:18px;">
+          <h1 style="margin:0 0 10px;font-size:20px;">3D 展厅与辅助游乐场</h1>
           <div class="tab-pills">
-            <button class="tab-pill ${activeTab === "3d_web" ? "active" : ""}" data-atab="3d_web">🧊 3D 实机剧场 (${games3dWeb.length}款直玩)</button>
-            <button class="tab-pill ${activeTab === "3d_gallery" ? "active" : ""}" data-atab="3d_gallery">🏛️ 大型 3D 世界展馆 (${games3dLarge.length}款)</button>
-            <button class="tab-pill ${activeTab === "mini" ? "active" : ""}" data-atab="mini">🕵️ 休闲推理小游戏 (4款)</button>
-            <a href="/games" data-nav class="tab-pill">📦 全部 ${state.games.length} 款归档</a>
+            <button class="tab-pill ${activeTab === "3d_web" ? "active" : ""}" data-atab="3d_web">3D 实机剧场 (${games3dWeb.length}款直玩)</button>
+            <button class="tab-pill ${activeTab === "3d_gallery" ? "active" : ""}" data-atab="3d_gallery">大型 3D 世界展馆 (${games3dLarge.length}款)</button>
+            <button class="tab-pill ${activeTab === "mini" ? "active" : ""}" data-atab="mini">休闲推理小游戏 (4款)</button>
+            <a href="/games" data-nav class="tab-pill">全部 ${state.games.length} 款归档</a>
           </div>
         </div>
         <div id="arcade-tab-body"></div>
@@ -701,7 +698,7 @@ function renderArcadePage() {
             <div class="tab-pills">
               ${games3dWeb.map((g) => `<button class="tab-pill ${active3dSlug === g.slug ? "active" : ""}" data-3dslug="${esc(g.slug)}">${esc(g.title_zh)}</button>`).join("")}
             </div>
-            <a href="/webgl/${esc(active3dSlug)}/index.html" target="_blank" class="btn btn-sm btn-gold">⛶ 新窗口全屏运行</a>
+            <a href="/webgl/${esc(active3dSlug)}/index.html" target="_blank" class="btn btn-sm btn-primary">${svgIcon("expand", 13)} 新窗口全屏运行</a>
           </div>
           <iframe class="webgl-theater" src="/webgl/${esc(active3dSlug)}/index.html" allowfullscreen></iframe>
         </div>
@@ -715,7 +712,7 @@ function renderArcadePage() {
         <div class="sheet-panel">
           <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
             <div class="tab-pills">${BUILTIN_GAMES.map((g) => `<button class="tab-pill ${activeBuiltin === g.id ? "active" : ""}" data-builtin="${g.id}">${g.title}</button>`).join("")}</div>
-            <button class="btn btn-sm btn-outline" id="toggle-sfx">${sfx.muted ? "🔇 静音" : "🔊 音效"}</button>
+            <button class="btn btn-sm btn-outline" id="toggle-sfx">${sfx.muted ? `${svgIcon("mute", 13)} 静音` : `${svgIcon("volume", 13)} 音效`}</button>
           </div>
           <div id="arcade-mount"></div>
         </div>
@@ -745,10 +742,10 @@ function renderGameCard(g) {
       </div>
       <div class="game-body">
         <h3 class="game-title">${esc(g.title_zh)}</h3>
-        <div class="game-meta">⭐ ${g.avg_rating || 5.0} (${g.review_count || 0}) · ${esc(g.playtime)}</div>
+        <div class="game-meta">${g.avg_rating || 5.0} 分 (${g.review_count || 0}) · ${esc(g.playtime)}</div>
         <div class="game-actions">
-          <button class="btn btn-sm btn-blue" data-game-detail="${esc(g.slug)}" style="flex:1;">详情 / 评论</button>
-          ${g.webgl_playable ? `<button class="btn btn-sm btn-gold" data-webgl-play="${esc(g.slug)}">试玩</button>` : ""}
+          <button class="btn btn-sm btn-outline" data-game-detail="${esc(g.slug)}" style="flex:1;">详情 / 评论</button>
+          ${g.webgl_playable ? `<button class="btn btn-sm btn-primary" data-webgl-play="${esc(g.slug)}">试玩</button>` : ""}
         </div>
       </div>
     </div>
@@ -813,7 +810,7 @@ function renderGamesPage() {
       <div class="container section-block">
         <div class="white-card" style="margin-bottom:18px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-            <h1 style="margin:0;font-size:22px;">📦 全部自研作品归档 (${filtered.length} 款)</h1>
+            <h1 style="margin:0;font-size:20px;">全部自研作品归档 (${filtered.length} 款)</h1>
             <input class="input-field" id="games-search" value="${esc(query)}" placeholder="搜索作品..." style="max-width:240px;" />
           </div>
           <div class="tab-pills" style="margin-top:12px;">
@@ -846,15 +843,15 @@ async function renderForumPage(postId = null) {
           </div>
           <div class="forum-html-body" style="padding:14px;background:var(--paper);border:1px solid var(--border-ink);margin-bottom:12px;">${renderRichContent(p.content, p.content_format || "text")}</div>
           ${postImgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="max-height:180px;margin-right:8px;cursor:pointer;" />`).join("")}
-          <div style="margin:12px 0;"><button class="btn btn-sm ${p.likedByMe ? "btn-gold" : "btn-blue"}" id="btn-like-post">👍 点赞 (${p.likes_count})</button></div>
-          <hr style="border:none;border-top:1px dashed var(--border-ink);margin:16px 0;" />
-          <h3>💬 回复 (${data.replies.length})</h3>
-          ${data.replies.map((r) => `<div style="padding:10px;background:var(--paper);margin-bottom:8px;"><strong>${esc(r.author_name)}：</strong>${renderRichContent(r.content, "text")}${r.image_url ? `<br><img src="${esc(r.image_url)}" data-lightbox="${esc(r.image_url)}" style="max-height:120px;margin-top:6px;cursor:pointer;" />` : ""}</div>`).join("")}
+          <div style="margin:12px 0;"><button class="btn btn-sm ${p.likedByMe ? "btn-primary" : "btn-outline"}" id="btn-like-post">${svgIcon("heart", 13)} 点赞 (${p.likes_count})</button></div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+          <h3>回复 (${data.replies.length})</h3>
+          ${data.replies.map((r) => `<div style="padding:10px;background:var(--paper);border-radius:6px;margin-bottom:8px;"><strong>${esc(r.author_name)}：</strong>${renderRichContent(r.content, "text")}${r.image_url ? `<br><img src="${esc(r.image_url)}" data-lightbox="${esc(r.image_url)}" style="max-height:120px;margin-top:6px;cursor:pointer;" />` : ""}</div>`).join("")}
           <form id="reply-form" style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap;">
             <input class="input-field" id="reply-ta" name="content" placeholder="发表你的看法..." style="flex:1;min-width:180px;" />
-            <button type="button" class="btn btn-sm btn-outline" id="btn-reply-stk">😊</button>
-            <label class="upload-chip">📷 <input type="file" id="reply-img-input" accept="image/*" style="display:none;" /></label>
-            <button class="btn btn-blue" type="submit">回复</button>
+            <button type="button" class="btn btn-sm btn-outline" id="btn-reply-stk">${svgIcon("smile", 14)}</button>
+            <label class="upload-chip">${svgIcon("image", 14)} <input type="file" id="reply-img-input" accept="image/*" style="display:none;" /></label>
+            <button class="btn btn-primary" type="submit">回复</button>
           </form>
         </div>
       </div>
@@ -875,8 +872,8 @@ async function renderForumPage(postId = null) {
   document.getElementById("main-content").innerHTML = `
     <div class="container section-block">
       <div class="white-card">
-        <div class="card-header"><h1 style="margin:0;font-size:20px;">💬 全部论坛帖子</h1><a href="/" data-nav class="btn btn-sm btn-gold">返回主页发帖</a></div>
-        ${postsRes.posts.map((p) => `<div class="post-row" data-open-post="${p.id}"><strong>${p.is_pinned ? "📌 " : ""}${esc(p.title)}</strong> <small style="color:var(--ink-soft);">· ${esc(p.author_name)} · 💬 ${p.replies_count}</small></div>`).join("")}
+        <div class="card-header"><h1 style="margin:0;font-size:20px;">全部论坛帖子</h1><a href="/" data-nav class="btn btn-sm btn-primary">返回主页发帖</a></div>
+        ${postsRes.posts.map((p) => `<div class="post-row" data-open-post="${p.id}"><strong>${p.is_pinned ? `<span class="pin-tag">置顶</span> ` : ""}${esc(p.title)}</strong> <small style="color:var(--ink-muted);">· ${esc(p.author_name)} · ${p.replies_count} 回复</small></div>`).join("")}
       </div>
     </div>
   `;

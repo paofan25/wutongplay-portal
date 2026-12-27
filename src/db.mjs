@@ -296,7 +296,7 @@ export function seedDatabase() {
       "馆长·梧桐",
       "🦊",
       "#f97316",
-      "/assets/kawaii/roles/role_3.svg",
+      "/assets/kawaii/roles/role_3.png",
       "detective_gold",
       "twilight_city",
       "创世馆长",
@@ -314,7 +314,7 @@ export function seedDatabase() {
       "林侦探",
       "🕵️",
       "#4f46e5",
-      "/assets/kawaii/roles/role_1.svg",
+      "/assets/kawaii/roles/role_1.png",
       "sakura",
       "sakura_cafe",
       "王牌推理官",
@@ -332,7 +332,7 @@ export function seedDatabase() {
       "墨墨子",
       "🎮",
       "#10b981",
-      "/assets/kawaii/roles/role_2.svg",
+      "/assets/kawaii/roles/role_2.png",
       "neon_cyber",
       "starlight_sea",
       "游乐场冠军",
@@ -389,12 +389,11 @@ export function seedDatabase() {
     if (envAdminPw.length >= 6) {
       db.prepare("UPDATE users SET password_hash = ? WHERE username = 'admin'").run(hashPassword(envAdminPw));
     }
-    // Upgrade existing seeded users & migrate .svg role paths to .png
-    db.prepare("UPDATE users SET avatar_url = REPLACE(avatar_url, '.svg', '.png') WHERE avatar_url LIKE '/assets/kawaii/roles/%.svg'").run();
     db.prepare("UPDATE users SET avatar_url = '/assets/kawaii/roles/role_3.png', avatar_frame = 'detective_gold', equipped_title = '创世馆长', badges_json = '[\"founder\",\"detective\",\"vip\"]' WHERE username = 'admin' AND (avatar_url IS NULL OR avatar_url = '')").run();
     db.prepare("UPDATE users SET avatar_url = '/assets/kawaii/roles/role_1.png', avatar_frame = 'sakura', equipped_title = '王牌推理官', badges_json = '[\"detective\",\"reviewer\"]' WHERE username = 'detective_lin' AND (avatar_url IS NULL OR avatar_url = '')").run();
     db.prepare("UPDATE users SET avatar_url = '/assets/kawaii/roles/role_2.png', avatar_frame = 'neon_cyber', equipped_title = '游乐场冠军', badges_json = '[\"arcade_ace\",\"newbie\"]' WHERE username = 'arcade_momo' AND (avatar_url IS NULL OR avatar_url = '')").run();
   }
+  db.prepare("UPDATE users SET avatar_url = REPLACE(avatar_url, '.svg', '.png') WHERE avatar_url LIKE '/assets/kawaii/roles/%.svg'").run();
 
   // Seed game_reviews if empty
   const revCount = db.prepare("SELECT COUNT(*) AS c FROM game_reviews").get().c;
@@ -434,10 +433,10 @@ seedDatabase();
     const momo = db.prepare("SELECT id FROM users WHERE username = 'arcade_momo'").get();
     if (admin && lin && momo) {
       const insFp = db.prepare("INSERT INTO footprints (user_id, mood, content, location_tag, likes_count, replies_count) VALUES (?, ?, ?, ?, ?, ?)");
-      const f1 = insFp.run(admin.id, "☕ 摸鱼", "把主页改成了以论坛和印迹为主的同好小站！大家有好玩的推理脑洞或者 VRC 地图都欢迎发上来~", "贝克街茶话会", 12, 1).lastInsertRowid;
-      insFp.run(lin.id, "🔍 推理中", "刚把《午夜庄园》第二案的时间线盘顺了，原来女仆的证词里藏了一个小彩蛋。", "午夜庄园", 8, 0);
-      insFp.run(momo.id, "🌐 VRC打卡", "昨晚在宿舍重建世界里挂机听雨声，氛围太治愈了！", "Dorm Reconstruction", 9, 0);
-      insFp.run(admin.id, "🧊 3D漫游", "把 4 款 3D WebGL 作品直接嵌进了站内 3D 展厅，打开浏览器就能逛，不用再跳转了。", "3D 展厅", 7, 0);
+      const f1 = insFp.run(admin.id, "摸鱼", "把主页改成了以论坛和印迹为主的同好小站！大家有好玩的推理脑洞或者 VRC 地图都欢迎发上来~", "贝克街茶话会", 12, 1).lastInsertRowid;
+      insFp.run(lin.id, "推理中", "刚把《午夜庄园》第二案的时间线盘顺了，原来女仆的证词里藏了一个小彩蛋。", "午夜庄园", 8, 0);
+      insFp.run(momo.id, "VRC打卡", "昨晚在宿舍重建世界里挂机听雨声，氛围太治愈了！", "Dorm Reconstruction", 9, 0);
+      insFp.run(admin.id, "3D漫游", "把 4 款 3D WebGL 作品直接嵌进了站内 3D 展厅，打开浏览器就能逛，不用再跳转了。", "3D 展厅", 7, 0);
       db.prepare("INSERT INTO footprint_comments (footprint_id, user_id, content) VALUES (?, ?, ?)").run(f1, lin.id, "太喜欢这种氛围了！印迹功能很像以前逛推理学院的感觉。");
     }
   }
