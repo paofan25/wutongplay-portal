@@ -1,0 +1,6 @@
+data/portal.db*
+public/uploads/*
+!public/uploads/.gitkeep
+*.log
+home_grayscale_check.png
+.DS_Store

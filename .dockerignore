@@ -1,0 +1,5 @@
+data/portal.db*
+public/uploads/*
+*.log
+home_grayscale_check.png
+.git

@@ -1,0 +1,1066 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+import {
+  db,
+  hashPassword,
+  verifyPassword,
+  BADGE_CATALOG,
+  FRAME_CATALOG,
+  THEME_CATALOG,
+  CHIBI_ROLES,
+} from "./src/db.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = __dirname;
+const PUBLIC_DIR = path.join(ROOT, "public");
+const UPLOADS_DIR = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.join(PUBLIC_DIR, "uploads");
+const CONFIG_PATH = path.join(ROOT, "config", "site.json");
+const GAMES_PATH = path.join(ROOT, "data", "games.json");
+
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+
+const PORT = Number(process.env.PORT || 3080);
+const HOST = process.env.HOST || "127.0.0.1";
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".wasm": "application/wasm",
+  ".data": "application/octet-stream",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, last_login_at, created_at`;
+
+function readSiteConfig() {
+  try {
+    return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf-8"));
+  } catch {
+    return {
+      siteName: "梧桐推理游研社",
+      siteNameEn: "Wutong Deduction & Indie Arcade",
+      tagline: "独立游戏分发 · 在线推理派对 · 玩家交流社区",
+      domain: "yourdomain.com",
+      supportEmail: "support@yourdomain.com",
+      studioName: "梧桐独立游戏工作室",
+      icpNumber: "待备案",
+      businessHours: "09:30 - 21:30",
+      paymentProvider: "Creem / Stripe / Alipay Ready",
+      checkoutUrls: {},
+    };
+  }
+}
+
+function writeSiteConfig(nextCfg) {
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(nextCfg, null, 2), "utf-8");
+}
+
+function readGamesWithOverrides() {
+  let games = [];
+  try {
+    games = JSON.parse(fs.readFileSync(GAMES_PATH, "utf-8"));
+  } catch {
+    games = [];
+  }
+  const overrides = Object.fromEntries(db.prepare("SELECT * FROM game_overrides").all().map((o) => [o.game_slug, o]));
+  const dlMap = Object.fromEntries(db.prepare("SELECT game_slug, count FROM game_downloads").all().map((r) => [r.game_slug, r.count]));
+  const revStats = Object.fromEntries(
+    db
+      .prepare("SELECT game_slug, ROUND(AVG(rating), 1) AS avg_rating, COUNT(*) AS review_count FROM game_reviews GROUP BY game_slug")
+      .all()
+      .map((r) => [r.game_slug, r])
+  );
+
+  return games.map((g) => {
+    const ov = overrides[g.slug];
+    const rs = revStats[g.slug];
+    return {
+      ...g,
+      price_cny: ov && ov.price_cny != null ? ov.price_cny : g.price_cny,
+      price_usd: ov && ov.price_usd != null ? ov.price_usd : g.price_usd,
+      external_download_url: ov && ov.external_download_url ? ov.external_download_url : g.external_download_url,
+      checkout_url: ov && ov.checkout_url ? ov.checkout_url : "",
+      featured: ov && ov.featured != null ? Boolean(ov.featured) : g.featured,
+      downloads: dlMap[g.slug] || 0,
+      avg_rating: rs ? rs.avg_rating : 5.0,
+      review_count: rs ? rs.review_count : 0,
+    };
+  });
+}
+
+function parseCookies(req) {
+  const raw = req.headers.cookie || "";
+  const out = {};
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx > 0) {
+      out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return out;
+}
+
+function getSessionUser(req) {
+  const cookies = parseCookies(req);
+  const token = cookies.wt_session;
+  if (!token) return null;
+  const row = db
+    .prepare(
+      `SELECT u.id, u.username, u.email, u.nickname, u.avatar_emoji, u.avatar_bg, u.avatar_url,
+              u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
+              u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points, u.last_login_at, u.created_at
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > datetime('now')`
+    )
+    .get(token);
+  if (!row) return null;
+  if (row.status === "banned") {
+    db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+    return null;
+  }
+  return row;
+}
+
+function requireActivePoster(user, res) {
+  if (!user) {
+    sendJson(res, 401, { error: "请先登录" });
+    return false;
+  }
+  if (user.status === "muted" || user.status === "banned") {
+    sendJson(res, 403, { error: "您的账号当前处于禁言状态，无法发表内容" });
+    return false;
+  }
+  return true;
+}
+
+function requireAdmin(req, res) {
+  const user = getSessionUser(req);
+  if (!user) {
+    sendJson(res, 401, { error: "请先登录管理员账号" });
+    return null;
+  }
+  if (user.role !== "admin" || user.status !== "active") {
+    sendJson(res, 403, { error: "仅管理员可访问此接口" });
+    return null;
+  }
+  return user;
+}
+
+function sendJson(res, status, data, extraHeaders = {}) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+function readBody(req, maxBytes = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(new Error("Payload too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      try {
+        const raw = Buffer.concat(chunks).toString("utf-8");
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        reject(new Error("Invalid JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function serveFile(res, filePath, method = "GET") {
+  const ext = path.extname(filePath).toLowerCase();
+  const headers = {};
+  if (filePath.endsWith(".gz")) {
+    headers["Content-Encoding"] = "gzip";
+    const innerExt = path.extname(filePath.slice(0, -3)).toLowerCase();
+    headers["Content-Type"] = MIME[innerExt] || "application/octet-stream";
+  } else if (filePath.endsWith(".br")) {
+    headers["Content-Encoding"] = "br";
+    const innerExt = path.extname(filePath.slice(0, -3)).toLowerCase();
+    headers["Content-Type"] = MIME[innerExt] || "application/octet-stream";
+  } else {
+    headers["Content-Type"] = MIME[ext] || "application/octet-stream";
+  }
+  const stat = fs.statSync(filePath);
+  headers["Content-Length"] = stat.size;
+  res.writeHead(200, headers);
+  if (method === "HEAD") {
+    res.end();
+    return;
+  }
+  fs.createReadStream(filePath).pipe(res);
+}
+
+function renderIndexWithMeta(pathname) {
+  const cfg = readSiteConfig();
+  let html = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf-8");
+  const routeMeta = {
+    "/": { title: `${cfg.siteName} - 萌系独立游戏分发与推理社区`, desc: cfg.tagline },
+    "/games": { title: `全部自研游戏库 - ${cfg.siteName}`, desc: "浏览并下载全系列 2D/3D 独立游戏" },
+    "/play": { title: `在线游乐场 - ${cfg.siteName}`, desc: "即点即玩网页推理与动作小游戏" },
+    "/forum": { title: `玩家推理社区论坛 - ${cfg.siteName}`, desc: "攻略评测、推理谜案与玩家交流" },
+    "/store": { title: `正版授权与支持计划 - ${cfg.siteName}`, desc: "单品买断、全站通行证与独立开发支持" },
+    "/support": { title: `客服与联系我们 - ${cfg.siteName}`, desc: `客服邮箱 ${cfg.supportEmail}` },
+    "/admin": { title: `管理员后台 - ${cfg.siteName}`, desc: "账号管理、内容审核与站点配置" },
+    "/profile": { title: `个人中心 - ${cfg.siteName}`, desc: "个人简介、萌系装扮与战绩" },
+    "/legal/terms": { title: `服务条款 (Terms of Service) - ${cfg.siteName}`, desc: "平台使用与数字内容授权条款" },
+    "/legal/privacy": { title: `隐私政策 (Privacy Policy) - ${cfg.siteName}`, desc: "用户数据与 Cookie 隐私保护说明" },
+    "/legal/refund": { title: `退款政策 (Refund Policy) - ${cfg.siteName}`, desc: "数字游戏与通行证退款规则" },
+  }[pathname] || { title: `${cfg.siteName} - ${cfg.siteNameEn}`, desc: cfg.tagline };
+
+  html = html.replace(/<title>.*?<\/title>/, `<title>${routeMeta.title}</title>`);
+  html = html.replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${routeMeta.desc}" />`);
+  return html;
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const urlObj = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    const pathname = decodeURIComponent(urlObj.pathname);
+    const method = req.method || "GET";
+
+    if (pathname === "/healthz" && method === "GET") {
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 1. Bootstrap
+    if (pathname === "/api/bootstrap" && method === "GET") {
+      const cfg = readSiteConfig();
+      const games = readGamesWithOverrides();
+      const user = getSessionUser(req);
+      const userCount = db.prepare("SELECT COUNT(*) AS c FROM users").get().c;
+      const postCount = db.prepare("SELECT COUNT(*) AS c FROM forum_posts").get().c;
+      const dlSum = db.prepare("SELECT COALESCE(SUM(count), 0) AS c FROM game_downloads").get().c;
+
+      const announcements = db
+        .prepare(
+          `SELECT p.id, p.title, p.board_slug, p.is_pinned, p.views, p.likes_count, p.replies_count, p.created_at,
+                  u.nickname AS author_name, u.avatar_emoji, u.avatar_url
+           FROM forum_posts p JOIN users u ON u.id = p.author_id
+           ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT 12`
+        )
+        .all();
+
+      const topScores = db
+        .prepare("SELECT game_id, player_name, score, detail_text, created_at FROM game_scores ORDER BY score DESC LIMIT 10")
+        .all();
+
+      const galleryPosts = db
+        .prepare("SELECT id, title, images_json FROM forum_posts WHERE images_json != '[]' ORDER BY created_at DESC LIMIT 8")
+        .all();
+      const recentGallery = [];
+      for (const gp of galleryPosts) {
+        try {
+          const imgs = JSON.parse(gp.images_json || "[]");
+          for (const url of imgs) {
+            if (recentGallery.length < 4) recentGallery.push({ url, postId: gp.id, title: gp.title });
+          }
+        } catch {}
+      }
+
+      return sendJson(res, 200, {
+        siteConfig: cfg,
+        user,
+        stats: {
+          totalGames: games.length,
+          webglGames: games.filter((g) => g.webgl_playable).length,
+          users: userCount,
+          posts: postCount,
+          downloads: dlSum,
+        },
+        announcements,
+        topScores,
+        recentGallery,
+        chibiRoles: CHIBI_ROLES,
+        badgesCatalog: BADGE_CATALOG,
+        framesCatalog: FRAME_CATALOG,
+        themesCatalog: THEME_CATALOG,
+      });
+    }
+
+    // 2. Auth
+    if (pathname === "/api/auth/register" && method === "POST") {
+      const body = await readBody(req);
+      const username = String(body.username || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const nickname = String(body.nickname || username).trim();
+
+      if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) {
+        return sendJson(res, 400, { error: "用户名需为 3-24 位字母、数字或下划线" });
+      }
+      if (!email.includes("@") || email.length < 5) {
+        return sendJson(res, 400, { error: "请输入有效邮箱地址" });
+      }
+      if (password.length < 6) {
+        return sendJson(res, 400, { error: "密码至少 6 位" });
+      }
+      const exists = db.prepare("SELECT id FROM users WHERE username = ? OR email = ?").get(username, email);
+      if (exists) return sendJson(res, 409, { error: "用户名或邮箱已被注册" });
+
+      const rolePick = CHIBI_ROLES[Math.floor(Math.random() * CHIBI_ROLES.length)];
+      const info = db
+        .prepare(
+          `INSERT INTO users (username, email, password_hash, nickname, avatar_url, avatar_frame, last_login_at)
+           VALUES (?, ?, ?, ?, ?, 'starlight', datetime('now'))`
+        )
+        .run(username, email, hashPassword(password), nickname, rolePick.url);
+
+      const token = crypto.randomBytes(32).toString("hex");
+      db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, datetime('now', '+30 days'))").run(
+        token,
+        info.lastInsertRowid
+      );
+
+      const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(info.lastInsertRowid);
+      return sendJson(res, 201, { user }, {
+        "Set-Cookie": `wt_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000`,
+      });
+    }
+
+    if (pathname === "/api/auth/login" && method === "POST") {
+      const body = await readBody(req);
+      const account = String(body.account || body.username || "").trim();
+      const password = String(body.password || "");
+      const userRow = db
+        .prepare("SELECT * FROM users WHERE username = ? OR email = ?")
+        .get(account, account.toLowerCase());
+
+      if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+        return sendJson(res, 401, { error: "账号或密码错误" });
+      }
+      if (userRow.status === "banned") {
+        return sendJson(res, 403, { error: "该账号已被管理员封禁，请联系客服" });
+      }
+
+      db.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").run(userRow.id);
+      const token = crypto.randomBytes(32).toString("hex");
+      db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, datetime('now', '+30 days'))").run(
+        token,
+        userRow.id
+      );
+
+      const { password_hash, ...safeUser } = userRow;
+      return sendJson(res, 200, { user: safeUser }, {
+        "Set-Cookie": `wt_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000`,
+      });
+    }
+
+    if (pathname === "/api/auth/logout" && method === "POST") {
+      const cookies = parseCookies(req);
+      if (cookies.wt_session) db.prepare("DELETE FROM sessions WHERE token = ?").run(cookies.wt_session);
+      return sendJson(res, 200, { ok: true }, {
+        "Set-Cookie": "wt_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0",
+      });
+    }
+
+    if (pathname === "/api/auth/me" && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "未登录" });
+      const posts = db
+        .prepare("SELECT id, board_slug, title, likes_count, replies_count, created_at FROM forum_posts WHERE author_id = ? ORDER BY created_at DESC LIMIT 20")
+        .all(user.id);
+      const reviews = db
+        .prepare("SELECT id, game_slug, rating, content, created_at FROM game_reviews WHERE user_id = ? ORDER BY created_at DESC LIMIT 20")
+        .all(user.id);
+      const scores = db
+        .prepare("SELECT game_id, score, detail_text, created_at FROM game_scores WHERE user_id = ? ORDER BY score DESC LIMIT 10")
+        .all(user.id);
+      return sendJson(res, 200, { user, posts, reviews, scores });
+    }
+
+    if (pathname === "/api/auth/profile" && method === "PATCH") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const nickname = String(body.nickname ?? user.nickname).trim().slice(0, 24);
+      const bio = String(body.bio ?? user.bio).trim().slice(0, 200);
+      const signature = String(body.signature ?? user.signature).trim().slice(0, 120);
+      const favorite_tags = String(body.favorite_tags ?? user.favorite_tags).trim().slice(0, 80);
+      const social_link = String(body.social_link ?? user.social_link).trim().slice(0, 120);
+      const avatar_url = String(body.avatar_url ?? user.avatar_url).trim().slice(0, 200);
+      const avatar_frame = String(body.avatar_frame ?? user.avatar_frame).trim().slice(0, 40);
+      const profile_theme = String(body.profile_theme ?? user.profile_theme).trim().slice(0, 40);
+      const equipped_title = String(body.equipped_title ?? user.equipped_title).trim().slice(0, 24);
+
+      db.prepare(
+        `UPDATE users SET nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
+         avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ? WHERE id = ?`
+      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, user.id);
+
+      const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
+      return sendJson(res, 200, { user: updated });
+    }
+
+    // Public User Profile
+    if (pathname.startsWith("/api/users/") && method === "GET") {
+      const uname = pathname.slice("/api/users/".length);
+      const target = db
+        .prepare(
+          `SELECT id, username, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme,
+                  signature, favorite_tags, social_link, badges_json, equipped_title, role, bio, points, created_at
+           FROM users WHERE username = ?`
+        )
+        .get(uname);
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      const posts = db
+        .prepare("SELECT id, board_slug, title, likes_count, replies_count, created_at FROM forum_posts WHERE author_id = ? ORDER BY created_at DESC LIMIT 12")
+        .all(target.id);
+      const reviews = db
+        .prepare("SELECT id, game_slug, rating, content, created_at FROM game_reviews WHERE user_id = ? ORDER BY created_at DESC LIMIT 12")
+        .all(target.id);
+      const scores = db
+        .prepare("SELECT game_id, score, detail_text, created_at FROM game_scores WHERE user_id = ? ORDER BY score DESC LIMIT 8")
+        .all(target.id);
+      return sendJson(res, 200, { user: target, posts, reviews, scores });
+    }
+
+    // 3. Image Upload
+    if (pathname === "/api/upload/image" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录后再上传图片" });
+      const body = await readBody(req, 8 * 1024 * 1024);
+      const dataUrl = String(body.dataUrl || "");
+      const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/);
+      if (!m) return sendJson(res, 400, { error: "仅支持 PNG / JPG / WEBP / GIF 图片" });
+      const ext = m[1] === "jpeg" ? "jpg" : m[1];
+      const buf = Buffer.from(m[2], "base64");
+      if (buf.length > 5 * 1024 * 1024) return sendJson(res, 400, { error: "图片大小不能超过 5MB" });
+
+      const fname = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
+      fs.writeFileSync(path.join(UPLOADS_DIR, fname), buf);
+      return sendJson(res, 201, { url: `/uploads/${fname}` });
+    }
+
+    // 4. Games & Reviews
+    if (pathname === "/api/games" && method === "GET") {
+      let games = readGamesWithOverrides();
+      const collection = urlObj.searchParams.get("collection") || "";
+      const dimension = urlObj.searchParams.get("dimension") || "";
+      const q = (urlObj.searchParams.get("q") || "").trim().toLowerCase();
+      const playable = urlObj.searchParams.get("playable") || "";
+
+      if (collection) games = games.filter((g) => g.collection === collection);
+      if (dimension) games = games.filter((g) => g.dimension === dimension);
+      if (playable === "1") games = games.filter((g) => g.webgl_playable);
+      if (q) {
+        games = games.filter(
+          (g) =>
+            g.title_zh.toLowerCase().includes(q) ||
+            g.title_en.toLowerCase().includes(q) ||
+            g.genre.toLowerCase().includes(q) ||
+            g.slug.toLowerCase().includes(q)
+        );
+      }
+      return sendJson(res, 200, { games, total: games.length });
+    }
+
+    const gameRevMatch = pathname.match(/^\/api\/games\/([^/]+)\/reviews$/);
+    if (gameRevMatch && method === "GET") {
+      const slug = gameRevMatch[1];
+      const reviews = db
+        .prepare(
+          `SELECT r.*, u.username, u.nickname, u.avatar_url, u.avatar_emoji, u.avatar_bg, u.avatar_frame, u.equipped_title, u.role
+           FROM game_reviews r JOIN users u ON u.id = r.user_id
+           WHERE r.game_slug = ? ORDER BY r.created_at DESC`
+        )
+        .all(slug);
+      return sendJson(res, 200, { reviews });
+    }
+
+    if (gameRevMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const slug = gameRevMatch[1];
+      const body = await readBody(req);
+      const rating = Number(body.rating || 5);
+      const content = String(body.content || "").trim();
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return sendJson(res, 400, { error: "评分需为 1-5 星" });
+      }
+      if (content.length < 2) return sendJson(res, 400, { error: "评论内容至少 2 个字" });
+
+      const info = db
+        .prepare("INSERT INTO game_reviews (game_slug, user_id, rating, content) VALUES (?, ?, ?, ?)")
+        .run(slug, user.id, rating, content);
+      db.prepare("UPDATE users SET points = points + 5 WHERE id = ?").run(user.id);
+      const review = db
+        .prepare(
+          `SELECT r.*, u.username, u.nickname, u.avatar_url, u.avatar_emoji, u.avatar_bg, u.avatar_frame, u.equipped_title
+           FROM game_reviews r JOIN users u ON u.id = r.user_id WHERE r.id = ?`
+        )
+        .get(info.lastInsertRowid);
+      return sendJson(res, 201, { review });
+    }
+
+    const delRevMatch = pathname.match(/^\/api\/games\/([^/]+)\/reviews\/(\d+)$/);
+    if (delRevMatch && method === "DELETE") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "未登录" });
+      const id = Number(delRevMatch[2]);
+      const rev = db.prepare("SELECT user_id FROM game_reviews WHERE id = ?").get(id);
+      if (!rev) return sendJson(res, 404, { error: "评论不存在" });
+      if (rev.user_id !== user.id && user.role !== "admin") return sendJson(res, 403, { error: "无权删除" });
+      db.prepare("DELETE FROM game_reviews WHERE id = ?").run(id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname.startsWith("/api/games/") && method === "GET") {
+      const slug = pathname.slice("/api/games/".length);
+      const game = readGamesWithOverrides().find((g) => g.slug === slug);
+      if (!game) return sendJson(res, 404, { error: "未找到该游戏" });
+      const reviews = db
+        .prepare(
+          `SELECT r.*, u.username, u.nickname, u.avatar_url, u.avatar_emoji, u.avatar_bg, u.avatar_frame, u.equipped_title
+           FROM game_reviews r JOIN users u ON u.id = r.user_id
+           WHERE r.game_slug = ? ORDER BY r.created_at DESC`
+        )
+        .all(slug);
+      const relatedPosts = db
+        .prepare(
+          `SELECT p.id, p.title, p.board_slug, p.replies_count, p.likes_count, p.created_at, u.nickname AS author_name
+           FROM forum_posts p JOIN users u ON u.id = p.author_id
+           WHERE p.game_slug = ? ORDER BY p.created_at DESC LIMIT 8`
+        )
+        .all(slug);
+      return sendJson(res, 200, { game, reviews, relatedPosts });
+    }
+
+    if (pathname.startsWith("/api/download/") && (method === "GET" || method === "HEAD")) {
+      const slug = pathname.slice("/api/download/".length);
+      const game = readGamesWithOverrides().find((g) => g.slug === slug);
+      if (!game) return sendJson(res, 404, { error: "未找到该游戏安装包" });
+      if (method === "GET") {
+        db.prepare("INSERT INTO game_downloads (game_slug, count) VALUES (?, 1) ON CONFLICT(game_slug) DO UPDATE SET count = count + 1").run(slug);
+      }
+      if (game.external_download_url) {
+        res.writeHead(302, { Location: game.external_download_url });
+        res.end();
+        return;
+      }
+      if (!game.local_zip_path || !fs.existsSync(game.local_zip_path)) {
+        return sendJson(res, 404, { error: "本地构建包暂未就绪" });
+      }
+      const stat = fs.statSync(game.local_zip_path);
+      const filename = path.basename(game.local_zip_path);
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Length": stat.size,
+        "Content-Disposition": `attachment; filename="${encodeURIComponent(filename)}"`,
+      });
+      if (method === "HEAD") return res.end();
+      fs.createReadStream(game.local_zip_path).pipe(res);
+      return;
+    }
+
+    // 5. Forum
+    if (pathname === "/api/forum/boards" && method === "GET") {
+      const boards = db
+        .prepare(
+          `SELECT b.*, COUNT(p.id) AS post_count
+           FROM forum_boards b LEFT JOIN forum_posts p ON p.board_slug = b.slug
+           GROUP BY b.slug ORDER BY b.sort_order ASC`
+        )
+        .all();
+      return sendJson(res, 200, { boards });
+    }
+
+    if (pathname === "/api/forum/posts" && method === "GET") {
+      const board = urlObj.searchParams.get("board") || "";
+      const q = (urlObj.searchParams.get("q") || "").trim();
+      const sort = urlObj.searchParams.get("sort") || "latest";
+      const where = [];
+      const params = [];
+      if (board) { where.push("p.board_slug = ?"); params.push(board); }
+      if (q) { where.push("(p.title LIKE ? OR p.content LIKE ? OR p.tags LIKE ?)"); params.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+      const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+      const orderSql = sort === "hot"
+        ? "ORDER BY p.is_pinned DESC, (p.likes_count * 3 + p.replies_count * 2 + p.views) DESC"
+        : "ORDER BY p.is_pinned DESC, p.created_at DESC";
+
+      const posts = db
+        .prepare(
+          `SELECT p.*, u.username, u.nickname AS author_name, u.avatar_emoji, u.avatar_bg, u.avatar_url, u.avatar_frame, u.equipped_title, b.name AS board_name
+           FROM forum_posts p JOIN users u ON u.id = p.author_id JOIN forum_boards b ON b.slug = p.board_slug
+           ${whereSql} ${orderSql} LIMIT 60`
+        )
+        .all(...params);
+      return sendJson(res, 200, { posts });
+    }
+
+    if (pathname === "/api/forum/posts" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const body = await readBody(req);
+      const board_slug = String(body.board_slug || "deduction").trim();
+      const title = String(body.title || "").trim();
+      const content = String(body.content || "").trim();
+      const tags = String(body.tags || "").trim();
+      const game_slug = String(body.game_slug || "").trim();
+      const images = Array.isArray(body.images)
+        ? body.images.filter((x) => typeof x === "string" && x.startsWith("/uploads/")).slice(0, 4)
+        : [];
+
+      if (title.length < 2 || content.length < 4) {
+        return sendJson(res, 400, { error: "标题至少 2 个字，正文至少 4 个字" });
+      }
+      const info = db
+        .prepare(
+          `INSERT INTO forum_posts (board_slug, author_id, game_slug, title, content, tags, images_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(board_slug, user.id, game_slug, title, content, tags, JSON.stringify(images));
+      db.prepare("UPDATE users SET points = points + 10 WHERE id = ?").run(user.id);
+      const post = db.prepare("SELECT * FROM forum_posts WHERE id = ?").get(info.lastInsertRowid);
+      return sendJson(res, 201, { post });
+    }
+
+    const postMatch = pathname.match(/^\/api\/forum\/posts\/(\d+)$/);
+    if (postMatch && method === "GET") {
+      const id = Number(postMatch[1]);
+      db.prepare("UPDATE forum_posts SET views = views + 1 WHERE id = ?").run(id);
+      const post = db
+        .prepare(
+          `SELECT p.*, u.username, u.nickname AS author_name, u.avatar_emoji, u.avatar_bg, u.avatar_url, u.avatar_frame, u.equipped_title, u.signature, u.role AS author_role, b.name AS board_name
+           FROM forum_posts p JOIN users u ON u.id = p.author_id JOIN forum_boards b ON b.slug = p.board_slug
+           WHERE p.id = ?`
+        )
+        .get(id);
+      if (!post) return sendJson(res, 404, { error: "帖子不存在" });
+      const user = getSessionUser(req);
+      const likedByMe = user ? Boolean(db.prepare("SELECT 1 FROM post_likes WHERE user_id = ? AND post_id = ?").get(user.id, id)) : false;
+      const replies = db
+        .prepare(
+          `SELECT r.*, u.username, u.nickname AS author_name, u.avatar_emoji, u.avatar_bg, u.avatar_url, u.avatar_frame, u.equipped_title, u.role AS author_role
+           FROM forum_replies r JOIN users u ON u.id = r.author_id WHERE r.post_id = ? ORDER BY r.created_at ASC`
+        )
+        .all(id);
+      return sendJson(res, 200, { post: { ...post, likedByMe }, replies });
+    }
+
+    if (postMatch && method === "DELETE") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "未登录" });
+      const id = Number(postMatch[1]);
+      const post = db.prepare("SELECT author_id FROM forum_posts WHERE id = ?").get(id);
+      if (!post) return sendJson(res, 404, { error: "帖子不存在" });
+      if (post.author_id !== user.id && user.role !== "admin") return sendJson(res, 403, { error: "无权删除他人帖子" });
+      db.prepare("DELETE FROM forum_posts WHERE id = ?").run(id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const replyMatch = pathname.match(/^\/api\/forum\/posts\/(\d+)\/replies$/);
+    if (replyMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const id = Number(replyMatch[1]);
+      const body = await readBody(req);
+      const content = String(body.content || "").trim();
+      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      if (content.length < 2) return sendJson(res, 400, { error: "回复内容太短" });
+
+      const info = db
+        .prepare("INSERT INTO forum_replies (post_id, author_id, content, image_url) VALUES (?, ?, ?, ?)")
+        .run(id, user.id, content, image_url);
+      db.prepare("UPDATE forum_posts SET replies_count = replies_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
+      db.prepare("UPDATE users SET points = points + 3 WHERE id = ?").run(user.id);
+      const reply = db
+        .prepare(
+          `SELECT r.*, u.username, u.nickname AS author_name, u.avatar_emoji, u.avatar_bg, u.avatar_url, u.avatar_frame, u.equipped_title
+           FROM forum_replies r JOIN users u ON u.id = r.author_id WHERE r.id = ?`
+        )
+        .get(info.lastInsertRowid);
+      return sendJson(res, 201, { reply });
+    }
+
+    const likeMatch = pathname.match(/^\/api\/forum\/posts\/(\d+)\/like$/);
+    if (likeMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const id = Number(likeMatch[1]);
+      const exists = db.prepare("SELECT 1 FROM post_likes WHERE user_id = ? AND post_id = ?").get(user.id, id);
+      if (exists) {
+        db.prepare("DELETE FROM post_likes WHERE user_id = ? AND post_id = ?").run(user.id, id);
+        db.prepare("UPDATE forum_posts SET likes_count = MAX(0, likes_count - 1) WHERE id = ?").run(id);
+      } else {
+        db.prepare("INSERT INTO post_likes (user_id, post_id) VALUES (?, ?)").run(user.id, id);
+        db.prepare("UPDATE forum_posts SET likes_count = likes_count + 1 WHERE id = ?").run(id);
+      }
+      const row = db.prepare("SELECT likes_count FROM forum_posts WHERE id = ?").get(id);
+      return sendJson(res, 200, { liked: !exists, likes_count: row?.likes_count || 0 });
+    }
+
+    // 6. Scores & Support
+    if (pathname === "/api/scores" && method === "GET") {
+      const game_id = urlObj.searchParams.get("game_id") || "";
+      const rows = game_id
+        ? db.prepare("SELECT * FROM game_scores WHERE game_id = ? ORDER BY score DESC LIMIT 15").all(game_id)
+        : db.prepare("SELECT * FROM game_scores ORDER BY score DESC LIMIT 20").all();
+      return sendJson(res, 200, { scores: rows });
+    }
+
+    if (pathname === "/api/scores" && method === "POST") {
+      const user = getSessionUser(req);
+      const body = await readBody(req);
+      const game_id = String(body.game_id || "").trim();
+      const score = Number(body.score || 0);
+      const detail_text = String(body.detail_text || "").slice(0, 120);
+      const player_name = user ? user.nickname : String(body.player_name || "匿名侦探").trim().slice(0, 20);
+      if (!game_id || !Number.isFinite(score)) return sendJson(res, 400, { error: "无效成绩" });
+      db.prepare("INSERT INTO game_scores (game_id, user_id, player_name, score, detail_text) VALUES (?, ?, ?, ?, ?)").run(
+        game_id, user ? user.id : null, player_name, Math.round(score), detail_text
+      );
+      if (user) db.prepare("UPDATE users SET points = points + 5 WHERE id = ?").run(user.id);
+      return sendJson(res, 201, { ok: true });
+    }
+
+    if (pathname === "/api/support" && method === "POST") {
+      const body = await readBody(req);
+      const name = String(body.name || "").trim();
+      const email = String(body.email || "").trim();
+      const category = String(body.category || "一般咨询").trim();
+      const message = String(body.message || "").trim();
+      if (!name || !email.includes("@") || message.length < 5) {
+        return sendJson(res, 400, { error: "请填写姓名、有效邮箱与至少 5 字问题描述" });
+      }
+      db.prepare("INSERT INTO support_tickets (name, email, category, message) VALUES (?, ?, ?, ?)").run(name, email, category, message);
+      return sendJson(res, 201, { ok: true, message: "工单已提交，客服将在 24 小时内回复您的邮箱" });
+    }
+
+    // 7. ADMIN APIs
+    if (pathname === "/api/admin/overview" && method === "GET") {
+      if (!requireAdmin(req, res)) return;
+      const games = readGamesWithOverrides();
+      return sendJson(res, 200, {
+        stats: {
+          usersTotal: db.prepare("SELECT COUNT(*) AS c FROM users").get().c,
+          usersActive: db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active'").get().c,
+          usersMuted: db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'muted'").get().c,
+          usersBanned: db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'banned'").get().c,
+          postsTotal: db.prepare("SELECT COUNT(*) AS c FROM forum_posts").get().c,
+          reviewsTotal: db.prepare("SELECT COUNT(*) AS c FROM game_reviews").get().c,
+          downloadsTotal: db.prepare("SELECT COALESCE(SUM(count), 0) AS c FROM game_downloads").get().c,
+          ticketsOpen: db.prepare("SELECT COUNT(*) AS c FROM support_tickets WHERE status = 'open'").get().c,
+          gamesTotal: games.length,
+        },
+        recentUsers: db.prepare(`SELECT ${SAFE_USER_COLS} FROM users ORDER BY created_at DESC LIMIT 8`).all(),
+        openTickets: db.prepare("SELECT * FROM support_tickets WHERE status = 'open' ORDER BY created_at DESC LIMIT 8").all(),
+      });
+    }
+
+    if (pathname === "/api/admin/users" && method === "GET") {
+      if (!requireAdmin(req, res)) return;
+      const q = (urlObj.searchParams.get("q") || "").trim();
+      const role = urlObj.searchParams.get("role") || "";
+      const status = urlObj.searchParams.get("status") || "";
+      const where = [];
+      const params = [];
+      if (q) { where.push("(u.username LIKE ? OR u.nickname LIKE ? OR u.email LIKE ?)"); params.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+      if (role) { where.push("u.role = ?"); params.push(role); }
+      if (status) { where.push("u.status = ?"); params.push(status); }
+      const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+      const users = db
+        .prepare(
+          `SELECT u.id, u.username, u.email, u.nickname, u.avatar_emoji, u.avatar_bg, u.avatar_url, u.avatar_frame,
+                  u.equipped_title, u.badges_json, u.role, u.status, u.bio, u.points, u.last_login_at, u.created_at,
+                  (SELECT COUNT(*) FROM forum_posts p WHERE p.author_id = u.id) AS posts_count,
+                  (SELECT COUNT(*) FROM game_reviews r WHERE r.user_id = u.id) AS reviews_count,
+                  (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > datetime('now')) AS active_sessions
+           FROM users u ${whereSql} ORDER BY u.id DESC`
+        )
+        .all(...params);
+      return sendJson(res, 200, { users });
+    }
+
+    if (pathname === "/api/admin/users" && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const body = await readBody(req);
+      const username = String(body.username || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const nickname = String(body.nickname || username).trim();
+      const role = body.role === "admin" ? "admin" : "member";
+      const points = Number(body.points ?? 100);
+      const equipped_title = String(body.equipped_title || "见习小侦探").trim();
+      const bio = String(body.bio || "欢迎来到梧桐推理游研社").trim();
+
+      if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) return sendJson(res, 400, { error: "用户名格式不合法" });
+      if (!email.includes("@")) return sendJson(res, 400, { error: "邮箱格式不合法" });
+      if (password.length < 6) return sendJson(res, 400, { error: "密码至少 6 位" });
+      const exists = db.prepare("SELECT id FROM users WHERE username = ? OR email = ?").get(username, email);
+      if (exists) return sendJson(res, 409, { error: "用户名或邮箱已存在" });
+
+      const info = db
+        .prepare(
+          `INSERT INTO users (username, email, password_hash, nickname, avatar_url, role, points, equipped_title, bio)
+           VALUES (?, ?, ?, ?, '/assets/kawaii/roles/role_1.svg', ?, ?, ?, ?)`
+        )
+        .run(username, email, hashPassword(password), nickname, role, points, equipped_title, bio);
+      const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(info.lastInsertRowid);
+      return sendJson(res, 201, { user });
+    }
+
+    const adminUserMatch = pathname.match(/^\/api\/admin\/users\/(\d+)$/);
+    if (adminUserMatch && method === "PATCH") {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      const id = Number(adminUserMatch[1]);
+      const target = db.prepare("SELECT * FROM users WHERE id = ?").get(id);
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+
+      const body = await readBody(req);
+      const nextRole = body.role !== undefined ? (body.role === "admin" ? "admin" : "member") : target.role;
+      const nextStatus = body.status !== undefined && ["active", "muted", "banned"].includes(body.status) ? body.status : target.status;
+
+      if (id === admin.id && (nextRole !== "admin" || nextStatus !== "active")) {
+        return sendJson(res, 400, { error: "不能降级或封禁当前登录的管理员自己" });
+      }
+
+      db.prepare(
+        `UPDATE users SET nickname = ?, email = ?, role = ?, status = ?, points = ?, bio = ?, equipped_title = ?, avatar_frame = ?, badges_json = ? WHERE id = ?`
+      ).run(
+        String(body.nickname ?? target.nickname).trim(),
+        String(body.email ?? target.email).trim().toLowerCase(),
+        nextRole,
+        nextStatus,
+        Number(body.points ?? target.points),
+        String(body.bio ?? target.bio).trim(),
+        String(body.equipped_title ?? target.equipped_title).trim(),
+        String(body.avatar_frame ?? target.avatar_frame).trim(),
+        body.badges_json !== undefined ? (typeof body.badges_json === "string" ? body.badges_json : JSON.stringify(body.badges_json)) : target.badges_json,
+        id
+      );
+
+      if (nextStatus === "banned") {
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+      }
+      const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(id);
+      return sendJson(res, 200, { user });
+    }
+
+    if (adminUserMatch && method === "DELETE") {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      const id = Number(adminUserMatch[1]);
+      if (id === admin.id) return sendJson(res, 400, { error: "不能删除当前登录的管理员自己" });
+      const target = db.prepare("SELECT role FROM users WHERE id = ?").get(id);
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      if (target.role === "admin") {
+        const adminCount = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get().c;
+        if (adminCount <= 1) return sendJson(res, 400, { error: "必须至少保留一名管理员" });
+      }
+      db.prepare("DELETE FROM users WHERE id = ?").run(id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const adminResetPwMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/reset-password$/);
+    if (adminResetPwMatch && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const id = Number(adminResetPwMatch[1]);
+      const body = await readBody(req);
+      const password = String(body.password || "");
+      if (password.length < 6) return sendJson(res, 400, { error: "新密码至少 6 位" });
+      db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(password), id);
+      db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const adminKickMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/kick$/);
+    if (adminKickMatch && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const id = Number(adminKickMatch[1]);
+      db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/admin/posts" && method === "GET") {
+      if (!requireAdmin(req, res)) return;
+      const posts = db
+        .prepare(
+          `SELECT p.*, u.username, u.nickname AS author_name, b.name AS board_name
+           FROM forum_posts p JOIN users u ON u.id = p.author_id JOIN forum_boards b ON b.slug = p.board_slug
+           ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT 100`
+        )
+        .all();
+      return sendJson(res, 200, { posts });
+    }
+
+    const adminPostMatch = pathname.match(/^\/api\/admin\/posts\/(\d+)$/);
+    if (adminPostMatch && method === "PATCH") {
+      if (!requireAdmin(req, res)) return;
+      const id = Number(adminPostMatch[1]);
+      const post = db.prepare("SELECT * FROM forum_posts WHERE id = ?").get(id);
+      if (!post) return sendJson(res, 404, { error: "帖子不存在" });
+      const body = await readBody(req);
+      db.prepare("UPDATE forum_posts SET is_pinned = ?, is_featured = ?, board_slug = ? WHERE id = ?").run(
+        body.is_pinned !== undefined ? (body.is_pinned ? 1 : 0) : post.is_pinned,
+        body.is_featured !== undefined ? (body.is_featured ? 1 : 0) : post.is_featured,
+        body.board_slug || post.board_slug,
+        id
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/admin/reviews" && method === "GET") {
+      if (!requireAdmin(req, res)) return;
+      const reviews = db
+        .prepare(
+          `SELECT r.*, u.username, u.nickname
+           FROM game_reviews r JOIN users u ON u.id = r.user_id ORDER BY r.created_at DESC LIMIT 100`
+        )
+        .all();
+      return sendJson(res, 200, { reviews });
+    }
+
+    const adminRevMatch = pathname.match(/^\/api\/admin\/reviews\/(\d+)$/);
+    if (adminRevMatch && method === "DELETE") {
+      if (!requireAdmin(req, res)) return;
+      db.prepare("DELETE FROM game_reviews WHERE id = ?").run(Number(adminRevMatch[1]));
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/admin/tickets" && method === "GET") {
+      if (!requireAdmin(req, res)) return;
+      const tickets = db.prepare("SELECT * FROM support_tickets ORDER BY status ASC, created_at DESC LIMIT 100").all();
+      return sendJson(res, 200, { tickets });
+    }
+
+    const adminTicketMatch = pathname.match(/^\/api\/admin\/tickets\/(\d+)$/);
+    if (adminTicketMatch && method === "PATCH") {
+      if (!requireAdmin(req, res)) return;
+      const id = Number(adminTicketMatch[1]);
+      const body = await readBody(req);
+      db.prepare("UPDATE support_tickets SET status = ?, admin_note = ? WHERE id = ?").run(
+        body.status === "resolved" ? "resolved" : "open",
+        String(body.admin_note || "").trim(),
+        id
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/admin/site-config" && method === "GET") {
+      if (!requireAdmin(req, res)) return;
+      return sendJson(res, 200, { siteConfig: readSiteConfig() });
+    }
+
+    if (pathname === "/api/admin/site-config" && method === "PATCH") {
+      if (!requireAdmin(req, res)) return;
+      const body = await readBody(req);
+      const cur = readSiteConfig();
+      const next = {
+        ...cur,
+        siteName: String(body.siteName ?? cur.siteName).trim(),
+        siteNameEn: String(body.siteNameEn ?? cur.siteNameEn).trim(),
+        tagline: String(body.tagline ?? cur.tagline).trim(),
+        domain: String(body.domain ?? cur.domain).trim(),
+        supportEmail: String(body.supportEmail ?? cur.supportEmail).trim(),
+        studioName: String(body.studioName ?? cur.studioName).trim(),
+        icpNumber: String(body.icpNumber ?? cur.icpNumber).trim(),
+        businessHours: String(body.businessHours ?? cur.businessHours).trim(),
+        paymentProvider: String(body.paymentProvider ?? cur.paymentProvider).trim(),
+        checkoutUrls: {
+          ...(cur.checkoutUrls || {}),
+          ...(body.checkoutUrls || {}),
+        },
+      };
+      writeSiteConfig(next);
+      return sendJson(res, 200, { siteConfig: next });
+    }
+
+    if (pathname === "/api/admin/games" && method === "GET") {
+      if (!requireAdmin(req, res)) return;
+      return sendJson(res, 200, { games: readGamesWithOverrides() });
+    }
+
+    if (pathname.startsWith("/api/admin/games/") && method === "PATCH") {
+      if (!requireAdmin(req, res)) return;
+      const slug = pathname.slice("/api/admin/games/".length);
+      const body = await readBody(req);
+      const cur = db.prepare("SELECT * FROM game_overrides WHERE game_slug = ?").get(slug) || {};
+      db.prepare(
+        `INSERT INTO game_overrides (game_slug, price_cny, price_usd, external_download_url, checkout_url, featured)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(game_slug) DO UPDATE SET
+           price_cny = excluded.price_cny,
+           price_usd = excluded.price_usd,
+           external_download_url = excluded.external_download_url,
+           checkout_url = excluded.checkout_url,
+           featured = excluded.featured`
+      ).run(
+        slug,
+        body.price_cny !== undefined ? Number(body.price_cny) : cur.price_cny ?? null,
+        body.price_usd !== undefined ? Number(body.price_usd) : cur.price_usd ?? null,
+        body.external_download_url !== undefined ? String(body.external_download_url).trim() : cur.external_download_url ?? "",
+        body.checkout_url !== undefined ? String(body.checkout_url).trim() : cur.checkout_url ?? "",
+        body.featured !== undefined ? (body.featured ? 1 : 0) : cur.featured ?? null
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 8. Unity WebGL Proxy
+    if (pathname.startsWith("/webgl/")) {
+      const parts = pathname.slice("/webgl/".length).split("/");
+      const slug = parts.shift();
+      const rel = parts.join("/") || "index.html";
+      const game = readGamesWithOverrides().find((g) => g.slug === slug && g.local_webgl_dir);
+      if (!game) { res.writeHead(404); return res.end("WebGL build not found"); }
+      const base = path.resolve(game.local_webgl_dir);
+      const target = path.resolve(base, rel);
+      if (!target.startsWith(base) || !fs.existsSync(target) || fs.statSync(target).isDirectory()) {
+        res.writeHead(404);
+        return res.end("File not found");
+      }
+      return serveFile(res, target, method);
+    }
+
+    // 9. Static Assets
+    const safeRel = path.normalize(pathname).replace(/^(\.\.[/\\])+/, "");
+    const staticFile = path.join(PUBLIC_DIR, safeRel);
+    if (pathname !== "/" && fs.existsSync(staticFile) && fs.statSync(staticFile).isFile()) {
+      return serveFile(res, staticFile, method);
+    }
+
+    // 10. HTML Fallback
+    const html = renderIndexWithMeta(pathname);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    if (method === "HEAD") return res.end();
+    res.end(html);
+  } catch (err) {
+    console.error(err);
+    sendJson(res, 500, { error: "服务器内部错误" });
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Wutong GamePortalSite running at http://${HOST}:${PORT}`);
+});

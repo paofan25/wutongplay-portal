@@ -1,0 +1,335 @@
+import { DatabaseSync } from "node:sqlite";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.resolve(__dirname, "..", "data");
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+export const db = new DatabaseSync(path.join(DATA_DIR, "portal.db"));
+
+export const BADGE_CATALOG = [
+  { id: "newbie", name: "见习侦探", icon: "🔍", color: "#38bdf8" },
+  { id: "founder", name: "创世馆长", icon: "👑", color: "#f59e0b" },
+  { id: "detective", name: "王牌推理官", icon: "🕵️", color: "#8b5cf6" },
+  { id: "arcade_ace", name: "游乐场冠军", icon: "🏆", color: "#10b981" },
+  { id: "reviewer", name: "鉴赏家", icon: "⭐", color: "#ec4899" },
+  { id: "vip", name: "正版支持者", icon: "💎", color: "#3091e3" },
+];
+
+export const FRAME_CATALOG = [
+  { id: "starlight", name: "星光微芒", css: "frame-starlight" },
+  { id: "sakura", name: "樱花甜心", css: "frame-sakura" },
+  { id: "detective_gold", name: "金徽侦探", css: "frame-detective_gold" },
+  { id: "neon_cyber", name: "霓虹都市", css: "frame-neon_cyber" },
+  { id: "midnight_rose", name: "午夜蔷薇", css: "frame-midnight_rose" },
+];
+
+export const THEME_CATALOG = [
+  { id: "twilight_city", name: "推理之都·暮色", css: "theme-twilight_city" },
+  { id: "sakura_cafe", name: "樱花甜品屋", css: "theme-sakura_cafe" },
+  { id: "starlight_sea", name: "深海星光", css: "theme-starlight_sea" },
+  { id: "golden_clock", name: "余烬金钟", css: "theme-golden_clock" },
+];
+
+export const CHIBI_ROLES = [
+  { id: "role_1", name: "戚风 · 猫耳侦探", role: "侦探", url: "/assets/kawaii/roles/role_1.png" },
+  { id: "role_2", name: "夏菲 · 学院警官", role: "警察", url: "/assets/kawaii/roles/role_2.png" },
+  { id: "role_3", name: "伊莉丝 · 星象记录员", role: "占星师", url: "/assets/kawaii/roles/role_3.png" },
+  { id: "role_4", name: "桔梗 · 谜案档案官", role: "档案官", url: "/assets/kawaii/roles/role_4.png" },
+  { id: "role_5", name: "斯诺 · 极夜密码师", role: "密码师", url: "/assets/kawaii/roles/role_5.png" },
+  { id: "role_6", name: "青柠 · 甜点情报员", role: "情报员", url: "/assets/kawaii/roles/role_6.png" },
+  { id: "role_7", name: "玛莉西亚 · 钟楼歌姬", role: "歌姬", url: "/assets/kawaii/roles/role_7.png" },
+  { id: "role_8", name: "佐梅 · 暗巷游侠", role: "游侠", url: "/assets/kawaii/roles/role_8.png" },
+];
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    nickname TEXT NOT NULL,
+    avatar_emoji TEXT DEFAULT '🕵️',
+    avatar_bg TEXT DEFAULT '#4f46e5',
+    role TEXT DEFAULT 'member',
+    bio TEXT DEFAULT '热爱推理与独立游戏的探索者',
+    points INTEGER DEFAULT 100,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS forum_boards (
+    slug TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    icon TEXT DEFAULT '💬',
+    sort_order INTEGER DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS forum_posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_slug TEXT NOT NULL,
+    author_id INTEGER NOT NULL,
+    game_slug TEXT DEFAULT '',
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    tags TEXT DEFAULT '',
+    is_pinned INTEGER DEFAULT 0,
+    views INTEGER DEFAULT 0,
+    likes_count INTEGER DEFAULT 0,
+    replies_count INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (board_slug) REFERENCES forum_boards(slug),
+    FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS forum_replies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (post_id) REFERENCES forum_posts(id) ON DELETE CASCADE,
+    FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS post_likes (
+    user_id INTEGER NOT NULL,
+    post_id INTEGER NOT NULL,
+    PRIMARY KEY (user_id, post_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (post_id) REFERENCES forum_posts(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS game_scores (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_id TEXT NOT NULL,
+    user_id INTEGER,
+    player_name TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    detail_text TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS game_downloads (
+    game_slug TEXT PRIMARY KEY,
+    count INTEGER DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS support_tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    category TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS game_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_slug TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+    content TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS game_overrides (
+    game_slug TEXT PRIMARY KEY,
+    price_cny REAL,
+    price_usd REAL,
+    external_download_url TEXT DEFAULT '',
+    checkout_url TEXT DEFAULT '',
+    featured INTEGER
+  );
+`);
+
+function ensureColumn(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+// Idempotent migrations
+ensureColumn("users", "status", "TEXT DEFAULT 'active'");
+ensureColumn("users", "avatar_url", "TEXT DEFAULT ''");
+ensureColumn("users", "avatar_frame", "TEXT DEFAULT 'starlight'");
+ensureColumn("users", "profile_theme", "TEXT DEFAULT 'twilight_city'");
+ensureColumn("users", "signature", "TEXT DEFAULT ''");
+ensureColumn("users", "favorite_tags", "TEXT DEFAULT '推理派对,独立游戏'");
+ensureColumn("users", "social_link", "TEXT DEFAULT ''");
+ensureColumn("users", "badges_json", "TEXT DEFAULT '[\"newbie\"]'");
+ensureColumn("users", "equipped_title", "TEXT DEFAULT '见习小侦探'");
+ensureColumn("users", "last_login_at", "TEXT DEFAULT ''");
+
+ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");
+ensureColumn("forum_posts", "is_featured", "INTEGER DEFAULT 0");
+ensureColumn("forum_replies", "image_url", "TEXT DEFAULT ''");
+
+ensureColumn("support_tickets", "status", "TEXT DEFAULT 'open'");
+ensureColumn("support_tickets", "admin_note", "TEXT DEFAULT ''");
+
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password, stored) {
+  const [salt, hash] = String(stored || "").split(":");
+  if (!salt || !hash) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const target = Buffer.from(hash, "hex");
+  if (derived.length !== target.length) return false;
+  return crypto.timingSafeEqual(derived, target);
+}
+
+export function seedDatabase() {
+  const userCount = db.prepare("SELECT COUNT(*) AS c FROM users").get().c;
+  if (userCount === 0) {
+    const insertUser = db.prepare(`
+      INSERT INTO users (username, email, password_hash, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, equipped_title, badges_json, role, bio, signature, points)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const adminId = insertUser.run(
+      "admin",
+      "admin@wutongstudio.local",
+      hashPassword("Admin123456!"),
+      "馆长·梧桐",
+      "🦊",
+      "#f97316",
+      "/assets/kawaii/roles/role_3.svg",
+      "detective_gold",
+      "twilight_city",
+      "创世馆长",
+      JSON.stringify(["founder", "detective", "vip"]),
+      "admin",
+      "梧桐推理游研社创始人 / 独立游戏制作人，专注推理派对与 2D/3D 独立游戏创作。",
+      "真相永远藏在细节里，欢迎来到聪明人的游戏厅！",
+      1280
+    ).lastInsertRowid;
+
+    const linId = insertUser.run(
+      "detective_lin",
+      "lin@wutongstudio.local",
+      hashPassword("Player123456!"),
+      "林侦探",
+      "🕵️",
+      "#4f46e5",
+      "/assets/kawaii/roles/role_1.svg",
+      "sakura",
+      "sakura_cafe",
+      "王牌推理官",
+      JSON.stringify(["detective", "reviewer"]),
+      "member",
+      "专攻《午夜庄园》与长篇悬疑剧情全结局收集",
+      "今天也在钟楼寻找不在场证明的破绽~",
+      640
+    ).lastInsertRowid;
+
+    const momoId = insertUser.run(
+      "arcade_momo",
+      "momo@wutongstudio.local",
+      hashPassword("Player123456!"),
+      "墨墨子",
+      "🎮",
+      "#10b981",
+      "/assets/kawaii/roles/role_2.svg",
+      "neon_cyber",
+      "starlight_sea",
+      "游乐场冠军",
+      JSON.stringify(["arcade_ace", "newbie"]),
+      "member",
+      "60分钟幸存者刷榜爱好者",
+      "60秒不掉血通关就是我的目标！",
+      420
+    ).lastInsertRowid;
+
+    const insertBoard = db.prepare(`
+      INSERT OR IGNORE INTO forum_boards (slug, name, description, icon, sort_order)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    const boards = [
+      ["announcements", "官方公告", "版本更新、活动日历与平台合规说明", "📢", 1],
+      ["deduction", "推理谜案馆", "《午夜庄园》复盘、逻辑谜题与玩家出题", "🔍", 2],
+      ["guides", "攻略与评测", "全作品通关路线、隐藏结局与机制解析", "📖", 3],
+      ["showcase", "作品晒图与同人", "游戏截图、同人二创与高分战绩展示", "🎨", 4],
+      ["feedback", "Bug反馈与建议", "下载问题、网页试玩反馈与新功能许愿", "🛠️", 5],
+    ];
+    for (const b of boards) insertBoard.run(...b);
+
+    const insertPost = db.prepare(`
+      INSERT INTO forum_posts (board_slug, author_id, game_slug, title, content, tags, is_pinned, is_featured, views, likes_count, replies_count)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const posts = [
+      ["announcements", adminId, "", "【置顶】欢迎来到梧桐推理游研社！全系列 39 款自研游戏上线分发", "各位玩家好！这里是我们工作室的官方游戏分发与推理交流社区。\n\n1. 所有自研独立游戏均已整理入库，支持高速下载与部分 WebGL 网页试玩。\n2. 游乐场内置 4 款即点即玩网页游戏。\n3. 支持个人主页装扮、头像框、徽章墙与帖子晒图功能。", "公告,首发,导航", 1, 1, 512, 36, 2],
+      ["deduction", linId, "", "【推理挑战】午夜庄园第 2 案：书房钟表停在 11:40，谁在说谎？", "刚打通《午夜庄园》第二案，整理一下关键时间线：\n- 管家声称 11:30 在酒窖清点红酒，但他的袖口沾了壁炉灰。\n- 大小姐说 11:35 听到走廊有高跟鞋声，可当时女仆穿的是软底布鞋。\n大家第一轮投票通常投谁？欢迎在楼下讨论！", "午夜庄园,推理,时间线", 1, 0, 284, 19, 2],
+      ["guides", momoId, "ember-clock-survivor", "《余烬钟表匠：60分钟幸存者》前15分钟稳过流派推荐", "实测 3 局总结：开局优先拿【发条飞刃】+【余烬扩散】，把移速升到 2 级后绕着地图边缘的铜钟走位。", "攻略,余烬钟表匠,幸存者", 0, 1, 196, 14, 1],
+      ["guides", linId, "01_cathedraloffallingstars", "《坠星圣堂：最后的守夜编年》4 大结局触发条件速查（无剧透）", "第 4 幕观星台对话时，记得先去钟楼温室拿齐 3 枚星核碎片再做选择。", "坠星圣堂,多结局,攻略", 0, 0, 165, 11, 0],
+      ["showcase", adminId, "ember_crucible", "《炽炉星界》24 条元素炼金规则实机演示：火+油+雷电连锁", "纯离线 3D 涌现沙盒《炽炉星界》现已开放 Win64 完整版下载。", "炽炉星界,涌现沙盒,晒图", 0, 1, 210, 17, 0],
+      ["feedback", momoId, "", "网页版游戏音效很带感！希望能加上键盘快捷键提示", "试玩了《余烬钟表：极速幸存》和《推理终端》，Web Audio 合成音效挺清脆的。", "建议,网页游戏,体验", 0, 0, 98, 8, 1],
+    ];
+    const postIds = posts.map((p) => insertPost.run(...p).lastInsertRowid);
+
+    const insertReply = db.prepare("INSERT INTO forum_replies (post_id, author_id, content) VALUES (?, ?, ?)");
+    insertReply.run(postIds[0], linId, "界面很清爽，期待后续上线更多推理剧本！");
+    insertReply.run(postIds[0], momoId, "WebGL 网页版直接能玩太方便了，不用每次都解压。");
+    insertReply.run(postIds[1], adminId, "提示：注意检查书房窗台上的雨渍方向，可以排除一位不在场人员。");
+    insertReply.run(postIds[1], momoId, "我第一轮投了管家，结果发现他其实是在帮大小姐打掩护……");
+    insertReply.run(postIds[2], adminId, "很实用的技巧，已加精！");
+    insertReply.run(postIds[5], adminId, "收到！已经把快捷键提示条加进游乐场底部了。");
+
+    const insertScore = db.prepare("INSERT INTO game_scores (game_id, user_id, player_name, score, detail_text) VALUES (?, ?, ?, ?, ?)");
+    insertScore.run("ember-clock-arcade", momoId, "墨墨子", 2480, "坚持 60s · 击破 142 个发条哨兵");
+    insertScore.run("ember-clock-arcade", linId, "林侦探", 1850, "坚持 54s · Lv.6");
+    insertScore.run("nightfall-deduction", linId, "林侦探", 980, "3案全破 · 零失误指认");
+    insertScore.run("tidelantern-duel", adminId, "馆长·梧桐", 1420, "3连胜 · 剩余生命 28");
+    insertScore.run("cipher-breaker", momoId, "墨墨子", 860, "困难模式 4 步破译");
+  } else {
+    // Upgrade existing seeded users & migrate .svg role paths to .png
+    db.prepare("UPDATE users SET avatar_url = REPLACE(avatar_url, '.svg', '.png') WHERE avatar_url LIKE '/assets/kawaii/roles/%.svg'").run();
+    db.prepare("UPDATE users SET avatar_url = '/assets/kawaii/roles/role_3.png', avatar_frame = 'detective_gold', equipped_title = '创世馆长', badges_json = '[\"founder\",\"detective\",\"vip\"]' WHERE username = 'admin' AND (avatar_url IS NULL OR avatar_url = '')").run();
+    db.prepare("UPDATE users SET avatar_url = '/assets/kawaii/roles/role_1.png', avatar_frame = 'sakura', equipped_title = '王牌推理官', badges_json = '[\"detective\",\"reviewer\"]' WHERE username = 'detective_lin' AND (avatar_url IS NULL OR avatar_url = '')").run();
+    db.prepare("UPDATE users SET avatar_url = '/assets/kawaii/roles/role_2.png', avatar_frame = 'neon_cyber', equipped_title = '游乐场冠军', badges_json = '[\"arcade_ace\",\"newbie\"]' WHERE username = 'arcade_momo' AND (avatar_url IS NULL OR avatar_url = '')").run();
+  }
+
+  // Seed game_reviews if empty
+  const revCount = db.prepare("SELECT COUNT(*) AS c FROM game_reviews").get().c;
+  if (revCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    const lin = db.prepare("SELECT id FROM users WHERE username = 'detective_lin'").get();
+    const momo = db.prepare("SELECT id FROM users WHERE username = 'arcade_momo'").get();
+    if (admin && lin && momo) {
+      const ins = db.prepare("INSERT INTO game_reviews (game_slug, user_id, rating, content) VALUES (?, ?, ?, ?)");
+      ins.run("ember-clock-survivor", momo.id, 5, "节奏非常爽快！60分钟一局刚刚好，WebGL 版打开就能玩。");
+      ins.run("ember-clock-survivor", lin.id, 5, "美术和打击感都很在线，发条飞刃进化后清屏超解压。");
+      ins.run("01_cathedraloffallingstars", lin.id, 5, "8幕长篇剧情信息量很足，4个结局伏笔回收得不错！");
+      ins.run("ember_crucible", admin.id, 5, "24条炼金元素连锁反应非常上头，纯离线无内购好评。");
+      ins.run("tidelantern-deckrun", momo.id, 4, "牌组构筑很有策略深度，希望后续多加几张遗物卡。");
+      ins.run("sunstone-vault-dash", lin.id, 5, "3D低多边形光影很舒服，速通手感一流。");
+    }
+  }
+}
+
+seedDatabase();

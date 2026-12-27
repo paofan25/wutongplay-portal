@@ -1,0 +1,16 @@
+{
+  "siteName": "梧桐推理游研社",
+  "siteNameEn": "Wutong Deduction & Indie Arcade",
+  "tagline": "独立游戏分发 · 在线推理派对 · 玩家交流社区",
+  "domain": "wutongplay.top",
+  "supportEmail": "support@wutongplay.top",
+  "studioName": "梧桐独立游戏工作室 / Wutong Indie Studio",
+  "icpNumber": "wutongplay.top · 免备案海外直连 / 支持工信部 .top 备案",
+  "businessHours": "周一至周日 09:30 - 21:30 (GMT+8)",
+  "paymentProvider": "Creem / Stripe / Alipay Ready",
+  "checkoutUrls": {
+    "single": "#store-checkout-single",
+    "pass": "#store-checkout-pass",
+    "sponsor": "#store-checkout-sponsor"
+  }
+}

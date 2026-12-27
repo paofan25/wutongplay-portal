@@ -1,0 +1,413 @@
+// Admin Console ES Module
+
+export async function renderAdminPage({ state, api, toast, esc, navigate }) {
+  const main = document.getElementById("main-content");
+  if (!state.user || state.user.role !== "admin") {
+    main.innerHTML = `
+      <div class="container section-block">
+        <div class="white-card" style="text-align:center;padding:40px;">
+          <h2>🔒 仅管理员可访问后台</h2>
+          <p style="color:#64748b;">请使用管理员账号（如 <code>admin</code> / <code>Admin123456!</code>）登录后再试。</p>
+          <button class="btn btn-gold" id="go-login-admin">前往登录</button>
+        </div>
+      </div>
+    `;
+    document.getElementById("go-login-admin").onclick = () => navigate("/login");
+    return;
+  }
+
+  let activeTab = "users";
+  let userSearch = "";
+  let userStatus = "";
+
+  const tabs = [
+    { id: "overview", label: "📊 数据总览" },
+    { id: "users", label: "👥 账号管理" },
+    { id: "content", label: "💬 论坛与评论审核" },
+    { id: "tickets", label: "📮 客服工单" },
+    { id: "games", label: "🎮 游戏与支付链接" },
+    { id: "site", label: "⚙️ 站点与域名设置" },
+  ];
+
+  async function renderTab() {
+    main.innerHTML = `
+      <div class="container section-block admin-layout">
+        <div class="white-card" style="align-self:start;">
+          <h3 style="margin-top:0;">🛡️ 管理员后台</h3>
+          ${tabs
+            .map(
+              (t) => `<div class="board-item ${activeTab === t.id ? "active" : ""}" data-admtab="${t.id}"><span>${t.label}</span></div>`
+            )
+            .join("")}
+        </div>
+        <div class="white-card" id="admin-body">正在加载...</div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-admtab]").forEach((el) => {
+      el.onclick = () => {
+        activeTab = el.dataset.admtab;
+        renderTab();
+      };
+    });
+
+    const bodyEl = document.getElementById("admin-body");
+
+    if (activeTab === "overview") {
+      const data = await api("/api/admin/overview");
+      const s = data.stats;
+      bodyEl.innerHTML = `
+        <h2 style="margin-top:0;">📊 平台数据总览</h2>
+        <div class="grid-4" style="margin-bottom:18px;">
+          <div style="background:#f8fafc;padding:14px;border-radius:10px;"><div>总用户</div><strong style="font-size:24px;color:var(--accent-blue);">${s.usersTotal}</strong></div>
+          <div style="background:#f8fafc;padding:14px;border-radius:10px;"><div>正常 / 禁言 / 封禁</div><strong style="font-size:18px;">${s.usersActive} / ${s.usersMuted} / ${s.usersBanned}</strong></div>
+          <div style="background:#f8fafc;padding:14px;border-radius:10px;"><div>帖子 / 评论</div><strong style="font-size:24px;color:#8b5cf6;">${s.postsTotal} / ${s.reviewsTotal}</strong></div>
+          <div style="background:#f8fafc;padding:14px;border-radius:10px;"><div>待处理工单</div><strong style="font-size:24px;color:#e11d48;">${s.ticketsOpen}</strong></div>
+        </div>
+        <h3>🆕 最近注册用户</h3>
+        <table class="admin-table">
+          <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>身份</th><th>状态</th><th>积分</th></tr></thead>
+          <tbody>
+            ${data.recentUsers
+              .map(
+                (u) => `<tr><td>${u.id}</td><td>@${esc(u.username)}</td><td>${esc(u.nickname)}</td><td>${esc(u.role)}</td><td><span class="status-badge status-${u.status}">${u.status}</span></td><td>${u.points}</td></tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+      return;
+    }
+
+    if (activeTab === "users") {
+      const qs = new URLSearchParams();
+      if (userSearch) qs.set("q", userSearch);
+      if (userStatus) qs.set("status", userStatus);
+      const data = await api(`/api/admin/users?${qs.toString()}`);
+
+      bodyEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2 style="margin:0;">👥 账号管理系统 (${data.users.length})</h2>
+          <button class="btn btn-gold btn-sm" id="adm-create-user">➕ 新建账号</button>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+          <input class="input-field" id="adm-u-search" value="${esc(userSearch)}" placeholder="搜索用户名、昵称、邮箱..." style="max-width:260px;" />
+          <select class="input-field" id="adm-u-status" style="max-width:150px;">
+            <option value="">全部状态</option>
+            <option value="active" ${userStatus === "active" ? "selected" : ""}>正常 (active)</option>
+            <option value="muted" ${userStatus === "muted" ? "selected" : ""}>禁言 (muted)</option>
+            <option value="banned" ${userStatus === "banned" ? "selected" : ""}>封禁 (banned)</option>
+          </select>
+          <button class="btn btn-blue btn-sm" id="adm-u-filter">筛选</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr><th>账号</th><th>昵称 / 称号</th><th>角色</th><th>状态</th><th>积分</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+              ${data.users
+                .map(
+                  (u) => `
+                <tr>
+                  <td><strong>@${esc(u.username)}</strong><br><small style="color:#64748b;">${esc(u.email)}</small></td>
+                  <td>${esc(u.nickname)}<br><span class="title-chip">${esc(u.equipped_title || "见习小侦探")}</span></td>
+                  <td>${u.role === "admin" ? "👑 管理员" : "普通玩家"}</td>
+                  <td><span class="status-badge status-${u.status}">${u.status}</span></td>
+                  <td>${u.points}</td>
+                  <td>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                      <button class="btn btn-sm btn-blue" data-edit-u='${JSON.stringify({ id: u.id, nickname: u.nickname, email: u.email, role: u.role, status: u.status, points: u.points, equipped_title: u.equipped_title, bio: u.bio })}'>编辑</button>
+                      <button class="btn btn-sm btn-outline" data-reset-pw="${u.id}">改密</button>
+                      <button class="btn btn-sm btn-outline" data-toggle-mute="${u.id}" data-cur="${u.status}">${u.status === "muted" ? "解禁" : "禁言"}</button>
+                      <button class="btn btn-sm btn-danger" data-del-u="${u.id}">删除</button>
+                    </div>
+                  </td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      document.getElementById("adm-u-filter").onclick = () => {
+        userSearch = document.getElementById("adm-u-search").value.trim();
+        userStatus = document.getElementById("adm-u-status").value;
+        renderTab();
+      };
+
+      document.getElementById("adm-create-user").onclick = () => {
+        const root = document.getElementById("modal-root");
+        root.innerHTML = `
+          <div class="modal-backdrop"><div class="modal-box">
+            <h3 style="margin-top:0;">➕ 新建用户账号</h3>
+            <form id="adm-new-u-form" style="display:flex;flex-direction:column;gap:10px;">
+              <input class="input-field" name="username" placeholder="用户名 (3-24位)" required />
+              <input class="input-field" name="nickname" placeholder="昵称" required />
+              <input class="input-field" name="email" type="email" placeholder="邮箱" required />
+              <input class="input-field" name="password" type="password" placeholder="初始密码 (至少6位)" required />
+              <select class="input-field" name="role"><option value="member">普通玩家</option><option value="admin">管理员</option></select>
+              <div style="display:flex;gap:8px;"><button class="btn btn-gold" type="submit">创建</button><button class="btn btn-outline" type="button" id="adm-close-m">取消</button></div>
+            </form>
+          </div></div>
+        `;
+        document.getElementById("adm-close-m").onclick = () => (root.innerHTML = "");
+        document.getElementById("adm-new-u-form").onsubmit = async (e) => {
+          e.preventDefault();
+          try {
+            await api("/api/admin/users", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+            root.innerHTML = "";
+            toast("账号创建成功");
+            renderTab();
+          } catch (err) {
+            toast(err.message);
+          }
+        };
+      };
+
+      bodyEl.querySelectorAll("[data-edit-u]").forEach((btn) => {
+        btn.onclick = () => {
+          const u = JSON.parse(btn.dataset.editU);
+          const root = document.getElementById("modal-root");
+          root.innerHTML = `
+            <div class="modal-backdrop"><div class="modal-box">
+              <h3 style="margin-top:0;">✏️ 编辑账号 #${u.id}</h3>
+              <form id="adm-edit-u-form" style="display:flex;flex-direction:column;gap:10px;">
+                <input class="input-field" name="nickname" value="${esc(u.nickname)}" placeholder="昵称" />
+                <input class="input-field" name="email" value="${esc(u.email)}" placeholder="邮箱" />
+                <input class="input-field" name="equipped_title" value="${esc(u.equipped_title || "")}" placeholder="佩戴称号" />
+                <input class="input-field" name="points" type="number" value="${u.points}" placeholder="积分" />
+                <select class="input-field" name="role">
+                  <option value="member" ${u.role === "member" ? "selected" : ""}>普通玩家</option>
+                  <option value="admin" ${u.role === "admin" ? "selected" : ""}>管理员</option>
+                </select>
+                <select class="input-field" name="status">
+                  <option value="active" ${u.status === "active" ? "selected" : ""}>正常 (active)</option>
+                  <option value="muted" ${u.status === "muted" ? "selected" : ""}>禁言 (muted)</option>
+                  <option value="banned" ${u.status === "banned" ? "selected" : ""}>封禁 (banned)</option>
+                </select>
+                <textarea class="input-field" name="bio" rows="2">${esc(u.bio || "")}</textarea>
+                <div style="display:flex;gap:8px;"><button class="btn btn-blue" type="submit">保存</button><button class="btn btn-outline" type="button" id="adm-close-m">取消</button></div>
+              </form>
+            </div></div>
+          `;
+          document.getElementById("adm-close-m").onclick = () => (root.innerHTML = "");
+          document.getElementById("adm-edit-u-form").onsubmit = async (e) => {
+            e.preventDefault();
+            try {
+              await api(`/api/admin/users/${u.id}`, { method: "PATCH", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+              root.innerHTML = "";
+              toast("账号已更新");
+              renderTab();
+            } catch (err) {
+              toast(err.message);
+            }
+          };
+        };
+      });
+
+      bodyEl.querySelectorAll("[data-reset-pw]").forEach((btn) => {
+        btn.onclick = async () => {
+          const pw = prompt("请输入新密码（至少6位）：");
+          if (!pw) return;
+          try {
+            await api(`/api/admin/users/${btn.dataset.resetPw}/reset-password`, { method: "POST", body: JSON.stringify({ password: pw }) });
+            toast("密码已重置并强制下线");
+          } catch (err) {
+            toast(err.message);
+          }
+        };
+      });
+
+      bodyEl.querySelectorAll("[data-toggle-mute]").forEach((btn) => {
+        btn.onclick = async () => {
+          const next = btn.dataset.cur === "muted" ? "active" : "muted";
+          try {
+            await api(`/api/admin/users/${btn.dataset.toggleMute}`, { method: "PATCH", body: JSON.stringify({ status: next }) });
+            toast(next === "muted" ? "已禁言" : "已解除禁言");
+            renderTab();
+          } catch (err) {
+            toast(err.message);
+          }
+        };
+      });
+
+      bodyEl.querySelectorAll("[data-del-u]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("确定永久删除该账号及其全部帖子？")) return;
+          try {
+            await api(`/api/admin/users/${btn.dataset.delU}`, { method: "DELETE" });
+            toast("账号已删除");
+            renderTab();
+          } catch (err) {
+            toast(err.message);
+          }
+        };
+      });
+      return;
+    }
+
+    if (activeTab === "content") {
+      const [pRes, rRes] = await Promise.all([api("/api/admin/posts"), api("/api/admin/reviews")]);
+      bodyEl.innerHTML = `
+        <h2 style="margin-top:0;">💬 论坛帖子与游戏评论审核</h2>
+        <h3>帖子列表 (${pRes.posts.length})</h3>
+        <table class="admin-table" style="margin-bottom:20px;">
+          <thead><tr><th>标题</th><th>作者</th><th>版块</th><th>操作</th></tr></thead>
+          <tbody>
+            ${pRes.posts
+              .slice(0, 15)
+              .map(
+                (p) => `
+              <tr>
+                <td>${p.is_pinned ? "📌 " : ""}${esc(p.title)}</td>
+                <td>${esc(p.author_name)}</td>
+                <td>${esc(p.board_name)}</td>
+                <td>
+                  <button class="btn btn-sm btn-outline" data-pin-p="${p.id}" data-cur="${p.is_pinned}">${p.is_pinned ? "取消置顶" : "置顶"}</button>
+                  <button class="btn btn-sm btn-danger" data-del-p="${p.id}">删除</button>
+                </td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+        <h3>游戏评论 (${rRes.reviews.length})</h3>
+        <table class="admin-table">
+          <thead><tr><th>游戏</th><th>用户</th><th>评分</th><th>内容</th><th>操作</th></tr></thead>
+          <tbody>
+            ${rRes.reviews
+              .slice(0, 15)
+              .map(
+                (r) => `<tr><td>${esc(r.game_slug)}</td><td>${esc(r.nickname)}</td><td>⭐${r.rating}</td><td>${esc(r.content)}</td><td><button class="btn btn-sm btn-danger" data-del-r="${r.id}">删除</button></td></tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+      bodyEl.querySelectorAll("[data-pin-p]").forEach((btn) => {
+        btn.onclick = async () => {
+          await api(`/api/admin/posts/${btn.dataset.pinP}`, { method: "PATCH", body: JSON.stringify({ is_pinned: btn.dataset.cur === "0" }) });
+          toast("已更新置顶状态");
+          renderTab();
+        };
+      });
+      bodyEl.querySelectorAll("[data-del-p]").forEach((btn) => {
+        btn.onclick = async () => {
+          await api(`/api/forum/posts/${btn.dataset.delP}`, { method: "DELETE" });
+          toast("帖子已删除");
+          renderTab();
+        };
+      });
+      bodyEl.querySelectorAll("[data-del-r]").forEach((btn) => {
+        btn.onclick = async () => {
+          await api(`/api/admin/reviews/${btn.dataset.delR}`, { method: "DELETE" });
+          toast("评论已删除");
+          renderTab();
+        };
+      });
+      return;
+    }
+
+    if (activeTab === "tickets") {
+      const data = await api("/api/admin/tickets");
+      bodyEl.innerHTML = `
+        <h2 style="margin-top:0;">📮 客服工单 (${data.tickets.length})</h2>
+        <table class="admin-table">
+          <thead><tr><th>提交人</th><th>分类</th><th>内容</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>
+            ${data.tickets
+              .map(
+                (t) => `
+              <tr>
+                <td>${esc(t.name)}<br><small>${esc(t.email)}</small></td>
+                <td>${esc(t.category)}</td>
+                <td>${esc(t.message)}</td>
+                <td><span class="status-badge ${t.status === "resolved" ? "status-active" : "status-muted"}">${t.status}</span></td>
+                <td><button class="btn btn-sm btn-blue" data-res-t="${t.id}">${t.status === "resolved" ? "重开" : "标记已处理"}</button></td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+      bodyEl.querySelectorAll("[data-res-t]").forEach((btn) => {
+        btn.onclick = async () => {
+          const next = btn.textContent.includes("重开") ? "open" : "resolved";
+          await api(`/api/admin/tickets/${btn.dataset.resT}`, { method: "PATCH", body: JSON.stringify({ status: next }) });
+          toast("工单状态已更新");
+          renderTab();
+        };
+      });
+      return;
+    }
+
+    if (activeTab === "games") {
+      const data = await api("/api/admin/games");
+      bodyEl.innerHTML = `
+        <h2 style="margin-top:0;">🎮 游戏定价与支付直链配置</h2>
+        <table class="admin-table">
+          <thead><tr><th>游戏</th><th>CNY / USD</th><th>外部下载直链 / 支付链接</th><th>操作</th></tr></thead>
+          <tbody>
+            ${data.games
+              .slice(0, 20)
+              .map(
+                (g) => `
+              <tr>
+                <td><strong>${esc(g.title_zh)}</strong><br><small>${esc(g.slug)}</small></td>
+                <td>¥${g.price_cny} / $${g.price_usd}</td>
+                <td><small>${esc(g.checkout_url || "未设置支付链接")}</small></td>
+                <td><button class="btn btn-sm btn-blue" data-cfg-g="${esc(g.slug)}" data-cny="${g.price_cny}" data-usd="${g.price_usd}" data-co="${esc(g.checkout_url || "")}">配置</button></td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+      bodyEl.querySelectorAll("[data-cfg-g]").forEach((btn) => {
+        btn.onclick = async () => {
+          const co = prompt(`输入 ${btn.dataset.cfgG} 的支付链接 (Creem / Stripe URL)：`, btn.dataset.co);
+          if (co === null) return;
+          await api(`/api/admin/games/${btn.dataset.cfgG}`, { method: "PATCH", body: JSON.stringify({ checkout_url: co }) });
+          toast("游戏支付链接已保存");
+          renderTab();
+        };
+      });
+      return;
+    }
+
+    if (activeTab === "site") {
+      const { siteConfig: cfg } = await api("/api/admin/site-config");
+      bodyEl.innerHTML = `
+        <h2 style="margin-top:0;">⚙️ 站点域名与支付渠道配置 (config/site.json)</h2>
+        <form id="adm-site-form" style="display:flex;flex-direction:column;gap:10px;max-width:560px;">
+          <label>站点名称 <input class="input-field" name="siteName" value="${esc(cfg.siteName)}" /></label>
+          <label>绑定域名 <input class="input-field" name="domain" value="${esc(cfg.domain)}" /></label>
+          <label>客服邮箱 <input class="input-field" name="supportEmail" value="${esc(cfg.supportEmail)}" /></label>
+          <label>ICP 备案号 <input class="input-field" name="icpNumber" value="${esc(cfg.icpNumber)}" /></label>
+          <label>全站通行证支付链接 <input class="input-field" name="passUrl" value="${esc(cfg.checkoutUrls?.pass || "")}" /></label>
+          <button class="btn btn-gold" type="submit">保存站点配置</button>
+        </form>
+      `;
+      document.getElementById("adm-site-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const res = await api("/api/admin/site-config", {
+          method: "PATCH",
+          body: JSON.stringify({
+            siteName: fd.get("siteName"),
+            domain: fd.get("domain"),
+            supportEmail: fd.get("supportEmail"),
+            icpNumber: fd.get("icpNumber"),
+            checkoutUrls: { pass: fd.get("passUrl") },
+          }),
+        });
+        state.siteConfig = res.siteConfig;
+        toast("站点配置已更新");
+      };
+    }
+  }
+
+  await renderTab();
+}
