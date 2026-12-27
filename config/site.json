@@ -8,6 +8,13 @@
   "icpNumber": "wutongplay.top · 免备案海外直连 / 支持工信部 .top 备案",
   "businessHours": "周一至周日 09:30 - 21:30 (GMT+8)",
   "paymentProvider": "Creem / Stripe / Alipay Ready",
+  "seoVerification": {
+    "google": "",
+    "bing": "",
+    "baidu": "",
+    "so360": "",
+    "sogou": ""
+  },
   "checkoutUrls": {
     "single": "#store-checkout-single",
     "pass": "#store-checkout-pass",

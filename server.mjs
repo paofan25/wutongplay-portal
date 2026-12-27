@@ -234,29 +234,83 @@ function serveFile(res, filePath, method = "GET") {
   fs.createReadStream(filePath).pipe(res);
 }
 
+function escHtml(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function buildSsrBody(pathname, cfg) {
+  if (pathname === "/vrc") {
+    const worlds = db.prepare("SELECT title, subtitle, description FROM vrc_worlds ORDER BY sort_order ASC").all();
+    return `<h1>VRChat 地图馆 - ${escHtml(cfg.siteName)}</h1><ul>${worlds.map((w) => `<li><strong>${escHtml(w.title)}</strong> (${escHtml(w.subtitle)})：${escHtml(w.description)}</li>`).join("")}</ul>`;
+  }
+  const posts = db.prepare("SELECT p.id, p.title, p.content, u.nickname FROM forum_posts p JOIN users u ON u.id = p.author_id ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT 12").all();
+  const games = readGamesWithOverrides().slice(0, 8);
+  return `
+    <section>
+      <h1>${escHtml(cfg.siteName)} - 推理同好论坛与自研游戏社区</h1>
+      <p>${escHtml(cfg.tagline)}</p>
+      <nav><a href="/footprints">印迹广场</a> | <a href="/forum">论坛板块</a> | <a href="/vrc">VRChat 地图馆</a> | <a href="/arcade">3D与小游戏</a> | <a href="/games">全部作品</a></nav>
+      <h2>最新论坛讨论</h2>
+      <ul>${posts.map((p) => `<li><a href="/forum/${p.id}">${escHtml(p.title)}</a> - ${escHtml(p.nickname)}</li>`).join("")}</ul>
+      <h2>自研 3D / 2D 作品</h2>
+      <ul>${games.map((g) => `<li><a href="/games/${escHtml(g.slug)}">${escHtml(g.title_zh)}</a> (${escHtml(g.dimension)})</li>`).join("")}</ul>
+    </section>
+  `;
+}
+
 function renderIndexWithMeta(pathname) {
   const cfg = readSiteConfig();
   let html = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf-8");
   const routeMeta = {
-    "/": { title: `${cfg.siteName} - 萌系独立游戏分发与推理社区`, desc: cfg.tagline },
+    "/": { title: `${cfg.siteName} - 推理同好论坛 · 印迹 · VRChat地图与3D游戏`, desc: cfg.tagline },
     "/games": { title: `全部自研游戏库 - ${cfg.siteName}`, desc: "浏览并下载全系列 2D/3D 独立游戏" },
-    "/play": { title: `在线游乐场 - ${cfg.siteName}`, desc: "即点即玩网页推理与动作小游戏" },
+    "/play": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "即点即玩网页推理与 3D WebGL 作品" },
     "/forum": { title: `玩家推理社区论坛 - ${cfg.siteName}`, desc: "攻略评测、推理谜案与玩家交流" },
-    "/store": { title: `正版授权与支持计划 - ${cfg.siteName}`, desc: "单品买断、全站通行证与独立开发支持" },
-    "/support": { title: `客服与联系我们 - ${cfg.siteName}`, desc: `客服邮箱 ${cfg.supportEmail}` },
+    "/store": { title: `支持创作与作品合集 - ${cfg.siteName}`, desc: "单品支持、全站合集与独立开发支持" },
+    "/support": { title: `联系我们 - ${cfg.siteName}`, desc: `客服邮箱 ${cfg.supportEmail}` },
     "/footprints": { title: `印迹广场与印记图鉴 - ${cfg.siteName}`, desc: "社员动态、每日打卡与印记收集" },
     "/vrc": { title: `VRChat 地图馆 - ${cfg.siteName}`, desc: "自制 VRChat 世界链接与 360° 全景预览" },
     "/arcade": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场、3D 世界画廊与休闲推理小游戏" },
     "/3d": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场与 3D 世界画廊" },
     "/admin": { title: `管理员后台 - ${cfg.siteName}`, desc: "账号管理、内容审核与站点配置" },
-    "/profile": { title: `个人中心 - ${cfg.siteName}`, desc: "个人简介、萌系装扮与战绩" },
-    "/legal/terms": { title: `服务条款 (Terms of Service) - ${cfg.siteName}`, desc: "平台使用与数字内容授权条款" },
-    "/legal/privacy": { title: `隐私政策 (Privacy Policy) - ${cfg.siteName}`, desc: "用户数据与 Cookie 隐私保护说明" },
-    "/legal/refund": { title: `退款政策 (Refund Policy) - ${cfg.siteName}`, desc: "数字游戏与通行证退款规则" },
+    "/profile": { title: `个人中心 - ${cfg.siteName}`, desc: "个人简介、萌系装扮与印记" },
+    "/legal/terms": { title: `服务条款 - ${cfg.siteName}`, desc: "平台使用与数字内容条款" },
+    "/legal/privacy": { title: `隐私政策 - ${cfg.siteName}`, desc: "用户数据与 Cookie 隐私保护说明" },
+    "/legal/refund": { title: `退款政策 - ${cfg.siteName}`, desc: "数字作品退款规则" },
   }[pathname] || { title: `${cfg.siteName} - ${cfg.siteNameEn}`, desc: cfg.tagline };
 
-  html = html.replace(/<title>.*?<\/title>/, `<title>${routeMeta.title}</title>`);
-  html = html.replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${routeMeta.desc}" />`);
+  const canonical = `https://${cfg.domain || "wutongplay.top"}${pathname}`;
+  const sv = cfg.seoVerification || {};
+  const verifyTags = [
+    sv.google ? `<meta name="google-site-verification" content="${escHtml(sv.google)}" />` : "",
+    sv.bing ? `<meta name="msvalidate.01" content="${escHtml(sv.bing)}" />` : "",
+    sv.baidu ? `<meta name="baidu-site-verification" content="${escHtml(sv.baidu)}" />` : "",
+    sv.so360 ? `<meta name="360-site-verification" content="${escHtml(sv.so360)}" />` : "",
+  ].filter(Boolean).join("\n  ");
+
+  const jsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: cfg.siteName,
+    url: `https://${cfg.domain || "wutongplay.top"}/`,
+    description: routeMeta.desc,
+  });
+
+  const seoHead = `
+  <link rel="canonical" href="${escHtml(canonical)}" />
+  <meta name="keywords" content="梧桐推理游研社,wutongplay,推理学院,独立游戏,VRChat地图,3D网页游戏,推理论坛" />
+  <meta property="og:title" content="${escHtml(routeMeta.title)}" />
+  <meta property="og:description" content="${escHtml(routeMeta.desc)}" />
+  <meta property="og:url" content="${escHtml(canonical)}" />
+  <meta property="og:type" content="website" />
+  ${verifyTags}
+  <script type="application/ld+json">${jsonLd}</script>
+</head>`;
+
+  html = html.replace(/<title>.*?<\/title>/, `<title>${escHtml(routeMeta.title)}</title>`);
+  html = html.replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escHtml(routeMeta.desc)}" />`);
+  html = html.replace("</head>", seoHead);
+  html = html.replace('<main id="main-content"></main>', `<main id="main-content">${buildSsrBody(pathname, cfg)}</main>`);
   return html;
 }
 
@@ -268,6 +322,23 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === "/healthz" && method === "GET") {
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/robots.txt" && method === "GET") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      return res.end("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nSitemap: https://wutongplay.top/sitemap.xml\n");
+    }
+
+    if (pathname === "/sitemap.xml" && method === "GET") {
+      const base = "https://wutongplay.top";
+      const staticPaths = ["/", "/footprints", "/forum", "/vrc", "/arcade", "/games", "/support", "/store", "/legal/terms", "/legal/privacy", "/legal/refund"];
+      const gamePaths = readGamesWithOverrides().map((g) => `/games/${g.slug}`);
+      const postPaths = db.prepare("SELECT id FROM forum_posts ORDER BY id DESC LIMIT 100").all().map((p) => `/forum/${p.id}`);
+      const userPaths = db.prepare("SELECT username FROM users LIMIT 50").all().map((u) => `/user/${u.username}`);
+      const allUrls = [...staticPaths, ...gamePaths, ...postPaths, ...userPaths];
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${allUrls.map((u) => `  <url><loc>${base}${u}</loc></url>`).join("\n")}\n</urlset>`;
+      res.writeHead(200, { "Content-Type": "application/xml; charset=utf-8" });
+      return res.end(xml);
     }
 
     // 1. Bootstrap
