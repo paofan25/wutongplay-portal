@@ -262,6 +262,55 @@ db.exec(`
     FOREIGN KEY (profile_user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (visitor_id) REFERENCES users(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS user_gifts_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender_id INTEGER NOT NULL,
+    target_id INTEGER NOT NULL,
+    gift_type TEXT DEFAULT 'flower',
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (target_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS user_follows (
+    follower_id INTEGER NOT NULL,
+    following_id INTEGER NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (follower_id, following_id),
+    FOREIGN KEY (follower_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (following_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS direct_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender_id INTEGER NOT NULL,
+    receiver_id INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    image_url TEXT DEFAULT '',
+    is_read INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS post_favorites (
+    user_id INTEGER NOT NULL,
+    post_id INTEGER NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, post_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (post_id) REFERENCES forum_posts(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS footprint_favorites (
+    user_id INTEGER NOT NULL,
+    footprint_id INTEGER NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, footprint_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (footprint_id) REFERENCES footprints(id) ON DELETE CASCADE
+  );
 `);
 
 export function grantBadge(userId, badgeId) {
@@ -306,8 +355,10 @@ ensureColumn("users", "matches_count", "INTEGER DEFAULT 0");
 ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");
 ensureColumn("forum_posts", "is_featured", "INTEGER DEFAULT 0");
 ensureColumn("forum_posts", "content_format", "TEXT DEFAULT 'text'");
+ensureColumn("forum_posts", "favorites_count", "INTEGER DEFAULT 0");
 ensureColumn("forum_replies", "image_url", "TEXT DEFAULT ''");
 ensureColumn("footprints", "images_json", "TEXT DEFAULT '[]'");
+ensureColumn("footprints", "favorites_count", "INTEGER DEFAULT 0");
 ensureColumn("footprint_comments", "image_url", "TEXT DEFAULT ''");
 ensureColumn("game_reviews", "image_url", "TEXT DEFAULT ''");
 
@@ -561,5 +612,32 @@ seedDatabase();
     insVis.run(lin.id, admin.id);
     insVis.run(lin.id, momo.id);
     insVis.run(momo.id, lin.id);
+  }
+
+  const folCount = db.prepare("SELECT COUNT(*) AS c FROM user_follows").get().c;
+  if (folCount === 0) {
+    const insF = db.prepare("INSERT OR IGNORE INTO user_follows (follower_id, following_id) VALUES (?, ?)");
+    insF.run(lin.id, admin.id);
+    insF.run(admin.id, lin.id);
+    insF.run(momo.id, admin.id);
+    insF.run(momo.id, lin.id);
+  }
+
+  const favCount = db.prepare("SELECT COUNT(*) AS c FROM post_favorites").get().c;
+  if (favCount === 0) {
+    const firstPosts = db.prepare("SELECT id FROM forum_posts ORDER BY id ASC LIMIT 2").all();
+    const insFav = db.prepare("INSERT OR IGNORE INTO post_favorites (user_id, post_id) VALUES (?, ?)");
+    for (const p of firstPosts) {
+      insFav.run(lin.id, p.id);
+      insFav.run(momo.id, p.id);
+      db.prepare("UPDATE forum_posts SET favorites_count = (SELECT COUNT(*) FROM post_favorites WHERE post_id = ?) WHERE id = ?").run(p.id, p.id);
+    }
+  }
+
+  const dmCount = db.prepare("SELECT COUNT(*) AS c FROM direct_messages").get().c;
+  if (dmCount === 0) {
+    const insDm = db.prepare("INSERT INTO direct_messages (sender_id, receiver_id, content, is_read) VALUES (?, ?, ?, ?)");
+    insDm.run(lin.id, admin.id, "馆长好！新版个人主页和排行榜上线后超有推理学院那味了~", 0);
+    insDm.run(admin.id, lin.id, "谢谢支持！有新的推理谜案思路随时发私信或者发帖交流~", 1);
   }
 })();

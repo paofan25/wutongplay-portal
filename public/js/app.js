@@ -7,7 +7,7 @@ import {
   sfx,
 } from "./games/arcade.js";
 import { renderAdminPage } from "./admin.js";
-import { renderRichContent, mountStickerPopover, insertAtCursor } from "./stickers.js";
+import { renderRichContent, mountStickerPopover, insertAtCursor, formatPreviewText } from "./stickers.js";
 import { svgIcon, stripEmoji } from "./icons.js";
 
 const state = {
@@ -25,6 +25,7 @@ const state = {
   framesCatalog: [],
   themesCatalog: [],
   titlesCatalog: [],
+  unreadMessages: 0,
   miniRankings: { points: [], playtime: [], charm: [] },
   games: [],
 };
@@ -133,6 +134,73 @@ async function uploadImageFile(file) {
   });
 }
 
+async function uploadVideoFile(file) {
+  if (file.size > 15 * 1024 * 1024) throw new Error("视频大小不能超过 15MB");
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await api("/api/upload/video", {
+          method: "POST",
+          body: JSON.stringify({ dataUrl: reader.result, filename: file.name }),
+        });
+        resolve(res.url);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    reader.onerror = () => reject(new Error("读取视频失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function openVideoInsertModal(textarea) {
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `
+    <div class="modal-backdrop" id="vid-bg">
+      <div class="modal-box" style="max-width:500px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h3 style="margin:0;display:flex;align-items:center;gap:6px;">${svgIcon("video", 17)} 插入视频</h3>
+          <button class="btn btn-sm btn-outline" id="vid-close">${svgIcon("close", 14)}</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <label style="font-size:13px;">方式一：粘贴 B站链接 / BV号 / YouTube / MP4 链接
+            <input class="input-field" id="vid-url-in" placeholder="如 https://www.bilibili.com/video/BV1xx411c7mD 或 BV1xx..." style="margin-top:4px;" />
+          </label>
+          <button class="btn btn-sm btn-primary" id="vid-url-btn" style="align-self:flex-start;">插入链接视频</button>
+          <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
+          <label style="font-size:13px;">方式二：上传本地视频 (MP4 / WEBM，15MB 以内)
+            <input type="file" id="vid-file-in" accept="video/mp4,video/webm,video/ogg" style="margin-top:6px;display:block;" />
+          </label>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById("vid-close").onclick = () => (root.innerHTML = "");
+  document.getElementById("vid-url-btn").onclick = () => {
+    const raw = document.getElementById("vid-url-in").value.trim();
+    if (!raw) return;
+    const bv = raw.match(/BV[0-9A-Za-z]+/i);
+    const yt = raw.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([0-9A-Za-z_-]{6,20})/i);
+    let tag = `[video:${raw}]`;
+    if (bv) tag = `[bili:${bv[0]}]`;
+    else if (yt) tag = `[yt:${yt[1]}]`;
+    insertAtCursor(textarea, `\n${tag}\n`);
+    root.innerHTML = "";
+  };
+  document.getElementById("vid-file-in").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      toast("正在上传视频，请稍候...");
+      const url = await uploadVideoFile(f);
+      insertAtCursor(textarea, `\n[video:${url}]\n`);
+      root.innerHTML = "";
+      toast("视频已插入正文！");
+    } catch (err) { toast(err.message); }
+  };
+}
+
 function renderHeader() {
   const p = window.location.pathname;
   const navLeft = [
@@ -162,7 +230,8 @@ function renderHeader() {
         ${navRight.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p.startsWith(n.path) ? "active" : ""}">${n.label}</a>`).join("")}
         ${
           state.user
-            ? `<a href="/profile" data-nav class="nav-link ${p === "/profile" ? "active" : ""}" style="display:inline-flex;align-items:center;gap:6px;">${avatarHtml(state.user, 24)} ${esc(state.user.nickname)}</a>`
+            ? `<a href="/messages" data-nav class="nav-link ${p.startsWith("/messages") ? "active" : ""}">${svgIcon("mail", 14)} 私信${state.unreadMessages > 0 ? ` <span class="unread-dot">${state.unreadMessages}</span>` : ""}</a>
+               <a href="/profile" data-nav class="nav-link ${p === "/profile" ? "active" : ""}" style="display:inline-flex;align-items:center;gap:6px;">${avatarHtml(state.user, 24)} ${esc(state.user.nickname)}</a>`
             : `<a href="/login" data-nav class="nav-link ${p === "/login" ? "active" : ""}">登录</a><a href="/register" data-nav class="btn btn-sm btn-secondary">加入社团</a>`
         }
       </div>
@@ -289,10 +358,11 @@ async function renderHome() {
                   <textarea class="input-field" id="inline-post-ta" name="content" rows="4" placeholder="写下你的推理、日常或 HTML 嵌入代码..." required></textarea>
                   <div id="inline-html-preview" class="forum-html-body" style="display:none;background:#fff;padding:10px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);"></div>
                   <div class="composer-toolbar" style="justify-content:space-between;">
-                    <div style="display:flex;gap:6px;align-items:center;">
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                       <button type="button" class="btn btn-sm btn-outline" id="btn-home-post-stk">${svgIcon("smile", 14)} 表情包</button>
-                      <label class="upload-chip">${svgIcon("image", 14)} 发图 <input type="file" id="inline-post-img" accept="image/*" multiple style="display:none;" /></label>
-                      <button type="button" class="btn btn-sm btn-outline" id="btn-home-html-prev" style="display:none;">${svgIcon("eye", 14)} 预览</button>
+                      <label class="upload-chip">${svgIcon("image", 14)} 插图片 <input type="file" id="inline-post-img" accept="image/*" multiple style="display:none;" /></label>
+                      <button type="button" class="btn btn-sm btn-outline" id="btn-home-post-vid">${svgIcon("video", 14)} 插视频</button>
+                      <button type="button" class="btn btn-sm btn-outline" id="btn-home-html-prev">${svgIcon("eye", 14)} 预览</button>
                     </div>
                     <div style="display:flex;gap:6px;">
                       <button class="btn btn-sm btn-primary" type="submit">发布帖子 (+10积分)</button>
@@ -316,7 +386,7 @@ async function renderHome() {
                         <span>${esc(p.title)}</span>
                         <span class="board-tag">${esc(p.board_name)}</span>
                       </div>
-                      <div class="post-row-preview">${esc((p.content || "").replace(/<[^>]+>/g, " ").slice(0, 90))}${(p.content || "").length > 90 ? "..." : ""}</div>
+                      <div class="post-row-preview">${esc(formatPreviewText(p.content).slice(0, 90))}${formatPreviewText(p.content).length > 90 ? "..." : ""}</div>
                       <div class="post-row-meta">
                         <span>${esc(p.author_name)}</span>
                         <span class="title-chip">${esc(p.equipped_title || "社员")}</span>
@@ -325,6 +395,7 @@ async function renderHome() {
                     </div>
                     <div class="post-row-stats">
                       <span class="post-stat" title="点赞">${svgIcon("heart", 13)} ${p.likes_count}</span>
+                      <span class="post-stat" title="收藏">${svgIcon("bookmark", 13)} ${p.favorites_count || 0}</span>
                       <span class="post-stat" title="回复">${svgIcon("comment", 13)} ${p.replies_count}</span>
                     </div>
                   </div>`
@@ -451,15 +522,23 @@ async function renderHome() {
       const prevBtn = document.getElementById("btn-home-html-prev");
       const prevBox = document.getElementById("inline-html-preview");
       mountStickerPopover(document.getElementById("btn-home-post-stk"), ta);
+      document.getElementById("btn-home-post-vid").onclick = () => openVideoInsertModal(ta);
+      document.getElementById("inline-post-img").onchange = async (e) => {
+        const files = [...e.target.files].slice(0, 4);
+        for (const f of files) {
+          const url = await uploadImageFile(f);
+          insertAtCursor(ta, `\n[img:${url}]\n`);
+        }
+        if (files.length) toast(`已插入 ${files.length} 张图片`);
+        e.target.value = "";
+      };
       fmtSel.onchange = () => {
         const isHtml = fmtSel.value === "html";
         snipBar.style.display = isHtml ? "flex" : "none";
-        prevBtn.style.display = isHtml ? "inline-flex" : "none";
-        if (!isHtml) prevBox.style.display = "none";
       };
       prevBtn.onclick = () => {
         prevBox.style.display = prevBox.style.display === "none" ? "block" : "none";
-        prevBox.innerHTML = renderRichContent(ta.value, "html");
+        prevBox.innerHTML = renderRichContent(ta.value, fmtSel.value);
       };
       snipBar.querySelectorAll("[data-snip]").forEach((b) => {
         b.onclick = () => {
@@ -610,7 +689,8 @@ async function renderFootprintsPage() {
                 return imgs.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">${imgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="max-height:160px;border-radius:8px;cursor:pointer;" />`).join("")}</div>` : "";
               })()}
               <div style="display:flex;gap:8px;align-items:center;">
-                <button class="btn btn-sm ${f.likedByMe ? "btn-primary" : "btn-outline"}" data-fp-like="${f.id}">${svgIcon("heart", 13)} 踩一脚 (${f.likes_count})</button>
+                <button class="btn btn-sm ${f.likedByMe ? "btn-primary" : "btn-outline"}" data-fp-like="${f.id}">${svgIcon("heart", 13)} 点赞 (${f.likes_count})</button>
+                <button class="btn btn-sm ${f.favoritedByMe ? "btn-favorited" : "btn-outline"}" data-fp-fav="${f.id}">${svgIcon("bookmark", 13)} 收藏 (${f.favorites_count || 0})</button>
                 ${state.user && (state.user.id === f.user_id || state.user.role === "admin") ? `<button class="btn btn-sm btn-danger" data-fp-del="${f.id}">删除</button>` : ""}
               </div>
               <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
@@ -667,6 +747,11 @@ async function renderFootprintsPage() {
     renderFootprintsPage();
   };
   document.querySelectorAll("[data-fp-like]").forEach((b) => (b.onclick = async () => { await api(`/api/footprints/${b.dataset.fpLike}/like`, { method: "POST" }); renderFootprintsPage(); }));
+  document.querySelectorAll("[data-fp-fav]").forEach((b) => (b.onclick = async () => {
+    if (!state.user) return navigate("/login");
+    await api(`/api/footprints/${b.dataset.fpFav}/favorite`, { method: "POST" });
+    renderFootprintsPage();
+  }));
   document.querySelectorAll("[data-fp-del]").forEach((b) => (b.onclick = async () => { await api(`/api/footprints/${b.dataset.fpDel}`, { method: "DELETE" }); renderFootprintsPage(); }));
   document.querySelectorAll(".fp-c-stk").forEach((b) => mountStickerPopover(b, document.getElementById(b.dataset.target)));
   document.querySelectorAll(".fp-c-form").forEach((f) => {
@@ -930,7 +1015,10 @@ async function renderForumPage(postId = null) {
           </div>
           <div class="forum-html-body" style="padding:14px;background:var(--paper);border:1px solid var(--border-ink);margin-bottom:12px;">${renderRichContent(p.content, p.content_format || "text")}</div>
           ${postImgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="max-height:180px;margin-right:8px;cursor:pointer;" />`).join("")}
-          <div style="margin:12px 0;"><button class="btn btn-sm ${p.likedByMe ? "btn-primary" : "btn-outline"}" id="btn-like-post">${svgIcon("heart", 13)} 点赞 (${p.likes_count})</button></div>
+          <div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-sm ${p.likedByMe ? "btn-primary" : "btn-outline"}" id="btn-like-post">${svgIcon("heart", 13)} 点赞 (${p.likes_count})</button>
+            <button class="btn btn-sm ${p.favoritedByMe ? "btn-favorited" : "btn-outline"}" id="btn-fav-post">${svgIcon("bookmark", 13)} ${p.favoritedByMe ? "已收藏" : "收藏"} (${p.favorites_count || 0})</button>
+          </div>
           <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
           <h3>回复 (${data.replies.length})</h3>
           ${data.replies.map((r) => `<div style="padding:10px;background:var(--paper);border-radius:6px;margin-bottom:8px;"><strong>${esc(r.author_name)}：</strong>${renderRichContent(r.content, "text")}${r.image_url ? `<br><img src="${esc(r.image_url)}" data-lightbox="${esc(r.image_url)}" style="max-height:120px;margin-top:6px;cursor:pointer;" />` : ""}</div>`).join("")}
@@ -945,6 +1033,12 @@ async function renderForumPage(postId = null) {
     `;
     mountStickerPopover(document.getElementById("btn-reply-stk"), document.getElementById("reply-ta"));
     document.getElementById("btn-like-post").onclick = async () => { await api(`/api/forum/posts/${postId}/like`, { method: "POST" }); renderForumPage(postId); };
+    document.getElementById("btn-fav-post").onclick = async () => {
+      if (!state.user) return navigate("/login");
+      const r = await api(`/api/forum/posts/${postId}/favorite`, { method: "POST" });
+      toast(r.favorited ? "已加入个人收藏夹" : "已取消收藏");
+      renderForumPage(postId);
+    };
     document.getElementById("reply-form").onsubmit = async (e) => {
       e.preventDefault();
       if (!state.user) return navigate("/login");
@@ -1064,7 +1158,11 @@ async function renderProfilePage(publicUsername = null) {
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary" id="btn-send-flower">${svgIcon("flower", 14)} 送一朵花 (+10魅力)</button>
+            ${!isSelf ? `
+              <button class="btn btn-sm ${u.is_following ? "btn-outline" : "btn-primary"}" id="btn-follow-user">${svgIcon(u.is_following ? "userCheck" : "userPlus", 14)} ${u.is_mutual ? "互相关注" : u.is_following ? "已关注" : "关注"}</button>
+              <a href="/messages/${esc(u.username)}" data-nav class="btn btn-sm btn-outline">${svgIcon("mail", 14)} 发私信</a>
+              <button class="btn btn-sm ${u.gift_cooldown_sec > 0 ? "btn-outline" : "btn-primary"}" id="btn-send-flower" ${u.gift_cooldown_sec > 0 ? "disabled" : ""}>${svgIcon("flower", 14)} ${u.gift_cooldown_sec > 0 ? `冷却中 (${Math.ceil(u.gift_cooldown_sec / 60)}分)` : "送一朵花 (+10魅力)"}</button>
+            ` : ""}
             <button class="btn btn-sm btn-outline" id="btn-copy-profile">${svgIcon("copy", 14)} 复制主页</button>
             ${isSelf ? `<button class="btn btn-sm btn-outline" id="btn-logout-user">${svgIcon("logout", 14)} 退出登录</button>` : ""}
           </div>
@@ -1100,6 +1198,7 @@ async function renderProfilePage(publicUsername = null) {
                 <div class="tab-pills">
                   <button class="tab-pill ${activeTab === "records" ? "active" : ""}" data-ptab="records">战绩与游玩时长</button>
                   <button class="tab-pill ${activeTab === "seals" ? "active" : ""}" data-ptab="seals">印记与荣誉</button>
+                  <button class="tab-pill ${activeTab === "favorites" ? "active" : ""}" data-ptab="favorites">收藏夹 (${(data.favoritePosts || []).length + (data.favoriteFootprints || []).length})</button>
                   <button class="tab-pill ${activeTab === "activity" ? "active" : ""}" data-ptab="activity">动态与帖子</button>
                   <button class="tab-pill ${activeTab === "guestbook" ? "active" : ""}" data-ptab="guestbook">空间留言板 (${(data.guestbook || []).length})</button>
                   ${isSelf ? `<button class="tab-pill ${activeTab === "settings" ? "active" : ""}" data-ptab="settings">装扮与设置</button>` : ""}
@@ -1114,6 +1213,7 @@ async function renderProfilePage(publicUsername = null) {
               <div class="panel-head"><h3 class="panel-title">社员档案</h3></div>
               <div style="font-size:13px;display:flex;flex-direction:column;gap:8px;color:var(--ink-soft);">
                 <div><strong>UID：</strong><span style="font-family:var(--font-mono);">${u.uid_code || 100000 + u.id}</span></div>
+                <div><strong>关注 / 粉丝：</strong>${u.following_count || 0} 关注 · ${u.followers_count || 0} 粉丝</div>
                 <div><strong>所属社团：</strong>${esc(u.guild_name || "贝克街推理社")}</div>
                 <div><strong>挚友 / 搭档：</strong>${esc(u.partner_name || "暂无")}</div>
                 <div><strong>性别 / 生日：</strong>${esc(u.gender || "保密")} ${u.birthday ? `· ${esc(u.birthday)}` : ""}</div>
@@ -1139,13 +1239,27 @@ async function renderProfilePage(publicUsername = null) {
       </div>
     `;
 
-    document.getElementById("btn-send-flower").onclick = async () => {
-      if (!state.user) return navigate("/login");
-      const res = await api(`/api/users/${u.username}/gift`, { method: "POST", body: JSON.stringify({ gift_type: "flower" }) });
-      u.charm = res.charm;
-      toast(`已向 ${u.nickname} 送出一朵花，魅力 +10！`);
-      renderProfilePage(publicUsername);
-    };
+    const followBtn = document.getElementById("btn-follow-user");
+    if (followBtn) {
+      followBtn.onclick = async () => {
+        if (!state.user) return navigate("/login");
+        const r = await api(`/api/users/${u.username}/follow`, { method: "POST" });
+        toast(r.following ? `已关注 ${u.nickname}` : `已取消关注 ${u.nickname}`);
+        renderProfilePage(publicUsername);
+      };
+    }
+    const flowerBtn = document.getElementById("btn-send-flower");
+    if (flowerBtn) {
+      flowerBtn.onclick = async () => {
+        if (!state.user) return navigate("/login");
+        try {
+          const res = await api(`/api/users/${u.username}/gift`, { method: "POST", body: JSON.stringify({ gift_type: "flower" }) });
+          u.charm = res.charm;
+          toast(`已向 ${u.nickname} 送出一朵花，魅力 +10！`);
+          renderProfilePage(publicUsername);
+        } catch (err) { toast(err.message); }
+      };
+    }
     document.getElementById("btn-copy-profile").onclick = () => {
       navigator.clipboard?.writeText(`${window.location.origin}/user/${u.username}`);
       toast("主页链接已复制到剪贴板");
@@ -1219,6 +1333,14 @@ async function renderProfilePage(publicUsername = null) {
         <h3 style="margin:0 0 8px;font-size:15.5px;">个人高分榜</h3>
         ${(data.scores || []).map((s) => `<div class="match-row"><strong>${esc(s.game_id)}</strong><span>${esc(s.detail_text)}</span><span style="font-family:var(--font-mono);font-weight:700;color:var(--accent);">${s.score} 分</span></div>`).join("") || `<p style="color:var(--ink-muted);font-size:13px;">暂无高分记录</p>`}
       `;
+    } else if (activeTab === "favorites") {
+      body.innerHTML = `
+        <h3 style="margin:0 0 8px;font-size:15.5px;">收藏的帖子 (${(data.favoritePosts || []).length})</h3>
+        ${(data.favoritePosts || []).map((p) => `<div class="post-row" data-open-post="${p.id}"><div class="post-row-body"><div class="post-row-title">${esc(p.title)} <span class="board-tag">${esc(p.board_name)}</span></div><div class="post-row-meta"><span>${esc(p.author_name)}</span><span>${p.likes_count} 赞 · ${p.favorites_count || 0} 收藏</span></div></div></div>`).join("") || `<p style="color:var(--ink-muted);font-size:13px;">暂无收藏的帖子</p>`}
+        <h3 style="margin:16px 0 8px;font-size:15.5px;">收藏的印迹 (${(data.favoriteFootprints || []).length})</h3>
+        ${(data.favoriteFootprints || []).map((f) => `<div class="fp-item"><div style="font-size:12px;color:var(--ink-muted);margin-bottom:3px;"><strong>${esc(f.nickname)}</strong> · ${esc(stripEmoji(f.mood))} · ${esc(f.created_at)}</div><div>${renderRichContent(f.content, "text")}</div></div>`).join("") || `<p style="color:var(--ink-muted);font-size:13px;">暂无收藏的印迹</p>`}
+      `;
+      body.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
     } else if (activeTab === "activity") {
       body.innerHTML = `
         <h3 style="margin:0 0 8px;font-size:15.5px;">发布的帖子 (${(data.posts || []).length})</h3>
@@ -1460,6 +1582,88 @@ async function renderRankingsPage() {
   draw();
 }
 
+async function renderMessagesPage(targetUsername = null) {
+  if (!state.user) return navigate("/login");
+  const convData = await api("/api/messages/conversations");
+  state.unreadMessages = convData.total_unread || 0;
+  renderHeader();
+  const activePeer = targetUsername || convData.conversations[0]?.username || convData.suggestedUsers[0]?.username || "";
+  let threadData = activePeer ? await api(`/api/messages/${activePeer}`).catch(() => null) : null;
+
+  document.getElementById("main-content").innerHTML = `
+    <div class="container section-block">
+      <div class="panel dm-layout">
+        <div style="border-right:1px solid var(--border);padding-right:14px;">
+          <div class="panel-head">
+            <h2 class="panel-title">社员私信</h2>
+          </div>
+          <select class="input-field" id="dm-new-peer" style="margin-bottom:10px;font-size:12.5px;">
+            <option value="">+ 选择社员发起私信...</option>
+            ${(convData.suggestedUsers || []).map((u) => `<option value="${esc(u.username)}">${esc(u.nickname)} (@${esc(u.username)})</option>`).join("")}
+          </select>
+          <div>
+            ${(convData.conversations || []).map((c) => `
+              <div class="dm-conv-item ${c.username === activePeer ? "active" : ""}" data-dm-peer="${esc(c.username)}">
+                ${avatarHtml(c, 36)}
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <strong style="font-size:13.5px;">${esc(c.nickname)}</strong>
+                    ${c.unread_count > 0 ? `<span class="unread-dot">${c.unread_count}</span>` : ""}
+                  </div>
+                  <div style="font-size:12px;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(formatPreviewText(c.last_content))}</div>
+                </div>
+              </div>`).join("") || `<p style="font-size:12.5px;color:var(--ink-muted);">暂无私信会话</p>`}
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;">
+          ${threadData
+            ? `
+            <div class="panel-head" style="padding-bottom:10px;border-bottom:1px solid var(--border);">
+              <div style="display:flex;align-items:center;gap:8px;">
+                ${avatarHtml(threadData.partner, 32)}
+                <a href="/user/${esc(threadData.partner.username)}" data-nav style="font-weight:700;">${esc(threadData.partner.nickname)}</a>
+                <span class="title-chip">${esc(threadData.partner.equipped_title || "社员")}</span>
+              </div>
+            </div>
+            <div class="dm-thread" id="dm-thread">
+              ${(threadData.messages || []).map((m) => `
+                <div class="dm-bubble ${m.sender_id === state.user.id ? "mine" : ""}">
+                  <div>${renderRichContent(m.content, "text")}</div>
+                  ${m.image_url ? `<img src="${esc(m.image_url)}" data-lightbox="${esc(m.image_url)}" style="max-height:160px;border-radius:6px;margin-top:6px;cursor:pointer;" />` : ""}
+                  <div style="font-size:10.5px;color:var(--ink-muted);margin-top:4px;text-align:right;">${esc(m.created_at)}</div>
+                </div>`).join("") || `<p style="color:var(--ink-muted);font-size:13px;margin:auto;">打个招呼吧~</p>`}
+            </div>
+            <form id="dm-send-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input class="input-field" id="dm-input" name="content" placeholder="输入私信内容..." style="flex:1;min-width:180px;" />
+              <button type="button" class="btn btn-sm btn-outline" id="btn-dm-stk">${svgIcon("smile", 14)}</button>
+              <label class="upload-chip">${svgIcon("image", 14)} <input type="file" id="dm-img-in" accept="image/*" style="display:none;" /></label>
+              <button class="btn btn-sm btn-primary" type="submit">${svgIcon("send", 14)} 发送</button>
+            </form>`
+            : `<p style="color:var(--ink-muted);margin:auto;">请在左侧选择一位社员开始私信</p>`}
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById("dm-new-peer").onchange = (e) => { if (e.target.value) navigate(`/messages/${e.target.value}`); };
+  document.querySelectorAll("[data-dm-peer]").forEach((el) => (el.onclick = () => navigate(`/messages/${el.dataset.dmPeer}`)));
+  const threadEl = document.getElementById("dm-thread");
+  if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
+  const dmForm = document.getElementById("dm-send-form");
+  if (dmForm && threadData) {
+    mountStickerPopover(document.getElementById("btn-dm-stk"), document.getElementById("dm-input"));
+    dmForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const file = document.getElementById("dm-img-in").files[0];
+      const image_url = file ? await uploadImageFile(file) : "";
+      const content = new FormData(dmForm).get("content");
+      await api(`/api/messages/${threadData.partner.username}`, { method: "POST", body: JSON.stringify({ content, image_url }) });
+      renderMessagesPage(threadData.partner.username);
+    };
+  }
+}
+
 function renderRoute() {
   renderHeader();
   renderFooter();
@@ -1470,6 +1674,9 @@ function renderRoute() {
   if (p === "/arcade" || p === "/play" || p === "/3d") return renderArcadePage();
   if (p === "/games") return renderGamesPage();
   if (p === "/rankings") return renderRankingsPage();
+  if (p === "/messages") return renderMessagesPage();
+  const mm = p.match(/^\/messages\/([^/]+)$/);
+  if (mm) return renderMessagesPage(mm[1]);
   const gm = p.match(/^\/games\/([^/]+)$/);
   if (gm) return renderGameDetailPage(gm[1]);
   if (p === "/forum") return renderForumPage();
@@ -1519,6 +1726,7 @@ async function init() {
     framesCatalog: boot.framesCatalog || [],
     themesCatalog: boot.themesCatalog || [],
     titlesCatalog: boot.titlesCatalog || [],
+    unreadMessages: boot.unreadMessages || 0,
     miniRankings: boot.miniRankings || { points: [], playtime: [], charm: [] },
     games: gamesRes.games,
   });

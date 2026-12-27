@@ -45,6 +45,9 @@ const MIME = {
   ".wasm": "application/wasm",
   ".data": "application/octet-stream",
   ".txt": "text/plain; charset=utf-8",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".ogg": "video/ogg",
 };
 
 const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, last_login_at, created_at`;
@@ -201,7 +204,7 @@ function readBody(req, maxBytes = 1024 * 1024) {
   });
 }
 
-function serveFile(res, filePath, method = "GET") {
+function serveFile(res, filePath, method = "GET", req = null) {
   const ext = path.extname(filePath).toLowerCase();
   const headers = {};
   if (filePath.endsWith(".unityweb")) {
@@ -228,7 +231,26 @@ function serveFile(res, filePath, method = "GET") {
     headers["Content-Type"] = MIME[ext] || "application/octet-stream";
   }
   const stat = fs.statSync(filePath);
+  const range = req?.headers?.range;
+  if (range && method === "GET" && (ext === ".mp4" || ext === ".webm" || ext === ".ogg")) {
+    const m = range.match(/bytes=(\d+)-(\d*)/);
+    if (m) {
+      const start = Number(m[1]);
+      const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1;
+      if (start <= end && start < stat.size) {
+        res.writeHead(206, {
+          ...headers,
+          "Content-Range": `bytes ${start}-${end}/${stat.size}`,
+          "Accept-Ranges": "bytes",
+          "Content-Length": end - start + 1,
+        });
+        fs.createReadStream(filePath, { start, end }).pipe(res);
+        return;
+      }
+    }
+  }
   headers["Content-Length"] = stat.size;
+  headers["Accept-Ranges"] = "bytes";
   res.writeHead(200, headers);
   if (method === "HEAD") {
     res.end();
@@ -253,6 +275,12 @@ function sanitizeHtml(raw) {
     const src = srcMatch ? (srcMatch[1] || srcMatch[2] || "").trim() : "";
     if (!allowIframe.test(src)) return "";
     return `<iframe src="${escHtml(src)}" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" allowfullscreen loading="lazy" style="width:100%;aspect-ratio:16/9;border:1px solid #E8E0D7;border-radius:8px;"></iframe>`;
+  });
+  html = html.replace(/<video\b([^>]*)>([\s\S]*?)<\/video>/gi, (m, attrs) => {
+    const srcMatch = attrs.match(/src\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    const src = srcMatch ? (srcMatch[1] || srcMatch[2] || "").trim() : "";
+    if (!(/^\/uploads\//i.test(src) || /^https:\/\/[^\s"']+\.(mp4|webm|ogg)(\?.*)?$/i.test(src))) return "";
+    return `<video src="${escHtml(src)}" controls playsinline preload="metadata" class="inline-post-video"></video>`;
   });
   return html;
 }
@@ -291,6 +319,7 @@ function renderIndexWithMeta(pathname) {
     "/vrc": { title: `VRChat 地图馆 - ${cfg.siteName}`, desc: "自制 VRChat 世界链接与 360° 全景预览" },
     "/arcade": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场、3D 世界画廊与休闲推理小游戏" },
     "/rankings": { title: `社区排行榜与荣誉殿堂 - ${cfg.siteName}`, desc: "推理积分榜、游玩时长榜、魅力人气榜与游戏高分榜" },
+    "/messages": { title: `社员私信 - ${cfg.siteName}`, desc: "社员点对点私信交流" },
     "/3d": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场与 3D 世界画廊" },
     "/admin": { title: `管理员后台 - ${cfg.siteName}`, desc: "账号管理、内容审核与站点配置" },
     "/profile": { title: `个人中心 - ${cfg.siteName}`, desc: "个人简介、萌系装扮与印记" },
@@ -440,6 +469,7 @@ const server = http.createServer(async (req, res) => {
         framesCatalog: FRAME_CATALOG,
         themesCatalog: THEME_CATALOG,
         titlesCatalog: TITLE_CATALOG,
+        unreadMessages: user ? db.prepare("SELECT COUNT(*) AS c FROM direct_messages WHERE receiver_id = ? AND is_read = 0").get(user.id).c : 0,
         miniRankings: {
           points: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, points FROM users WHERE status = 'active' ORDER BY points DESC LIMIT 5").all(),
           playtime: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, playtime_seconds FROM users WHERE status = 'active' ORDER BY playtime_seconds DESC LIMIT 5").all(),
@@ -541,7 +571,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
-function buildUserProfilePayload(targetId) {
+function buildUserProfilePayload(targetId, viewerId = null) {
   const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(targetId);
   if (!user) return null;
   const level = Math.max(1, Math.floor(Math.sqrt(Math.max(0, user.points) / 40)) + 1);
@@ -549,6 +579,22 @@ function buildUserProfilePayload(targetId) {
   const rank_points = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND points > ?").get(user.points).c;
   const rank_playtime = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND playtime_seconds > ?").get(user.playtime_seconds || 0).c;
   const rank_charm = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND charm > ?").get(user.charm || 0).c;
+  const followers_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE following_id = ?").get(targetId).c;
+  const following_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id = ?").get(targetId).c;
+  const is_following = viewerId && viewerId !== targetId
+    ? Boolean(db.prepare("SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ?").get(viewerId, targetId))
+    : false;
+  const is_mutual = is_following
+    ? Boolean(db.prepare("SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ?").get(targetId, viewerId))
+    : false;
+  let gift_cooldown_sec = 0;
+  if (viewerId && viewerId !== targetId) {
+    const lastGift = db.prepare("SELECT created_at FROM user_gifts_log WHERE sender_id = ? AND target_id = ? ORDER BY created_at DESC LIMIT 1").get(viewerId, targetId);
+    if (lastGift) {
+      const elapsed = Math.floor(Date.now() / 1000) - lastGift.created_at;
+      if (elapsed < 3600) gift_cooldown_sec = 3600 - elapsed;
+    }
+  }
 
   const gameStats = db.prepare(
     `SELECT game_id, game_title, SUM(duration_sec) AS total_sec, COUNT(*) AS matches,
@@ -582,9 +628,38 @@ function buildUserProfilePayload(targetId) {
      FROM profile_visitors v JOIN users u ON u.id = v.visitor_id
      WHERE v.profile_user_id = ? ORDER BY v.visited_at DESC LIMIT 8`
   ).all(targetId);
+  const followers = db.prepare(
+    `SELECT u.username, u.nickname, u.avatar_url, u.avatar_frame FROM user_follows f JOIN users u ON u.id = f.follower_id WHERE f.following_id = ? ORDER BY f.created_at DESC LIMIT 12`
+  ).all(targetId);
+  const following = db.prepare(
+    `SELECT u.username, u.nickname, u.avatar_url, u.avatar_frame FROM user_follows f JOIN users u ON u.id = f.following_id WHERE f.follower_id = ? ORDER BY f.created_at DESC LIMIT 12`
+  ).all(targetId);
+  const favoritePosts = db.prepare(
+    `SELECT p.id, p.title, p.likes_count, p.favorites_count, p.replies_count, p.created_at, u.nickname AS author_name, b.name AS board_name
+     FROM post_favorites pf JOIN forum_posts p ON p.id = pf.post_id JOIN users u ON u.id = p.author_id JOIN forum_boards b ON b.slug = p.board_slug
+     WHERE pf.user_id = ? ORDER BY pf.created_at DESC LIMIT 20`
+  ).all(targetId);
+  const favoriteFootprints = db.prepare(
+    `SELECT fp.id, fp.mood, fp.content, fp.created_at, u.nickname, u.username
+     FROM footprint_favorites ff JOIN footprints fp ON fp.id = ff.footprint_id JOIN users u ON u.id = fp.user_id
+     WHERE ff.user_id = ? ORDER BY ff.created_at DESC LIMIT 20`
+  ).all(targetId);
 
   return {
-    user: { ...user, uid_code: 100000 + user.id, level, next_level_points, rank_points, rank_playtime, rank_charm },
+    user: {
+      ...user,
+      uid_code: 100000 + user.id,
+      level,
+      next_level_points,
+      rank_points,
+      rank_playtime,
+      rank_charm,
+      followers_count,
+      following_count,
+      is_following,
+      is_mutual,
+      gift_cooldown_sec,
+    },
     gameStats,
     recentMatches,
     scores,
@@ -593,13 +668,17 @@ function buildUserProfilePayload(targetId) {
     reviews,
     guestbook,
     visitors,
+    followers,
+    following,
+    favoritePosts,
+    favoriteFootprints,
   };
 }
 
     if (pathname === "/api/auth/me" && method === "GET") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "未登录" });
-      return sendJson(res, 200, buildUserProfilePayload(user.id));
+      return sendJson(res, 200, buildUserProfilePayload(user.id, user.id));
     }
 
     if (pathname === "/api/auth/profile" && method === "PATCH") {
@@ -630,20 +709,46 @@ function buildUserProfilePayload(targetId) {
       return sendJson(res, 200, { user: updated });
     }
 
-    // Public User Profile, Gift & Guestbook
+    // Public User Profile, Gift (60m cooldown), Follow & Guestbook
     const userGiftMatch = pathname.match(/^\/api\/users\/([^/]+)\/gift$/);
     if (userGiftMatch && method === "POST") {
       const sender = getSessionUser(req);
       if (!requireActivePoster(sender, res)) return;
       const target = db.prepare("SELECT id, nickname, charm FROM users WHERE username = ?").get(userGiftMatch[1]);
       if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      if (sender.id === target.id) return sendJson(res, 400, { error: "不能给自己送花哦，去给其他社员送花吧~" });
+      const nowSec = Math.floor(Date.now() / 1000);
+      const lastGift = db.prepare("SELECT created_at FROM user_gifts_log WHERE sender_id = ? AND target_id = ? ORDER BY created_at DESC LIMIT 1").get(sender.id, target.id);
+      if (lastGift && nowSec - lastGift.created_at < 3600) {
+        const remaining = 3600 - (nowSec - lastGift.created_at);
+        return sendJson(res, 429, { error: `送花冷却中，还需等待 ${Math.ceil(remaining / 60)} 分钟后再送`, retry_after_sec: remaining });
+      }
       const body = await readBody(req);
       const gift_type = ["flower", "tea", "clover"].includes(body.gift_type) ? body.gift_type : "flower";
       const note = String(body.note || (gift_type === "flower" ? "送你一朵小红花~" : "请你喝杯推理红茶~")).trim().slice(0, 160);
+      db.prepare("INSERT INTO user_gifts_log (sender_id, target_id, gift_type, created_at) VALUES (?, ?, ?, ?)").run(sender.id, target.id, gift_type, nowSec);
       db.prepare("UPDATE users SET charm = charm + 10, points = points + 2 WHERE id = ?").run(target.id);
       db.prepare("INSERT INTO profile_guestbook (profile_user_id, author_id, content, gift_type) VALUES (?, ?, ?, ?)").run(target.id, sender.id, note, gift_type);
       const updated = db.prepare("SELECT charm FROM users WHERE id = ?").get(target.id);
-      return sendJson(res, 200, { ok: true, charm: updated.charm });
+      return sendJson(res, 200, { ok: true, charm: updated.charm, retry_after_sec: 3600 });
+    }
+
+    const userFollowMatch = pathname.match(/^\/api\/users\/([^/]+)\/follow$/);
+    if (userFollowMatch && method === "POST") {
+      const sender = getSessionUser(req);
+      if (!sender) return sendJson(res, 401, { error: "请先登录" });
+      const target = db.prepare("SELECT id FROM users WHERE username = ?").get(userFollowMatch[1]);
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      if (sender.id === target.id) return sendJson(res, 400, { error: "不能关注自己" });
+      const exists = db.prepare("SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ?").get(sender.id, target.id);
+      if (exists) {
+        db.prepare("DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?").run(sender.id, target.id);
+      } else {
+        db.prepare("INSERT INTO user_follows (follower_id, following_id) VALUES (?, ?)").run(sender.id, target.id);
+      }
+      const followers_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE following_id = ?").get(target.id).c;
+      const following_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id = ?").get(target.id).c;
+      return sendJson(res, 200, { following: !exists, followers_count, following_count });
     }
 
     const userGbMatch = pathname.match(/^\/api\/users\/([^/]+)\/guestbook$/);
@@ -684,10 +789,78 @@ function buildUserProfilePayload(targetId) {
            ON CONFLICT(profile_user_id, visitor_id) DO UPDATE SET visited_at = CURRENT_TIMESTAMP`
         ).run(target.id, viewer.id);
       }
-      return sendJson(res, 200, buildUserProfilePayload(target.id));
+      return sendJson(res, 200, buildUserProfilePayload(target.id, viewer ? viewer.id : null));
     }
 
-    // 3. Image Upload
+    // 2.5 Direct Messages
+    if (pathname === "/api/messages/conversations" && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const peers = db.prepare(
+        `SELECT DISTINCT CASE WHEN sender_id = ? THEN receiver_id ELSE sender_id END AS peer_id
+         FROM direct_messages WHERE sender_id = ? OR receiver_id = ?`
+      ).all(user.id, user.id, user.id);
+      const conversations = peers.map((p) => {
+        const u = db.prepare("SELECT id, username, nickname, avatar_url, avatar_frame, equipped_title FROM users WHERE id = ?").get(p.peer_id);
+        if (!u) return null;
+        const last = db.prepare(
+          `SELECT content, image_url, created_at FROM direct_messages
+           WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
+           ORDER BY id DESC LIMIT 1`
+        ).get(user.id, u.id, u.id, user.id);
+        const unread = db.prepare("SELECT COUNT(*) AS c FROM direct_messages WHERE sender_id = ? AND receiver_id = ? AND is_read = 0").get(u.id, user.id).c;
+        return { ...u, last_content: last?.content || (last?.image_url ? "[图片]" : ""), last_at: last?.created_at || "", unread_count: unread };
+      }).filter(Boolean).sort((a, b) => (b.last_at > a.last_at ? 1 : -1));
+      const total_unread = conversations.reduce((s, c) => s + c.unread_count, 0);
+      const suggestedUsers = db.prepare("SELECT username, nickname, avatar_url, avatar_frame FROM users WHERE status = 'active' AND id != ? ORDER BY points DESC LIMIT 15").all(user.id);
+      return sendJson(res, 200, { conversations, total_unread, suggestedUsers });
+    }
+
+    const dmMatch = pathname.match(/^\/api\/messages\/([^/]+)$/);
+    if (dmMatch && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const partner = db.prepare("SELECT id, username, nickname, avatar_url, avatar_frame, equipped_title FROM users WHERE username = ?").get(dmMatch[1]);
+      if (!partner) return sendJson(res, 404, { error: "用户不存在" });
+      db.prepare("UPDATE direct_messages SET is_read = 1 WHERE sender_id = ? AND receiver_id = ? AND is_read = 0").run(partner.id, user.id);
+      const messages = db.prepare(
+        `SELECT * FROM direct_messages
+         WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
+         ORDER BY id ASC LIMIT 80`
+      ).all(user.id, partner.id, partner.id, user.id);
+      return sendJson(res, 200, { partner, messages });
+    }
+
+    if (dmMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const partner = db.prepare("SELECT id, username FROM users WHERE username = ?").get(dmMatch[1]);
+      if (!partner) return sendJson(res, 404, { error: "用户不存在" });
+      if (partner.id === user.id) return sendJson(res, 400, { error: "不能给自己发私信" });
+      const body = await readBody(req);
+      const content = String(body.content || "").trim().slice(0, 600);
+      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      if (!content && !image_url) return sendJson(res, 400, { error: "私信内容不能为空" });
+      const info = db.prepare("INSERT INTO direct_messages (sender_id, receiver_id, content, image_url) VALUES (?, ?, ?, ?)").run(user.id, partner.id, content, image_url);
+      const message = db.prepare("SELECT * FROM direct_messages WHERE id = ?").get(info.lastInsertRowid);
+      return sendJson(res, 201, { message });
+    }
+
+    // 3. Image & Video Upload
+    if (pathname === "/api/upload/video" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录后再上传视频" });
+      const body = await readBody(req, 22 * 1024 * 1024);
+      const dataUrl = String(body.dataUrl || "");
+      const m = dataUrl.match(/^data:video\/(mp4|webm|ogg);base64,([A-Za-z0-9+/=]+)$/);
+      if (!m) return sendJson(res, 400, { error: "仅支持 MP4 / WEBM / OGG 视频" });
+      const buf = Buffer.from(m[2], "base64");
+      if (buf.length > 15 * 1024 * 1024) return sendJson(res, 400, { error: "视频大小不能超过 15MB" });
+      const fname = `vid_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${m[1]}`;
+      fs.writeFileSync(path.join(UPLOADS_DIR, fname), buf);
+      return sendJson(res, 201, { url: `/uploads/${fname}` });
+    }
+
     if (pathname === "/api/upload/image" && method === "POST") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录后再上传图片" });
@@ -906,13 +1079,14 @@ function buildUserProfilePayload(targetId) {
       if (!post) return sendJson(res, 404, { error: "帖子不存在" });
       const user = getSessionUser(req);
       const likedByMe = user ? Boolean(db.prepare("SELECT 1 FROM post_likes WHERE user_id = ? AND post_id = ?").get(user.id, id)) : false;
+      const favoritedByMe = user ? Boolean(db.prepare("SELECT 1 FROM post_favorites WHERE user_id = ? AND post_id = ?").get(user.id, id)) : false;
       const replies = db
         .prepare(
           `SELECT r.*, u.username, u.nickname AS author_name, u.avatar_emoji, u.avatar_bg, u.avatar_url, u.avatar_frame, u.equipped_title, u.role AS author_role
            FROM forum_replies r JOIN users u ON u.id = r.author_id WHERE r.post_id = ? ORDER BY r.created_at ASC`
         )
         .all(id);
-      return sendJson(res, 200, { post: { ...post, likedByMe }, replies });
+      return sendJson(res, 200, { post: { ...post, likedByMe, favoritedByMe }, replies });
     }
 
     if (postMatch && method === "DELETE") {
@@ -965,6 +1139,22 @@ function buildUserProfilePayload(targetId) {
       }
       const row = db.prepare("SELECT likes_count FROM forum_posts WHERE id = ?").get(id);
       return sendJson(res, 200, { liked: !exists, likes_count: row?.likes_count || 0 });
+    }
+
+    const favPostMatch = pathname.match(/^\/api\/forum\/posts\/(\d+)\/favorite$/);
+    if (favPostMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const id = Number(favPostMatch[1]);
+      const exists = db.prepare("SELECT 1 FROM post_favorites WHERE user_id = ? AND post_id = ?").get(user.id, id);
+      if (exists) {
+        db.prepare("DELETE FROM post_favorites WHERE user_id = ? AND post_id = ?").run(user.id, id);
+      } else {
+        db.prepare("INSERT INTO post_favorites (user_id, post_id) VALUES (?, ?)").run(user.id, id);
+      }
+      const cnt = db.prepare("SELECT COUNT(*) AS c FROM post_favorites WHERE post_id = ?").get(id).c;
+      db.prepare("UPDATE forum_posts SET favorites_count = ? WHERE id = ?").run(cnt, id);
+      return sendJson(res, 200, { favorited: !exists, favorites_count: cnt });
     }
 
     // 6. Scores & Support
@@ -1094,8 +1284,9 @@ function buildUserProfilePayload(targetId) {
 
       const footprints = rows.map((f) => {
         const likedByMe = user ? Boolean(db.prepare("SELECT 1 FROM footprint_likes WHERE user_id = ? AND footprint_id = ?").get(user.id, f.id)) : false;
+        const favoritedByMe = user ? Boolean(db.prepare("SELECT 1 FROM footprint_favorites WHERE user_id = ? AND footprint_id = ?").get(user.id, f.id)) : false;
         const comments = db.prepare(`SELECT c.*, u.username, u.nickname, u.avatar_url FROM footprint_comments c JOIN users u ON u.id = c.user_id WHERE c.footprint_id = ? ORDER BY c.created_at ASC`).all(f.id);
-        return { ...f, likedByMe, comments };
+        return { ...f, likedByMe, favoritedByMe, comments };
       });
       return sendJson(res, 200, { footprints });
     }
@@ -1139,6 +1330,22 @@ function buildUserProfilePayload(targetId) {
       }
       const row = db.prepare("SELECT likes_count FROM footprints WHERE id = ?").get(id);
       return sendJson(res, 200, { liked: !exists, likes_count: row?.likes_count || 0 });
+    }
+
+    const favFpMatch = pathname.match(/^\/api\/footprints\/(\d+)\/favorite$/);
+    if (favFpMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const id = Number(favFpMatch[1]);
+      const exists = db.prepare("SELECT 1 FROM footprint_favorites WHERE user_id = ? AND footprint_id = ?").get(user.id, id);
+      if (exists) {
+        db.prepare("DELETE FROM footprint_favorites WHERE user_id = ? AND footprint_id = ?").run(user.id, id);
+      } else {
+        db.prepare("INSERT INTO footprint_favorites (user_id, footprint_id) VALUES (?, ?)").run(user.id, id);
+      }
+      const cnt = db.prepare("SELECT COUNT(*) AS c FROM footprint_favorites WHERE footprint_id = ?").get(id).c;
+      db.prepare("UPDATE footprints SET favorites_count = ? WHERE id = ?").run(cnt, id);
+      return sendJson(res, 200, { favorited: !exists, favorites_count: cnt });
     }
 
     const fpCommentMatch = pathname.match(/^\/api\/footprints\/(\d+)\/comments$/);
@@ -1513,7 +1720,7 @@ function buildUserProfilePayload(targetId) {
     const safeRel = path.normalize(pathname).replace(/^(\.\.[/\\])+/, "");
     const staticFile = path.join(PUBLIC_DIR, safeRel);
     if (pathname !== "/" && fs.existsSync(staticFile) && fs.statSync(staticFile).isFile()) {
-      return serveFile(res, staticFile, method);
+      return serveFile(res, staticFile, method, req);
     }
 
     // 10. HTML Fallback
