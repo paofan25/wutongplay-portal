@@ -498,6 +498,23 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (pathname === "/api/auth/change-password" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const currentPassword = String(body.currentPassword || "");
+      const newPassword = String(body.newPassword || "");
+      if (newPassword.length < 8) return sendJson(res, 400, { error: "新密码至少 8 位" });
+      const row = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(user.id);
+      if (!row || !verifyPassword(currentPassword, row.password_hash)) {
+        return sendJson(res, 400, { error: "当前密码不正确" });
+      }
+      db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(newPassword), user.id);
+      const curToken = parseCookies(req).wt_session || "";
+      db.prepare("DELETE FROM sessions WHERE user_id = ? AND token != ?").run(user.id, curToken);
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (pathname === "/api/auth/me" && method === "GET") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "未登录" });

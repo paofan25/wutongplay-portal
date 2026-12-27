@@ -7,7 +7,7 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
       <div class="container section-block">
         <div class="white-card" style="text-align:center;padding:40px;">
           <h2>🔒 仅管理员可访问后台</h2>
-          <p style="color:#64748b;">请使用管理员账号（如 <code>admin</code> / <code>Admin123456!</code>）登录后再试。</p>
+          <p style="color:#64748b;">请使用管理员账号登录后访问。</p>
           <button class="btn btn-gold" id="go-login-admin">前往登录</button>
         </div>
       </div>

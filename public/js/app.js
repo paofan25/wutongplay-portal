@@ -206,7 +206,7 @@ async function renderHome() {
       <div class="login-panel cut-br">
         <div class="login-panel-title">
           <span>社员通行证 · 登录</span>
-          <small style="color:var(--ink-soft);font-family:var(--font-mono);">admin / Admin123456!</small>
+          <small style="color:var(--ink-soft);">社员专属通行证</small>
         </div>
         <form id="home-login-form" class="login-form-row">
           <div class="login-inputs">
@@ -895,7 +895,7 @@ async function renderProfilePage(publicUsername = null) {
         </div>
       </div>
       <div class="grid-2">
-        ${isSelf ? `<div class="white-card"><h3 style="margin-top:0;">✨ 个人简介与装扮</h3><form id="profile-form" style="display:flex;flex-direction:column;gap:8px;"><input class="input-field" name="nickname" value="${esc(u.nickname)}" /><textarea class="input-field" name="bio" rows="2">${esc(u.bio)}</textarea><button class="btn btn-blue" type="submit">保存</button></form></div>` : ""}
+        ${isSelf ? `<div class="white-card"><h3 style="margin-top:0;">✨ 个人简介与安全</h3><form id="profile-form" style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;"><input class="input-field" name="nickname" value="${esc(u.nickname)}" /><textarea class="input-field" name="bio" rows="2">${esc(u.bio)}</textarea><button class="btn btn-blue" type="submit">保存资料</button></form><hr style="border:none;border-top:1px dashed var(--border-ink);margin:12px 0;" /><h4 style="margin:0 0 8px;">🔐 修改密码</h4><form id="pw-change-form" style="display:flex;flex-direction:column;gap:8px;"><input class="input-field" name="currentPassword" type="password" placeholder="当前密码" required /><input class="input-field" name="newPassword" type="password" placeholder="新密码 (至少8位)" required /><button class="btn btn-gold btn-sm" type="submit">更新密码</button></form></div>` : ""}
         <div class="white-card"><h3 style="margin-top:0;">📝 发布过的帖子 (${data.posts.length})</h3>${data.posts.map((p) => `<div class="post-row" data-open-post="${p.id}">${esc(p.title)}</div>`).join("")}</div>
       </div>
     </div>
@@ -908,6 +908,14 @@ async function renderProfilePage(publicUsername = null) {
       state.user = res.user;
       toast("已保存！");
       renderProfilePage();
+    };
+    document.getElementById("pw-change-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/auth/change-password", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+        toast("密码修改成功！");
+        e.target.reset();
+      } catch (err) { toast(err.message); }
     };
   }
 }

@@ -273,8 +273,13 @@ export function verifyPassword(password, stored) {
 }
 
 export function seedDatabase() {
+  const envAdminPw = (process.env.ADMIN_PASSWORD || "").trim();
   const userCount = db.prepare("SELECT COUNT(*) AS c FROM users").get().c;
   if (userCount === 0) {
+    const initAdminPw = envAdminPw.length >= 6 ? envAdminPw : crypto.randomBytes(12).toString("base64url");
+    if (!envAdminPw) {
+      console.log(`[SECURITY] Generated one-time admin password: ${initAdminPw}`);
+    }
     const insertUser = db.prepare(`
       INSERT INTO users (username, email, password_hash, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, equipped_title, badges_json, role, bio, signature, points)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -283,7 +288,7 @@ export function seedDatabase() {
     const adminId = insertUser.run(
       "admin",
       "admin@wutongstudio.local",
-      hashPassword("Admin123456!"),
+      hashPassword(initAdminPw),
       "馆长·梧桐",
       "🦊",
       "#f97316",
@@ -301,7 +306,7 @@ export function seedDatabase() {
     const linId = insertUser.run(
       "detective_lin",
       "lin@wutongstudio.local",
-      hashPassword("Player123456!"),
+      hashPassword(crypto.randomBytes(16).toString("hex")),
       "林侦探",
       "🕵️",
       "#4f46e5",
@@ -319,7 +324,7 @@ export function seedDatabase() {
     const momoId = insertUser.run(
       "arcade_momo",
       "momo@wutongstudio.local",
-      hashPassword("Player123456!"),
+      hashPassword(crypto.randomBytes(16).toString("hex")),
       "墨墨子",
       "🎮",
       "#10b981",
@@ -377,6 +382,9 @@ export function seedDatabase() {
     insertScore.run("tidelantern-duel", adminId, "馆长·梧桐", 1420, "3连胜 · 剩余生命 28");
     insertScore.run("cipher-breaker", momoId, "墨墨子", 860, "困难模式 4 步破译");
   } else {
+    if (envAdminPw.length >= 6) {
+      db.prepare("UPDATE users SET password_hash = ? WHERE username = 'admin'").run(hashPassword(envAdminPw));
+    }
     // Upgrade existing seeded users & migrate .svg role paths to .png
     db.prepare("UPDATE users SET avatar_url = REPLACE(avatar_url, '.svg', '.png') WHERE avatar_url LIKE '/assets/kawaii/roles/%.svg'").run();
     db.prepare("UPDATE users SET avatar_url = '/assets/kawaii/roles/role_3.png', avatar_frame = 'detective_gold', equipped_title = '创世馆长', badges_json = '[\"founder\",\"detective\",\"vip\"]' WHERE username = 'admin' AND (avatar_url IS NULL OR avatar_url = '')").run();

@@ -17,10 +17,12 @@ async function main() {
   if (unauthAdm.status !== 401) throw new Error(`Expected 401 for unauth admin, got ${unauthAdm.status}`);
 
   // Admin login
+  const admPw = process.env.ADMIN_PASSWORD || "";
+  if (!admPw) throw new Error("Set ADMIN_PASSWORD env var to run verify_portal.mjs");
   const admLogin = await fetch(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ account: "admin", password: "Admin123456!" }),
+    body: JSON.stringify({ account: "admin", password: admPw }),
   });
   if (!admLogin.ok) throw new Error("Admin login failed");
   const admCookie = admLogin.headers.get("set-cookie").split(";")[0];
