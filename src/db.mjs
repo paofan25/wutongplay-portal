@@ -490,7 +490,7 @@ export function seedDatabase() {
     insertScore.run("tidelantern-duel", adminId, "馆长·梧桐", 1420, "3连胜 · 剩余生命 28");
     insertScore.run("cipher-breaker", momoId, "墨墨子", 860, "困难模式 4 步破译");
   } else {
-    if (envAdminPw.length >= 6) {
+    if (process.env.FORCE_RESET_ADMIN_PASSWORD === "1" && envAdminPw.length >= 6) {
       db.prepare("UPDATE users SET password_hash = ? WHERE username = 'admin'").run(hashPassword(envAdminPw));
     }
     db.prepare("UPDATE users SET avatar_url = '/assets/kawaii/roles/role_3.png', avatar_frame = 'detective_gold', equipped_title = '创世馆长', badges_json = '[\"founder\",\"detective\",\"vip\"]' WHERE username = 'admin' AND (avatar_url IS NULL OR avatar_url = '')").run();

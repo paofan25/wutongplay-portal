@@ -4,6 +4,25 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
+  isCloudEnabled,
+  isCloudMediaUrl,
+  getCloudStatus,
+  restoreDatabaseFromCloud,
+  syncDatabaseToCloud,
+  scheduleCloudSync,
+  uploadMediaToCloud,
+} from "./src/cloud_sync.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = __dirname;
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.resolve(ROOT, "data");
+const DB_PATH = path.join(DATA_DIR, "portal.db");
+
+await restoreDatabaseFromCloud(DB_PATH);
+
+const {
   db,
   hashPassword,
   verifyPassword,
@@ -13,10 +32,12 @@ import {
   THEME_CATALOG,
   CHIBI_ROLES,
   TITLE_CATALOG,
-} from "./src/db.mjs";
+} = await import("./src/db.mjs");
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = __dirname;
+if (isCloudEnabled()) {
+  await syncDatabaseToCloud(db, DB_PATH);
+}
+
 const PUBLIC_DIR = path.join(ROOT, "public");
 const UPLOADS_DIR = process.env.UPLOADS_DIR
   ? path.resolve(process.env.UPLOADS_DIR)
@@ -169,13 +190,33 @@ function requireAdmin(req, res) {
   return user;
 }
 
+function isSafeMediaUrl(url) {
+  return typeof url === "string" && (url.startsWith("/uploads/") || isCloudMediaUrl(url));
+}
+
 function sendJson(res, status, data, extraHeaders = {}) {
   const body = JSON.stringify(data);
-  res.writeHead(status, {
+  const headers = {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     ...extraHeaders,
-  });
+  };
+  if (isCloudEnabled() && res._needsCloudSync && status >= 200 && status < 300) {
+    if (res._debounceCloudSync) {
+      scheduleCloudSync(db, DB_PATH);
+      res.writeHead(status, headers);
+      res.end(body);
+      return;
+    }
+    syncDatabaseToCloud(db, DB_PATH)
+      .catch(() => {})
+      .finally(() => {
+        res.writeHead(status, headers);
+        res.end(body);
+      });
+    return;
+  }
+  res.writeHead(status, headers);
   res.end(body);
 }
 
@@ -368,9 +409,11 @@ const server = http.createServer(async (req, res) => {
     const urlObj = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     const pathname = decodeURIComponent(urlObj.pathname);
     const method = req.method || "GET";
+    res._needsCloudSync = method === "POST" || method === "PATCH" || method === "DELETE";
+    res._debounceCloudSync = pathname === "/api/playtime/heartbeat";
 
     if (pathname === "/healthz" && method === "GET") {
-      return sendJson(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true, storage: getCloudStatus() });
     }
 
     if (pathname === "/robots.txt" && method === "GET") {
@@ -839,7 +882,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       if (partner.id === user.id) return sendJson(res, 400, { error: "不能给自己发私信" });
       const body = await readBody(req);
       const content = String(body.content || "").trim().slice(0, 600);
-      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      const image_url = isSafeMediaUrl(body.image_url) ? body.image_url : "";
       if (!content && !image_url) return sendJson(res, 400, { error: "私信内容不能为空" });
       const info = db.prepare("INSERT INTO direct_messages (sender_id, receiver_id, content, image_url) VALUES (?, ?, ?, ?)").run(user.id, partner.id, content, image_url);
       const message = db.prepare("SELECT * FROM direct_messages WHERE id = ?").get(info.lastInsertRowid);
@@ -857,6 +900,10 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const buf = Buffer.from(m[2], "base64");
       if (buf.length > 15 * 1024 * 1024) return sendJson(res, 400, { error: "视频大小不能超过 15MB" });
       const fname = `vid_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${m[1]}`;
+      if (isCloudEnabled()) {
+        const url = await uploadMediaToCloud(fname, buf, `video/${m[1]}`);
+        return sendJson(res, 201, { url });
+      }
       fs.writeFileSync(path.join(UPLOADS_DIR, fname), buf);
       return sendJson(res, 201, { url: `/uploads/${fname}` });
     }
@@ -873,6 +920,10 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       if (buf.length > 5 * 1024 * 1024) return sendJson(res, 400, { error: "图片大小不能超过 5MB" });
 
       const fname = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
+      if (isCloudEnabled()) {
+        const url = await uploadMediaToCloud(fname, buf, `image/${ext === "jpg" ? "jpeg" : ext}`);
+        return sendJson(res, 201, { url });
+      }
       fs.writeFileSync(path.join(UPLOADS_DIR, fname), buf);
       return sendJson(res, 201, { url: `/uploads/${fname}` });
     }
@@ -920,7 +971,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const body = await readBody(req);
       const rating = Number(body.rating || 5);
       const content = String(body.content || "").trim();
-      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      const image_url = isSafeMediaUrl(body.image_url) ? body.image_url : "";
       if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
         return sendJson(res, 400, { error: "评分需为 1-5 星" });
       }
@@ -1107,7 +1158,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const id = Number(replyMatch[1]);
       const body = await readBody(req);
       const content = String(body.content || "").trim();
-      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      const image_url = isSafeMediaUrl(body.image_url) ? body.image_url : "";
       if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "请输入回复内容或上传图片" });
 
       const info = db
@@ -1299,9 +1350,9 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const content = String(body.content || "").trim();
       const location_tag = String(body.location_tag || "").trim().slice(0, 40);
       const images = Array.isArray(body.images)
-        ? body.images.filter((x) => typeof x === "string" && x.startsWith("/uploads/")).slice(0, 4)
+        ? body.images.filter((x) => isSafeMediaUrl(x)).slice(0, 4)
         : [];
-      const singleImg = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      const singleImg = isSafeMediaUrl(body.image_url) ? body.image_url : "";
       const image_url = images[0] || singleImg;
       const images_json = JSON.stringify(images.length ? images : (singleImg ? [singleImg] : []));
       if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "请输入印迹内容或上传图片" });
@@ -1355,7 +1406,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const id = Number(fpCommentMatch[1]);
       const body = await readBody(req);
       const content = String(body.content || "").trim();
-      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      const image_url = isSafeMediaUrl(body.image_url) ? body.image_url : "";
       if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "评论内容或图片不能为空" });
       db.prepare("INSERT INTO footprint_comments (footprint_id, user_id, content, image_url) VALUES (?, ?, ?, ?)").run(id, user.id, content, image_url);
       db.prepare("UPDATE footprints SET replies_count = replies_count + 1 WHERE id = ?").run(id);
@@ -1735,5 +1786,14 @@ function buildUserProfilePayload(targetId, viewerId = null) {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Wutong GamePortalSite running at http://${HOST}:${PORT}`);
+  console.log(`Wutong GamePortalSite running at http://${HOST}:${PORT} (storage: ${getCloudStatus().mode})`);
 });
+
+for (const sig of ["SIGTERM", "SIGINT"]) {
+  process.on(sig, async () => {
+    if (isCloudEnabled()) {
+      await syncDatabaseToCloud(db, DB_PATH).catch(() => {});
+    }
+    process.exit(0);
+  });
+}
