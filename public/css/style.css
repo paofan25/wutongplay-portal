@@ -603,3 +603,29 @@ button, input, select, textarea { font-family: inherit; }
   background-repeat: repeat-x; background-size: auto 100%; user-select: none;
 }
 .pano-viewer:active { cursor: grabbing; }
+
+
+/* v5 Stickers, Image Toolbar & Safe HTML Embeds */
+.inline-sticker {
+  width: 76px; height: 76px; vertical-align: middle; margin: 4px 2px;
+  border-radius: 10px; border: 1.5px solid var(--border-ink); background: #fff;
+}
+.sticker-popover {
+  position: absolute; z-index: 250; width: 296px; padding: 10px;
+  background: #FFFFFF; border: 2px solid var(--ink); box-shadow: 6px 6px 0 var(--sky);
+}
+.sticker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.stk-btn { padding: 2px; border: 1px solid var(--border-ink); background: var(--paper); cursor: pointer; border-radius: 6px; }
+.stk-btn:hover { border-color: var(--berry); background: var(--berry-soft); }
+.stk-btn img { width: 100%; display: block; border-radius: 4px; }
+.emoji-grid { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 6px; border-top: 1px dashed var(--border-ink); }
+.emj-btn { padding: 3px 6px; border: 1px solid var(--border-ink); background: #fff; cursor: pointer; font-size: 12px; }
+.emj-btn:hover { background: var(--sky-soft); }
+
+.composer-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.upload-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border: 1.5px solid var(--ink); background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+.forum-html-body { line-height: 1.75; overflow-x: auto; }
+.forum-html-body img { max-width: 100%; border-radius: 8px; }
+.forum-html-body blockquote { border-left: 4px solid var(--sky); margin: 10px 0; padding: 8px 12px; background: var(--sky-soft); }
+.forum-html-body details { border: 1.5px solid var(--ink); padding: 8px 12px; background: var(--paper-alt); margin: 8px 0; }
+.forum-html-body summary { font-weight: 800; cursor: pointer; }

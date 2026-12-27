@@ -238,6 +238,22 @@ function escHtml(s) {
   return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+function sanitizeHtml(raw) {
+  let html = String(raw || "");
+  html = html.replace(/<\s*(script|object|embed|form|input|meta|link|base|svg)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, "");
+  html = html.replace(/<\s*(script|object|embed|form|input|meta|link|base|svg)[^>]*\/?>/gi, "");
+  html = html.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  html = html.replace(/(href|src|style)\s*=\s*(["'])\s*(?:javascript|vbscript|data:text\/html)[^"']*\2/gi, '$1=$2#$2');
+  const allowIframe = /^(https:\/\/player\.bilibili\.com\/|\/\/player\.bilibili\.com\/|https:\/\/www\.youtube\.com\/embed\/|https:\/\/www\.youtube-nocookie\.com\/embed\/|https:\/\/music\.163\.com\/outchain\/|https:\/\/itch\.io\/embed\/|https:\/\/wutongplay\.top\/|\/webgl\/)/i;
+  html = html.replace(/<iframe\b([^>]*)>([\s\S]*?)<\/iframe>/gi, (m, attrs) => {
+    const srcMatch = attrs.match(/src\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    const src = srcMatch ? (srcMatch[1] || srcMatch[2] || "").trim() : "";
+    if (!allowIframe.test(src)) return "";
+    return `<iframe src="${escHtml(src)}" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" allowfullscreen loading="lazy" style="width:100%;aspect-ratio:16/9;border:1.5px solid #1F2438;"></iframe>`;
+  });
+  return html;
+}
+
 function buildSsrBody(pathname, cfg) {
   if (pathname === "/vrc") {
     const worlds = db.prepare("SELECT title, subtitle, description FROM vrc_worlds ORDER BY sort_order ASC").all();
@@ -636,14 +652,15 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const rating = Number(body.rating || 5);
       const content = String(body.content || "").trim();
+      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
       if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
         return sendJson(res, 400, { error: "评分需为 1-5 星" });
       }
-      if (content.length < 2) return sendJson(res, 400, { error: "评论内容至少 2 个字" });
+      if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "请填写评价内容或上传图片" });
 
       const info = db
-        .prepare("INSERT INTO game_reviews (game_slug, user_id, rating, content) VALUES (?, ?, ?, ?)")
-        .run(slug, user.id, rating, content);
+        .prepare("INSERT INTO game_reviews (game_slug, user_id, rating, content, image_url) VALUES (?, ?, ?, ?, ?)")
+        .run(slug, user.id, rating, content, image_url);
       db.prepare("UPDATE users SET points = points + 5 WHERE id = ?").run(user.id);
       grantBadge(user.id, "reviewer");
       const review = db
@@ -756,22 +773,24 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const board_slug = String(body.board_slug || "deduction").trim();
       const title = String(body.title || "").trim();
-      const content = String(body.content || "").trim();
+      const content_format = body.content_format === "html" ? "html" : "text";
+      const rawContent = String(body.content || "").trim();
+      const content = content_format === "html" ? sanitizeHtml(rawContent) : rawContent;
       const tags = String(body.tags || "").trim();
       const game_slug = String(body.game_slug || "").trim();
       const images = Array.isArray(body.images)
         ? body.images.filter((x) => typeof x === "string" && x.startsWith("/uploads/")).slice(0, 4)
         : [];
 
-      if (title.length < 2 || content.length < 4) {
-        return sendJson(res, 400, { error: "标题至少 2 个字，正文至少 4 个字" });
+      if (title.length < 2 || content.length < 2) {
+        return sendJson(res, 400, { error: "标题至少 2 个字，正文至少 2 个字" });
       }
       const info = db
         .prepare(
-          `INSERT INTO forum_posts (board_slug, author_id, game_slug, title, content, tags, images_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO forum_posts (board_slug, author_id, game_slug, title, content, content_format, tags, images_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(board_slug, user.id, game_slug, title, content, tags, JSON.stringify(images));
+        .run(board_slug, user.id, game_slug, title, content, content_format, tags, JSON.stringify(images));
       db.prepare("UPDATE users SET points = points + 10 WHERE id = ?").run(user.id);
       grantBadge(user.id, "poster_1");
       const post = db.prepare("SELECT * FROM forum_posts WHERE id = ?").get(info.lastInsertRowid);
@@ -820,7 +839,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const content = String(body.content || "").trim();
       const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
-      if (content.length < 2) return sendJson(res, 400, { error: "回复内容太短" });
+      if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "请输入回复内容或上传图片" });
 
       const info = db
         .prepare("INSERT INTO forum_replies (post_id, author_id, content, image_url) VALUES (?, ?, ?, ?)")
@@ -937,11 +956,16 @@ const server = http.createServer(async (req, res) => {
       const mood = String(body.mood || "☕ 摸鱼").trim().slice(0, 20);
       const content = String(body.content || "").trim();
       const location_tag = String(body.location_tag || "").trim().slice(0, 40);
-      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
-      if (content.length < 2) return sendJson(res, 400, { error: "印迹内容至少 2 个字" });
+      const images = Array.isArray(body.images)
+        ? body.images.filter((x) => typeof x === "string" && x.startsWith("/uploads/")).slice(0, 4)
+        : [];
+      const singleImg = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      const image_url = images[0] || singleImg;
+      const images_json = JSON.stringify(images.length ? images : (singleImg ? [singleImg] : []));
+      if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "请输入印迹内容或上传图片" });
 
-      const info = db.prepare("INSERT INTO footprints (user_id, mood, content, image_url, location_tag) VALUES (?, ?, ?, ?, ?)").run(
-        user.id, mood, content, image_url, location_tag
+      const info = db.prepare("INSERT INTO footprints (user_id, mood, content, image_url, images_json, location_tag) VALUES (?, ?, ?, ?, ?, ?)").run(
+        user.id, mood, content, image_url, images_json, location_tag
       );
       db.prepare("UPDATE users SET points = points + 5 WHERE id = ?").run(user.id);
       grantBadge(user.id, "footprint_1");
@@ -973,8 +997,9 @@ const server = http.createServer(async (req, res) => {
       const id = Number(fpCommentMatch[1]);
       const body = await readBody(req);
       const content = String(body.content || "").trim();
-      if (content.length < 1) return sendJson(res, 400, { error: "评论不能为空" });
-      db.prepare("INSERT INTO footprint_comments (footprint_id, user_id, content) VALUES (?, ?, ?)").run(id, user.id, content);
+      const image_url = typeof body.image_url === "string" && body.image_url.startsWith("/uploads/") ? body.image_url : "";
+      if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "评论内容或图片不能为空" });
+      db.prepare("INSERT INTO footprint_comments (footprint_id, user_id, content, image_url) VALUES (?, ?, ?, ?)").run(id, user.id, content, image_url);
       db.prepare("UPDATE footprints SET replies_count = replies_count + 1 WHERE id = ?").run(id);
       db.prepare("UPDATE users SET points = points + 2 WHERE id = ?").run(user.id);
       return sendJson(res, 201, { ok: true });

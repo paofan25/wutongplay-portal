@@ -7,6 +7,7 @@ import {
   sfx,
 } from "./games/arcade.js";
 import { renderAdminPage } from "./admin.js";
+import { renderRichContent, mountStickerPopover, insertAtCursor } from "./stickers.js";
 
 const state = {
   siteConfig: {},
@@ -271,13 +272,27 @@ async function renderHome() {
                 showComposer
                   ? `
                 <form id="inline-post-form" style="background:var(--paper-alt);padding:14px;border:1.5px solid var(--ink);margin-bottom:14px;display:flex;flex-direction:column;gap:8px;">
-                  <div style="display:flex;gap:8px;">
-                    <select class="input-field" name="board_slug" style="max-width:180px;">${state.boards.map((b) => `<option value="${esc(b.slug)}">${esc(b.name)}</option>`).join("")}</select>
-                    <input class="input-field" name="title" placeholder="帖子标题..." required />
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <select class="input-field" name="board_slug" style="max-width:170px;">${state.boards.map((b) => `<option value="${esc(b.slug)}">${esc(b.name)}</option>`).join("")}</select>
+                    <input class="input-field" name="title" placeholder="帖子标题..." required style="flex:1;min-width:180px;" />
+                    <select class="input-field" id="inline-post-fmt" name="content_format" style="max-width:150px;">
+                      <option value="text">📝 普通文本</option>
+                      <option value="html">&lt;/&gt; HTML 嵌入</option>
+                    </select>
                   </div>
-                  <textarea class="input-field" name="content" rows="3" placeholder="写下你的推理、日常或分享..." required></textarea>
-                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                    <input type="file" id="inline-post-img" accept="image/*" style="font-size:12px;" />
+                  <div id="html-snippets-bar" style="display:none;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm btn-outline" data-snip="bili">📺 插入B站视频</button>
+                    <button type="button" class="btn btn-sm btn-outline" data-snip="details">🕵️ 插入折叠剧透</button>
+                    <button type="button" class="btn btn-sm btn-outline" data-snip="card">🎨 插入彩色便签</button>
+                  </div>
+                  <textarea class="input-field" id="inline-post-ta" name="content" rows="4" placeholder="写下你的推理、日常或 HTML 嵌入代码..." required></textarea>
+                  <div id="inline-html-preview" class="forum-html-body" style="display:none;background:#fff;padding:10px;border:1px dashed var(--sky);"></div>
+                  <div class="composer-toolbar" style="justify-content:space-between;">
+                    <div style="display:flex;gap:6px;align-items:center;">
+                      <button type="button" class="btn btn-sm btn-outline" id="btn-home-post-stk">😊 表情包</button>
+                      <label class="upload-chip">📷 发图 <input type="file" id="inline-post-img" accept="image/*" multiple style="display:none;" /></label>
+                      <button type="button" class="btn btn-sm btn-outline" id="btn-home-html-prev" style="display:none;">👁️ 预览HTML</button>
+                    </div>
                     <div style="display:flex;gap:6px;">
                       <button class="btn btn-sm btn-gold" type="submit">发布帖子 (+10积分)</button>
                       <button class="btn btn-sm btn-outline" type="button" id="cancel-inline-post">收起</button>
@@ -317,9 +332,15 @@ async function renderHome() {
                 <strong style="font-family:var(--font-display);font-size:16px;">🐾 社员印迹动态</strong>
                 <a href="/footprints" data-nav style="font-size:12px;color:var(--berry);font-weight:700;">全部印迹 →</a>
               </div>
-              <form id="quick-fp-form" style="display:flex;gap:6px;margin-bottom:10px;">
-                <input class="input-field" name="content" placeholder="留下一条此刻的印迹..." required />
-                <button class="btn btn-sm btn-berry" type="submit">发布</button>
+              <form id="quick-fp-form" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">
+                <input class="input-field" id="quick-fp-input" name="content" placeholder="留下一条此刻的印迹..." />
+                <div class="composer-toolbar" style="justify-content:space-between;">
+                  <div style="display:flex;gap:4px;">
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-quick-fp-stk">😊</button>
+                    <label class="upload-chip">📷 发图 <input type="file" id="quick-fp-img" accept="image/*" style="display:none;" /></label>
+                  </div>
+                  <button class="btn btn-sm btn-berry" type="submit">发布</button>
+                </div>
               </form>
               ${state.recentFootprints
                 .slice(0, 4)
@@ -330,7 +351,8 @@ async function renderHome() {
                     <strong>${esc(f.nickname)}</strong>
                     <span class="fp-mood">${esc(f.mood)}</span>
                   </div>
-                  <div style="font-size:13px;color:var(--ink);">${esc(f.content)}</div>
+                  <div style="font-size:13px;color:var(--ink);">${renderRichContent(f.content, "text")}</div>
+                  ${f.image_url ? `<img src="${esc(f.image_url)}" data-lightbox="${esc(f.image_url)}" style="max-height:110px;border-radius:6px;margin-top:6px;cursor:pointer;" />` : ""}
                 </div>`
                 )
                 .join("")}
@@ -386,25 +408,61 @@ async function renderHome() {
 
     const inlineForm = document.getElementById("inline-post-form");
     if (inlineForm) {
+      const ta = document.getElementById("inline-post-ta");
+      const fmtSel = document.getElementById("inline-post-fmt");
+      const snipBar = document.getElementById("html-snippets-bar");
+      const prevBtn = document.getElementById("btn-home-html-prev");
+      const prevBox = document.getElementById("inline-html-preview");
+      mountStickerPopover(document.getElementById("btn-home-post-stk"), ta);
+      fmtSel.onchange = () => {
+        const isHtml = fmtSel.value === "html";
+        snipBar.style.display = isHtml ? "flex" : "none";
+        prevBtn.style.display = isHtml ? "inline-flex" : "none";
+        if (!isHtml) prevBox.style.display = "none";
+      };
+      prevBtn.onclick = () => {
+        prevBox.style.display = prevBox.style.display === "none" ? "block" : "none";
+        prevBox.innerHTML = renderRichContent(ta.value, "html");
+      };
+      snipBar.querySelectorAll("[data-snip]").forEach((b) => {
+        b.onclick = () => {
+          const map = {
+            bili: `<iframe src="https://player.bilibili.com/player.html?bvid=BV1xx411c7mD&autoplay=0"></iframe>`,
+            details: `<details><summary>点击展开推理剧透 / 线索</summary><p>这里填写隐藏内容...</p></details>`,
+            card: `<blockquote><strong>💡 推理笔记：</strong>把你的关键线索写在这里！</blockquote>`,
+          };
+          insertAtCursor(ta, map[b.dataset.snip] || "");
+        };
+      });
       inlineForm.onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(inlineForm);
-        const file = document.getElementById("inline-post-img").files[0];
-        const images = file ? [await uploadImageFile(file)] : [];
+        const files = [...document.getElementById("inline-post-img").files].slice(0, 4);
+        const images = [];
+        for (const f of files) images.push(await uploadImageFile(f));
         const res = await api("/api/forum/posts", {
           method: "POST",
-          body: JSON.stringify({ board_slug: fd.get("board_slug"), title: fd.get("title"), content: fd.get("content"), images }),
+          body: JSON.stringify({
+            board_slug: fd.get("board_slug"),
+            title: fd.get("title"),
+            content: fd.get("content"),
+            content_format: fd.get("content_format"),
+            images,
+          }),
         });
         toast("发帖成功！积分 +10");
         navigate(`/forum/${res.post.id}`);
       };
     }
 
+    mountStickerPopover(document.getElementById("btn-quick-fp-stk"), document.getElementById("quick-fp-input"));
     document.getElementById("quick-fp-form").onsubmit = async (e) => {
       e.preventDefault();
       if (!state.user) return navigate("/login");
       const content = new FormData(e.target).get("content");
-      const res = await api("/api/footprints", { method: "POST", body: JSON.stringify({ content }) });
+      const file = document.getElementById("quick-fp-img").files[0];
+      const image_url = file ? await uploadImageFile(file) : "";
+      const res = await api("/api/footprints", { method: "POST", body: JSON.stringify({ content, image_url }) });
       state.recentFootprints.unshift(res.footprint);
       toast("印迹已发布！解锁「留下印迹」印记");
       drawHome();
@@ -460,9 +518,12 @@ async function renderFootprintsPage() {
               </select>
               <input class="input-field" name="location_tag" placeholder="所在地点/作品标签（可选）" style="max-width:220px;" />
             </div>
-            <textarea class="input-field" name="content" rows="2" placeholder="${state.user ? "记录此刻的想法、推理灵感或游玩截图..." : "请先登录后发布印迹"}" required></textarea>
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <input type="file" id="fp-img-input" accept="image/*" style="font-size:12px;" />
+            <textarea class="input-field" id="fp-page-ta" name="content" rows="2" placeholder="${state.user ? "记录此刻的想法、推理灵感或游玩截图..." : "请先登录后发布印迹"}"></textarea>
+            <div class="composer-toolbar" style="justify-content:space-between;">
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="btn btn-sm btn-outline" id="btn-fp-page-stk">😊 表情包</button>
+                <label class="upload-chip">📷 发图 (最多4张) <input type="file" id="fp-img-input" accept="image/*" multiple style="display:none;" /></label>
+              </div>
               <button class="btn btn-sm btn-berry" type="submit">发布印迹 (+5积分)</button>
             </div>
           </form>
@@ -482,16 +543,23 @@ async function renderFootprintsPage() {
                 </div>
                 <small style="color:var(--ink-soft);">${esc(f.created_at)}</small>
               </div>
-              <p style="margin:0 0 8px;">${esc(f.content)}</p>
-              ${f.image_url ? `<img src="${esc(f.image_url)}" data-lightbox="${esc(f.image_url)}" style="max-height:180px;border-radius:8px;margin-bottom:8px;cursor:pointer;" />` : ""}
+              <div style="margin:0 0 8px;">${renderRichContent(f.content, "text")}</div>
+              ${(() => {
+                let imgs = [];
+                try { imgs = JSON.parse(f.images_json || "[]"); } catch {}
+                if (!imgs.length && f.image_url) imgs = [f.image_url];
+                return imgs.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">${imgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="max-height:160px;border-radius:8px;cursor:pointer;" />`).join("")}</div>` : "";
+              })()}
               <div style="display:flex;gap:8px;align-items:center;">
                 <button class="btn btn-sm ${f.likedByMe ? "btn-gold" : "btn-outline"}" data-fp-like="${f.id}">🐾 踩一脚 (${f.likes_count})</button>
                 ${state.user && (state.user.id === f.user_id || state.user.role === "admin") ? `<button class="btn btn-sm btn-danger" data-fp-del="${f.id}">删除</button>` : ""}
               </div>
               <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-ink);">
-                ${(f.comments || []).map((c) => `<div style="font-size:13px;margin-bottom:4px;"><strong>${esc(c.nickname)}：</strong>${esc(c.content)}</div>`).join("")}
-                <form class="fp-c-form" data-fp-cid="${f.id}" style="display:flex;gap:6px;margin-top:6px;">
-                  <input class="input-field" name="content" placeholder="回复这条印迹..." style="padding:5px 8px;font-size:12.5px;" required />
+                ${(f.comments || []).map((c) => `<div style="font-size:13px;margin-bottom:6px;"><strong>${esc(c.nickname)}：</strong>${renderRichContent(c.content, "text")}${c.image_url ? `<br><img src="${esc(c.image_url)}" data-lightbox="${esc(c.image_url)}" style="max-height:110px;border-radius:6px;margin-top:4px;cursor:pointer;" />` : ""}</div>`).join("")}
+                <form class="fp-c-form" data-fp-cid="${f.id}" style="display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap;">
+                  <input class="input-field" id="fp-c-in-${f.id}" name="content" placeholder="回复这条印迹..." style="padding:5px 8px;font-size:12.5px;flex:1;min-width:140px;" />
+                  <button type="button" class="btn btn-sm btn-outline fp-c-stk" data-target="fp-c-in-${f.id}">😊</button>
+                  <label class="upload-chip">📷 <input type="file" class="fp-c-img" accept="image/*" style="display:none;" /></label>
                   <button class="btn btn-sm btn-blue" type="submit">回复</button>
                 </form>
               </div>
@@ -524,26 +592,31 @@ async function renderFootprintsPage() {
     </div>
   `;
 
+  mountStickerPopover(document.getElementById("btn-fp-page-stk"), document.getElementById("fp-page-ta"));
   document.getElementById("fp-page-form").onsubmit = async (e) => {
     e.preventDefault();
     if (!state.user) return navigate("/login");
     const fd = new FormData(e.target);
-    const file = document.getElementById("fp-img-input").files[0];
-    const image_url = file ? await uploadImageFile(file) : "";
+    const files = [...document.getElementById("fp-img-input").files].slice(0, 4);
+    const images = [];
+    for (const f of files) images.push(await uploadImageFile(f));
     await api("/api/footprints", {
       method: "POST",
-      body: JSON.stringify({ mood: fd.get("mood"), location_tag: fd.get("location_tag"), content: fd.get("content"), image_url }),
+      body: JSON.stringify({ mood: fd.get("mood"), location_tag: fd.get("location_tag"), content: fd.get("content"), images }),
     });
     toast("印迹发布成功！");
     renderFootprintsPage();
   };
   document.querySelectorAll("[data-fp-like]").forEach((b) => (b.onclick = async () => { await api(`/api/footprints/${b.dataset.fpLike}/like`, { method: "POST" }); renderFootprintsPage(); }));
   document.querySelectorAll("[data-fp-del]").forEach((b) => (b.onclick = async () => { await api(`/api/footprints/${b.dataset.fpDel}`, { method: "DELETE" }); renderFootprintsPage(); }));
+  document.querySelectorAll(".fp-c-stk").forEach((b) => mountStickerPopover(b, document.getElementById(b.dataset.target)));
   document.querySelectorAll(".fp-c-form").forEach((f) => {
     f.onsubmit = async (e) => {
       e.preventDefault();
       if (!state.user) return navigate("/login");
-      await api(`/api/footprints/${f.dataset.fpCid}/comments`, { method: "POST", body: JSON.stringify({ content: new FormData(f).get("content") }) });
+      const file = f.querySelector(".fp-c-img").files[0];
+      const image_url = file ? await uploadImageFile(file) : "";
+      await api(`/api/footprints/${f.dataset.fpCid}/comments`, { method: "POST", body: JSON.stringify({ content: new FormData(f).get("content"), image_url }) });
       renderFootprintsPage();
     };
   });
@@ -771,24 +844,29 @@ async function renderForumPage(postId = null) {
           <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-soft);margin-bottom:14px;">
             ${avatarHtml(p, 32)} <a href="/user/${esc(p.username)}" data-nav style="font-weight:700;">${esc(p.author_name)}</a> · ${esc(p.board_name)}
           </div>
-          <div style="white-space:pre-wrap;padding:14px;background:var(--paper);border:1px solid var(--border-ink);margin-bottom:12px;">${esc(p.content)}</div>
+          <div class="forum-html-body" style="padding:14px;background:var(--paper);border:1px solid var(--border-ink);margin-bottom:12px;">${renderRichContent(p.content, p.content_format || "text")}</div>
           ${postImgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="max-height:180px;margin-right:8px;cursor:pointer;" />`).join("")}
           <div style="margin:12px 0;"><button class="btn btn-sm ${p.likedByMe ? "btn-gold" : "btn-blue"}" id="btn-like-post">👍 点赞 (${p.likes_count})</button></div>
           <hr style="border:none;border-top:1px dashed var(--border-ink);margin:16px 0;" />
           <h3>💬 回复 (${data.replies.length})</h3>
-          ${data.replies.map((r) => `<div style="padding:10px;background:var(--paper);margin-bottom:8px;"><strong>${esc(r.author_name)}：</strong>${esc(r.content)}</div>`).join("")}
-          <form id="reply-form" style="display:flex;gap:8px;margin-top:10px;">
-            <input class="input-field" name="content" placeholder="发表你的看法..." required />
+          ${data.replies.map((r) => `<div style="padding:10px;background:var(--paper);margin-bottom:8px;"><strong>${esc(r.author_name)}：</strong>${renderRichContent(r.content, "text")}${r.image_url ? `<br><img src="${esc(r.image_url)}" data-lightbox="${esc(r.image_url)}" style="max-height:120px;margin-top:6px;cursor:pointer;" />` : ""}</div>`).join("")}
+          <form id="reply-form" style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap;">
+            <input class="input-field" id="reply-ta" name="content" placeholder="发表你的看法..." style="flex:1;min-width:180px;" />
+            <button type="button" class="btn btn-sm btn-outline" id="btn-reply-stk">😊</button>
+            <label class="upload-chip">📷 <input type="file" id="reply-img-input" accept="image/*" style="display:none;" /></label>
             <button class="btn btn-blue" type="submit">回复</button>
           </form>
         </div>
       </div>
     `;
+    mountStickerPopover(document.getElementById("btn-reply-stk"), document.getElementById("reply-ta"));
     document.getElementById("btn-like-post").onclick = async () => { await api(`/api/forum/posts/${postId}/like`, { method: "POST" }); renderForumPage(postId); };
     document.getElementById("reply-form").onsubmit = async (e) => {
       e.preventDefault();
       if (!state.user) return navigate("/login");
-      await api(`/api/forum/posts/${postId}/replies`, { method: "POST", body: JSON.stringify({ content: new FormData(e.target).get("content") }) });
+      const file = document.getElementById("reply-img-input").files[0];
+      const image_url = file ? await uploadImageFile(file) : "";
+      await api(`/api/forum/posts/${postId}/replies`, { method: "POST", body: JSON.stringify({ content: new FormData(e.target).get("content"), image_url }) });
       renderForumPage(postId);
     };
     return;

@@ -252,7 +252,11 @@ ensureColumn("users", "last_login_at", "TEXT DEFAULT ''");
 
 ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");
 ensureColumn("forum_posts", "is_featured", "INTEGER DEFAULT 0");
+ensureColumn("forum_posts", "content_format", "TEXT DEFAULT 'text'");
 ensureColumn("forum_replies", "image_url", "TEXT DEFAULT ''");
+ensureColumn("footprints", "images_json", "TEXT DEFAULT '[]'");
+ensureColumn("footprint_comments", "image_url", "TEXT DEFAULT ''");
+ensureColumn("game_reviews", "image_url", "TEXT DEFAULT ''");
 
 ensureColumn("support_tickets", "status", "TEXT DEFAULT 'open'");
 ensureColumn("support_tickets", "admin_note", "TEXT DEFAULT ''");
