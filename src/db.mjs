@@ -51,6 +51,17 @@ export const CHIBI_ROLES = [
   { id: "role_8", name: "佐梅 · 暗巷游侠", role: "游侠", url: "/assets/kawaii/roles/role_8.png" },
 ];
 
+export const TITLE_CATALOG = [
+  "见习小侦探",
+  "王牌推理官",
+  "创世馆长",
+  "游乐场冠军",
+  "钟楼守夜人",
+  "印迹收藏家",
+  "VRC异界旅人",
+  "茶话会常客",
+];
+
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
@@ -218,6 +229,39 @@ db.exec(`
     sort_order INTEGER DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS game_play_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    game_id TEXT NOT NULL,
+    game_title TEXT NOT NULL,
+    duration_sec INTEGER DEFAULT 0,
+    score INTEGER DEFAULT 0,
+    result TEXT DEFAULT 'completed',
+    detail_text TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS profile_guestbook (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_user_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    gift_type TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (profile_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS profile_visitors (
+    profile_user_id INTEGER NOT NULL,
+    visitor_id INTEGER NOT NULL,
+    visited_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (profile_user_id, visitor_id),
+    FOREIGN KEY (profile_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (visitor_id) REFERENCES users(id) ON DELETE CASCADE
+  );
 `);
 
 export function grantBadge(userId, badgeId) {
@@ -249,6 +293,15 @@ ensureColumn("users", "social_link", "TEXT DEFAULT ''");
 ensureColumn("users", "badges_json", "TEXT DEFAULT '[\"newbie\"]'");
 ensureColumn("users", "equipped_title", "TEXT DEFAULT '见习小侦探'");
 ensureColumn("users", "last_login_at", "TEXT DEFAULT ''");
+ensureColumn("users", "charm", "INTEGER DEFAULT 0");
+ensureColumn("users", "profile_views", "INTEGER DEFAULT 0");
+ensureColumn("users", "gender", "TEXT DEFAULT '保密'");
+ensureColumn("users", "birthday", "TEXT DEFAULT ''");
+ensureColumn("users", "guild_name", "TEXT DEFAULT '贝克街推理社'");
+ensureColumn("users", "partner_name", "TEXT DEFAULT ''");
+ensureColumn("users", "playtime_seconds", "INTEGER DEFAULT 0");
+ensureColumn("users", "wins_count", "INTEGER DEFAULT 0");
+ensureColumn("users", "matches_count", "INTEGER DEFAULT 0");
 
 ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");
 ensureColumn("forum_posts", "is_featured", "INTEGER DEFAULT 0");
@@ -450,5 +503,63 @@ seedDatabase();
     insV.run("阈限空间回廊", "Liminal Space Room", "https://vrchat.com/home/worlds", "", "阈限空间", "/assets/vrc/liminal.svg", "", "微光长廊与梦核空间探索地图，适合拍氛围感照片。", "梦核,阈限,探索", 19, 4);
     insV.run("2025 同好小屋", "2025 Bilibili House", "https://vrchat.com/home/worlds", "", "温馨居所", "/assets/vrc/bilibilihouse.svg", "", "带有音乐播放器与投影幕布的二次元同好聚会客厅。", "客厅,影音,同好", 24, 5);
     insV.run("ROKO 王国", "ROKO Kingdom", "https://vrchat.com/home/worlds", "", "奇幻探索", "/assets/vrc/roko.svg", "", "奇幻风格生态聚落与史莱姆主题探索地图。", "奇幻,冒险,打卡", 31, 6);
+  }
+})();
+
+(function seedProfileAndRankings() {
+  const admin = db.prepare("SELECT id, playtime_seconds, charm FROM users WHERE username = 'admin'").get();
+  const lin = db.prepare("SELECT id, playtime_seconds, charm FROM users WHERE username = 'detective_lin'").get();
+  const momo = db.prepare("SELECT id, playtime_seconds, charm FROM users WHERE username = 'arcade_momo'").get();
+  if (!admin || !lin || !momo) return;
+
+  const sessCount = db.prepare("SELECT COUNT(*) AS c FROM game_play_sessions").get().c;
+  if (sessCount === 0) {
+    const insS = db.prepare(
+      "INSERT INTO game_play_sessions (user_id, game_id, game_title, duration_sec, score, result, detail_text) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    );
+    insS.run(admin.id, "tidelantern-duel", "潮灯牌律：深海速局", 1440, 1420, "win", "3连胜 · 剩余生命 28");
+    insS.run(admin.id, "sunstone-vault-dash", "日石圣殿速通 3D", 1080, 960, "win", "3D速通通关");
+    insS.run(admin.id, "nightfall-deduction", "午夜庄园：谁是卧底", 840, 880, "win", "2案全破");
+    insS.run(lin.id, "nightfall-deduction", "午夜庄园：谁是卧底", 1320, 980, "win", "3案全破 · 零失误指认");
+    insS.run(lin.id, "ember-clock-arcade", "余烬钟表：60秒极速幸存", 780, 1850, "completed", "坚持 54s · Lv.6");
+    insS.run(lin.id, "cipher-breaker", "推理终端：密匙破译", 420, 740, "win", "5步破译成功");
+    insS.run(momo.id, "ember-clock-arcade", "余烬钟表：60秒极速幸存", 1620, 2480, "win", "坚持 60s · 击破 142 个发条哨兵");
+    insS.run(momo.id, "cipher-breaker", "推理终端：密匙破译", 660, 860, "win", "困难模式 4 步破译");
+    insS.run(momo.id, "tidelantern-duel", "潮灯牌律：深海速局", 360, 620, "loss", "第3关惜败");
+  }
+
+  for (const u of [admin, lin, momo]) {
+    if (!u.playtime_seconds) {
+      const agg = db.prepare(
+        "SELECT COALESCE(SUM(duration_sec), 0) AS sec, COUNT(*) AS m, COALESCE(SUM(CASE WHEN result='win' THEN 1 ELSE 0 END), 0) AS w FROM game_play_sessions WHERE user_id = ?"
+      ).get(u.id);
+      db.prepare("UPDATE users SET playtime_seconds = ?, matches_count = ?, wins_count = ? WHERE id = ?").run(
+        agg.sec, agg.m, agg.w, u.id
+      );
+    }
+  }
+
+  if (!admin.charm) {
+    db.prepare("UPDATE users SET charm = 320, profile_views = 158, guild_name = '贝克街推理社', birthday = '05-18', partner_name = '戚风' WHERE id = ?").run(admin.id);
+    db.prepare("UPDATE users SET charm = 245, profile_views = 112, guild_name = '贝克街推理社', birthday = '11-03', partner_name = '墨墨子' WHERE id = ?").run(lin.id);
+    db.prepare("UPDATE users SET charm = 190, profile_views = 89, guild_name = '余烬游乐场', birthday = '08-22', partner_name = '林侦探' WHERE id = ?").run(momo.id);
+  }
+
+  const gbCount = db.prepare("SELECT COUNT(*) AS c FROM profile_guestbook").get().c;
+  if (gbCount === 0) {
+    const insG = db.prepare("INSERT INTO profile_guestbook (profile_user_id, author_id, content, gift_type) VALUES (?, ?, ?, ?)");
+    insG.run(admin.id, lin.id, "馆长的新版社区太舒服了！送一朵小红花~", "flower");
+    insG.run(admin.id, momo.id, "3D 展厅的速通手感很棒，继续加油！", "");
+    insG.run(lin.id, momo.id, "午夜庄园第三案求带飞！", "tea");
+  }
+
+  const visCount = db.prepare("SELECT COUNT(*) AS c FROM profile_visitors").get().c;
+  if (visCount === 0) {
+    const insVis = db.prepare("INSERT OR IGNORE INTO profile_visitors (profile_user_id, visitor_id) VALUES (?, ?)");
+    insVis.run(admin.id, lin.id);
+    insVis.run(admin.id, momo.id);
+    insVis.run(lin.id, admin.id);
+    insVis.run(lin.id, momo.id);
+    insVis.run(momo.id, lin.id);
   }
 })();

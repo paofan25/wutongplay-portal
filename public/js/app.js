@@ -24,6 +24,8 @@ const state = {
   badgesCatalog: [],
   framesCatalog: [],
   themesCatalog: [],
+  titlesCatalog: [],
+  miniRankings: { points: [], playtime: [], charm: [] },
   games: [],
 };
 
@@ -47,9 +49,23 @@ function toast(msg) {
 }
 
 function navigate(path) {
+  if (window.__wtPlayTimer) {
+    clearInterval(window.__wtPlayTimer);
+    window.__wtPlayTimer = null;
+  }
   if (window.location.pathname !== path) history.pushState({}, "", path);
   renderRoute();
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function formatPlaytime(sec) {
+  const s = Math.max(0, Math.round(Number(sec || 0)));
+  if (s < 60) return `${s}秒`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}分钟`;
+  const h = Math.floor(m / 60);
+  const rm = m % 60;
+  return rm > 0 ? `${h}小时 ${rm}分` : `${h}小时`;
 }
 
 function esc(s) {
@@ -123,6 +139,7 @@ function renderHeader() {
     { path: "/", label: "社区主页" },
     { path: "/footprints", label: "印迹广场" },
     { path: "/forum", label: "论坛板块" },
+    { path: "/rankings", label: "排行榜" },
   ];
   const navRight = [
     { path: "/vrc", label: "VRC 地图" },
@@ -370,6 +387,29 @@ async function renderHome() {
 
             <div class="panel">
               <div class="panel-head">
+                <h3 class="panel-title">社区排行榜</h3>
+                <a href="/rankings" data-nav class="panel-more">总榜 ${svgIcon("arrowRight", 13)}</a>
+              </div>
+              <div class="tab-pills" style="margin-bottom:8px;">
+                <button class="tab-pill active" data-mrank="points" style="padding:3px 8px;font-size:12px;">积分</button>
+                <button class="tab-pill" data-mrank="playtime" style="padding:3px 8px;font-size:12px;">时长</button>
+                <button class="tab-pill" data-mrank="charm" style="padding:3px 8px;font-size:12px;">魅力</button>
+              </div>
+              <div id="mini-rank-list">
+                ${(state.miniRankings?.points || []).map((u, idx) => `
+                  <div class="mini-rank-row" data-open-user="${esc(u.username)}">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                      <span class="rank-num ${idx < 3 ? `top${idx + 1}` : ""}" style="width:20px;">${idx + 1}</span>
+                      ${avatarHtml(u, 24)}
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(u.nickname)}</span>
+                    </div>
+                    <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-soft);">${u.points} 分</span>
+                  </div>`).join("")}
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
                 <h3 class="panel-title">VRC 地图与 3D 展厅</h3>
                 <a href="/vrc" data-nav class="panel-more">全部 ${svgIcon("arrowRight", 13)}</a>
               </div>
@@ -479,6 +519,28 @@ async function renderHome() {
     document.querySelectorAll("[data-hboard]").forEach((b) => (b.onclick = () => { activeBoard = b.dataset.hboard; drawHome(); }));
     document.querySelectorAll("[data-hsort]").forEach((b) => (b.onclick = () => { sortMode = b.dataset.hsort; drawHome(); }));
     document.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
+    document.querySelectorAll("[data-open-user]").forEach((el) => (el.onclick = () => navigate(`/user/${el.dataset.openUser}`)));
+    document.querySelectorAll("[data-mrank]").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll("[data-mrank]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const key = btn.dataset.mrank;
+        const list = state.miniRankings?.[key] || [];
+        document.getElementById("mini-rank-list").innerHTML = list.map((u, idx) => {
+          const val = key === "playtime" ? formatPlaytime(u.playtime_seconds) : key === "charm" ? `${u.charm} 魅力` : `${u.points} 分`;
+          return `
+            <div class="mini-rank-row" data-open-user="${esc(u.username)}">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <span class="rank-num ${idx < 3 ? `top${idx + 1}` : ""}" style="width:20px;">${idx + 1}</span>
+                ${avatarHtml(u, 24)}
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(u.nickname)}</span>
+              </div>
+              <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-soft);">${val}</span>
+            </div>`;
+        }).join("");
+        document.querySelectorAll("#mini-rank-list [data-open-user]").forEach((el) => (el.onclick = () => navigate(`/user/${el.dataset.openUser}`)));
+      };
+    });
 
     const loginForm = document.getElementById("home-login-form");
     if (loginForm) {
@@ -672,6 +734,19 @@ function renderArcadePage() {
   let activeTab = "3d_web";
   let active3dSlug = games3dWeb[0]?.slug || "sunstone-vault-dash";
   let activeBuiltin = BUILTIN_GAMES[0].id;
+  let playStartMs = Date.now();
+
+  function startPlaytimeTracker(gameId, gameTitle) {
+    if (window.__wtPlayTimer) clearInterval(window.__wtPlayTimer);
+    playStartMs = Date.now();
+    window.__wtPlayTimer = setInterval(() => {
+      if (!state.user || document.hidden) return;
+      api("/api/playtime/heartbeat", {
+        method: "POST",
+        body: JSON.stringify({ game_id: gameId, game_title: gameTitle, delta_sec: 30 }),
+      }).catch(() => {});
+    }, 30000);
+  }
 
   function draw() {
     document.getElementById("main-content").innerHTML = `
@@ -704,6 +779,8 @@ function renderArcadePage() {
         </div>
       `;
       if (state.user) api("/api/seals/unlock", { method: "POST", body: JSON.stringify({ seal: "explorer_3d" }) }).catch(() => {});
+      const g3d = games3dWeb.find((x) => x.slug === active3dSlug);
+      startPlaytimeTracker(active3dSlug, g3d ? g3d.title_zh : active3dSlug);
       body.querySelectorAll("[data-3dslug]").forEach((b) => (b.onclick = () => { active3dSlug = b.dataset["3dslug"]; draw(); }));
     } else if (activeTab === "3d_gallery") {
       body.innerHTML = `<div class="grid-3">${games3dLarge.map(renderGameCard).join("")}</div>`;
@@ -720,8 +797,18 @@ function renderArcadePage() {
       document.getElementById("toggle-sfx").onclick = () => { sfx.muted = !sfx.muted; draw(); };
       body.querySelectorAll("[data-builtin]").forEach((b) => (b.onclick = () => { activeBuiltin = b.dataset.builtin; draw(); }));
       const mount = document.getElementById("arcade-mount");
+      const curBuiltin = BUILTIN_GAMES.find((x) => x.id === activeBuiltin) || BUILTIN_GAMES[0];
+      startPlaytimeTracker(curBuiltin.id, curBuiltin.title);
       const onScore = async (game_id, score, detail_text) => {
-        try { await api("/api/scores", { method: "POST", body: JSON.stringify({ game_id, score, detail_text }) }); toast(`成绩 ${score} 已上传！`); } catch {}
+        const duration_sec = Math.max(10, Math.round((Date.now() - playStartMs) / 1000));
+        playStartMs = Date.now();
+        try {
+          await api("/api/scores", {
+            method: "POST",
+            body: JSON.stringify({ game_id, game_title: curBuiltin.title, score, detail_text, duration_sec, result: score >= 100 ? "win" : "completed" }),
+          });
+          toast(`成绩 ${score} 与游玩记录已同步至个人主页！`);
+        } catch {}
       };
       if (activeBuiltin === "nightfall-deduction") mountNightfall(mount, onScore);
       if (activeBuiltin === "ember-clock-arcade") mountEmberSurvivor(mount, onScore);
@@ -885,12 +972,12 @@ function renderStorePage() {
   document.getElementById("main-content").innerHTML = `
     <div class="container section-block">
       <div class="white-card">
-        <h1 style="margin-top:0;">☕ 支持创作与作品合集</h1>
+        <h1 style="margin-top:0;">支持创作与作品合集</h1>
         <p style="color:var(--ink-soft);">本社区以兴趣交流为主，所有网页小游戏与论坛功能均免费开放。如果您喜欢我们的自研单机作品，欢迎通过下方方式支持服务器维护与后续创作：</p>
         <div class="grid-3" style="margin-top:16px;">
-          <div class="sheet-panel"><h3>🎮 单品支持</h3><p>¥12 – ¥42 / $2.99–$7.99</p><a href="/games" data-nav class="btn btn-sm btn-blue">浏览作品</a></div>
-          <div class="sheet-panel"><h3>👑 全站合集支持</h3><p>¥98 / $14.99</p><button class="btn btn-sm btn-gold" onclick="alert('可在后台配置支付链接')">支持我们</button></div>
-          <div class="sheet-panel"><h3>📮 客服邮箱</h3><p>${esc(cfg.supportEmail || "support@wutongplay.top")}</p><a href="/support" data-nav class="btn btn-sm btn-outline">联系我们</a></div>
+          <div class="panel"><h3>单品支持</h3><p>¥12 – ¥42 / $2.99–$7.99</p><a href="/games" data-nav class="btn btn-sm btn-secondary">浏览作品</a></div>
+          <div class="panel"><h3>全站合集支持</h3><p>¥98 / $14.99</p><button class="btn btn-sm btn-primary" onclick="alert('可在后台配置支付链接')">支持我们</button></div>
+          <div class="panel"><h3>客服邮箱</h3><p>${esc(cfg.supportEmail || "support@wutongplay.top")}</p><a href="/support" data-nav class="btn btn-sm btn-outline">联系我们</a></div>
         </div>
       </div>
     </div>
@@ -901,12 +988,12 @@ function renderSupportPage() {
   document.getElementById("main-content").innerHTML = `
     <div class="container section-block">
       <div class="white-card" style="max-width:600px;">
-        <h1 style="margin-top:0;">📮 联系我们 (${esc(state.siteConfig.supportEmail)})</h1>
+        <h1 style="margin-top:0;">联系我们 (${esc(state.siteConfig.supportEmail)})</h1>
         <form id="support-form" style="display:flex;flex-direction:column;gap:10px;">
           <input class="input-field" name="name" placeholder="您的称呼" required />
           <input class="input-field" name="email" type="email" placeholder="联系邮箱" required />
           <textarea class="input-field" name="message" rows="4" placeholder="请描述您的问题或建议..." required></textarea>
-          <button class="btn btn-blue" type="submit">提交留言</button>
+          <button class="btn btn-primary" type="submit">提交留言</button>
         </form>
       </div>
     </div>
@@ -929,10 +1016,10 @@ function renderAuthPage(mode) {
   document.getElementById("main-content").innerHTML = `
     <div class="container section-block" style="max-width:440px;">
       <div class="white-card">
-        <h1 style="margin-top:0;">${mode === "register" ? "👤 注册入社" : "🔑 社员登录"}</h1>
+        <h1 style="margin-top:0;">${mode === "register" ? "注册入社" : "社员登录"}</h1>
         <form id="auth-page-form" style="display:flex;flex-direction:column;gap:10px;">
           ${mode === "register" ? `<input class="input-field" name="username" placeholder="用户名 (3-24位)" required /><input class="input-field" name="nickname" placeholder="昵称" required /><input class="input-field" name="email" type="email" placeholder="邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码 (至少6位)" required />` : `<input class="input-field" name="account" placeholder="用户名或邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码" required />`}
-          <button class="btn btn-gold" type="submit">${mode === "register" ? "注册并登录" : "登录"}</button>
+          <button class="btn btn-primary" type="submit">${mode === "register" ? "注册并登录" : "登录"}</button>
         </form>
       </div>
     </div>
@@ -950,49 +1037,427 @@ function renderAuthPage(mode) {
 }
 
 async function renderProfilePage(publicUsername = null) {
-  const isSelf = !publicUsername;
-  if (isSelf && !state.user) return navigate("/login");
-  const data = isSelf ? await api("/api/auth/me") : await api(`/api/users/${publicUsername}`);
+  const isSelf = !publicUsername || (state.user && state.user.username === publicUsername);
+  if (!publicUsername && !state.user) return navigate("/login");
+  const data = !publicUsername ? await api("/api/auth/me") : await api(`/api/users/${publicUsername}`);
   const u = data.user;
   let badges = [];
   try { badges = JSON.parse(u.badges_json || "[]"); } catch {}
+  const winRate = u.matches_count > 0 ? Math.round((u.wins_count / u.matches_count) * 100) : 0;
+  const maxGameSec = Math.max(1, ...(data.gameStats || []).map((g) => g.total_sec));
+  let activeTab = "records";
 
-  document.getElementById("main-content").innerHTML = `
-    <div class="container section-block">
-      <div class="white-card theme-${esc(u.profile_theme || "twilight_city")}" style="margin-bottom:18px;padding:24px;">
-        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
-          ${avatarHtml(u, 76)}
-          <div>
-            <h1 style="margin:0;">${esc(u.nickname)} <span class="title-chip">${esc(u.equipped_title || "社员")}</span></h1>
-            <div>@${esc(u.username)} · 积分 ${u.points} · 印记 ${badges.length}/10</div>
-            <p style="margin:6px 0 0;">${esc(u.bio)}</p>
+  function drawProfile() {
+    document.getElementById("main-content").innerHTML = `
+      <div class="container section-block">
+        <div class="profile-hero theme-${esc(u.profile_theme || "twilight_city")}">
+          <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+            ${avatarHtml(u, 82)}
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h1 style="margin:0;font-size:24px;">${esc(u.nickname)}</h1>
+                <span class="title-chip">${esc(u.equipped_title || "见习小侦探")}</span>
+                <span style="font-family:var(--font-mono);font-size:12px;background:rgba(255,255,255,0.2);padding:2px 8px;border-radius:4px;">Lv.${u.level || 1} · UID ${u.uid_code || 100000 + u.id}</span>
+              </div>
+              <div style="font-size:13px;opacity:0.9;margin-top:4px;">@${esc(u.username)} · ${esc(u.guild_name || "贝克街推理社")}</div>
+              <p style="margin:6px 0 0;font-size:13.5px;opacity:0.95;">${esc(u.signature || u.bio)}</p>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-sm btn-primary" id="btn-send-flower">${svgIcon("flower", 14)} 送一朵花 (+10魅力)</button>
+            <button class="btn btn-sm btn-outline" id="btn-copy-profile">${svgIcon("copy", 14)} 复制主页</button>
+            ${isSelf ? `<button class="btn btn-sm btn-outline" id="btn-logout-user">${svgIcon("logout", 14)} 退出登录</button>` : ""}
           </div>
         </div>
+
+        <div class="profile-kpi-strip">
+          <div class="kpi-card">
+            <div class="kpi-label">${svgIcon("trophy", 14)} 推理积分</div>
+            <div class="kpi-val">${u.points}</div>
+            <div class="kpi-sub">积分榜 第 ${u.rank_points || 1} 名</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">${svgIcon("clock", 14)} 累计游玩时长</div>
+            <div class="kpi-val">${formatPlaytime(u.playtime_seconds)}</div>
+            <div class="kpi-sub">共 ${u.matches_count || 0} 局 · 时长榜 第 ${u.rank_playtime || 1} 名</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">${svgIcon("flower", 14)} 魅力人气</div>
+            <div class="kpi-val">${u.charm || 0}</div>
+            <div class="kpi-sub">空间访问 ${u.profile_views || 0} · 魅力榜 第 ${u.rank_charm || 1} 名</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">${svgIcon("seal", 14)} 印记与胜率</div>
+            <div class="kpi-val">${badges.length}/10</div>
+            <div class="kpi-sub">胜率 ${winRate}% (${u.wins_count || 0} 胜)</div>
+          </div>
+        </div>
+
+        <div class="forum-main-grid">
+          <div class="main-col">
+            <div class="panel">
+              <div class="tab-bar">
+                <div class="tab-pills">
+                  <button class="tab-pill ${activeTab === "records" ? "active" : ""}" data-ptab="records">战绩与游玩时长</button>
+                  <button class="tab-pill ${activeTab === "seals" ? "active" : ""}" data-ptab="seals">印记与荣誉</button>
+                  <button class="tab-pill ${activeTab === "activity" ? "active" : ""}" data-ptab="activity">动态与帖子</button>
+                  <button class="tab-pill ${activeTab === "guestbook" ? "active" : ""}" data-ptab="guestbook">空间留言板 (${(data.guestbook || []).length})</button>
+                  ${isSelf ? `<button class="tab-pill ${activeTab === "settings" ? "active" : ""}" data-ptab="settings">装扮与设置</button>` : ""}
+                </div>
+              </div>
+              <div id="profile-tab-body" style="padding-top:10px;"></div>
+            </div>
+          </div>
+
+          <aside class="side-col">
+            <div class="panel">
+              <div class="panel-head"><h3 class="panel-title">社员档案</h3></div>
+              <div style="font-size:13px;display:flex;flex-direction:column;gap:8px;color:var(--ink-soft);">
+                <div><strong>UID：</strong><span style="font-family:var(--font-mono);">${u.uid_code || 100000 + u.id}</span></div>
+                <div><strong>所属社团：</strong>${esc(u.guild_name || "贝克街推理社")}</div>
+                <div><strong>挚友 / 搭档：</strong>${esc(u.partner_name || "暂无")}</div>
+                <div><strong>性别 / 生日：</strong>${esc(u.gender || "保密")} ${u.birthday ? `· ${esc(u.birthday)}` : ""}</div>
+                <div><strong>兴趣标签：</strong>${esc(u.favorite_tags || "推理派对, 独立游戏")}</div>
+                <div><strong>简介：</strong>${esc(u.bio)}</div>
+                <div><strong>入社时间：</strong>${esc((u.created_at || "").slice(0, 10))}</div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <h3 class="panel-title">最近访客</h3>
+                <a href="/rankings" data-nav class="panel-more">排行榜 ${svgIcon("arrowRight", 13)}</a>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${(data.visitors || []).length
+                  ? (data.visitors || []).map((v) => `<a href="/user/${esc(v.username)}" data-nav class="visitor-chip">${avatarHtml(v, 20)} <span>${esc(v.nickname)}</span></a>`).join("")
+                  : `<span style="font-size:12.5px;color:var(--ink-muted);">暂无访客记录</span>`}
+              </div>
+            </div>
+          </aside>
+        </div>
       </div>
-      <div class="grid-2">
-        ${isSelf ? `<div class="white-card"><h3 style="margin-top:0;">✨ 个人简介与安全</h3><form id="profile-form" style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;"><input class="input-field" name="nickname" value="${esc(u.nickname)}" /><textarea class="input-field" name="bio" rows="2">${esc(u.bio)}</textarea><button class="btn btn-blue" type="submit">保存资料</button></form><hr style="border:none;border-top:1px dashed var(--border-ink);margin:12px 0;" /><h4 style="margin:0 0 8px;">🔐 修改密码</h4><form id="pw-change-form" style="display:flex;flex-direction:column;gap:8px;"><input class="input-field" name="currentPassword" type="password" placeholder="当前密码" required /><input class="input-field" name="newPassword" type="password" placeholder="新密码 (至少8位)" required /><button class="btn btn-gold btn-sm" type="submit">更新密码</button></form></div>` : ""}
-        <div class="white-card"><h3 style="margin-top:0;">📝 发布过的帖子 (${data.posts.length})</h3>${data.posts.map((p) => `<div class="post-row" data-open-post="${p.id}">${esc(p.title)}</div>`).join("")}</div>
-      </div>
-    </div>
-  `;
-  document.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
-  if (isSelf) {
-    document.getElementById("profile-form").onsubmit = async (e) => {
-      e.preventDefault();
-      const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
-      state.user = res.user;
-      toast("已保存！");
-      renderProfilePage();
+    `;
+
+    document.getElementById("btn-send-flower").onclick = async () => {
+      if (!state.user) return navigate("/login");
+      const res = await api(`/api/users/${u.username}/gift`, { method: "POST", body: JSON.stringify({ gift_type: "flower" }) });
+      u.charm = res.charm;
+      toast(`已向 ${u.nickname} 送出一朵花，魅力 +10！`);
+      renderProfilePage(publicUsername);
     };
-    document.getElementById("pw-change-form").onsubmit = async (e) => {
-      e.preventDefault();
-      try {
-        await api("/api/auth/change-password", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
-        toast("密码修改成功！");
-        e.target.reset();
-      } catch (err) { toast(err.message); }
+    document.getElementById("btn-copy-profile").onclick = () => {
+      navigator.clipboard?.writeText(`${window.location.origin}/user/${u.username}`);
+      toast("主页链接已复制到剪贴板");
     };
+    const logoutBtn = document.getElementById("btn-logout-user");
+    if (logoutBtn) {
+      logoutBtn.onclick = async () => {
+        await api("/api/auth/logout", { method: "POST" });
+        state.user = null;
+        toast("已退出登录");
+        renderHeader();
+        navigate("/");
+      };
+    }
+
+    document.querySelectorAll("[data-ptab]").forEach((b) => (b.onclick = () => { activeTab = b.dataset.ptab; drawProfile(); }));
+    const body = document.getElementById("profile-tab-body");
+
+    if (activeTab === "records") {
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 style="margin:0;font-size:15.5px;">各游戏游玩时长与战绩</h3>
+          <a href="/arcade" data-nav class="btn btn-sm btn-secondary">${svgIcon("gamepad", 14)} 去游乐场刷战绩</a>
+        </div>
+        ${(data.gameStats || []).length
+          ? (data.gameStats || []).map((g) => {
+              const wr = g.matches > 0 ? Math.round((g.wins / g.matches) * 100) : 0;
+              const pct = Math.max(8, Math.round((g.total_sec / maxGameSec) * 100));
+              return `
+              <div style="padding:10px 0;border-bottom:1px solid #F0EAE2;">
+                <div style="display:flex;justify-content:space-between;font-size:13.5px;">
+                  <strong>${esc(g.game_title)}</strong>
+                  <span style="font-family:var(--font-mono);color:var(--ink-soft);">${formatPlaytime(g.total_sec)} · ${g.matches} 局 · 胜率 ${wr}% · 最高 ${g.best_score}</span>
+                </div>
+                <div class="playtime-bar-track"><div class="playtime-bar-fill" style="width:${pct}%;"></div></div>
+              </div>`;
+            }).join("")
+          : `<p style="color:var(--ink-muted);font-size:13.5px;">暂无游戏记录，快去 3D 展厅或游乐场玩一局吧！</p>`}
+
+        <h3 style="margin:18px 0 8px;font-size:15.5px;">最近对局记录</h3>
+        <div>
+          ${(data.recentMatches || []).length
+            ? (data.recentMatches || []).map((m) => `
+              <div class="match-row">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="res-tag res-${esc(m.result)}">${m.result === "win" ? "胜利" : m.result === "loss" ? "惜败" : "完成"}</span>
+                  <strong>${esc(m.game_title)}</strong>
+                  <span style="color:var(--ink-soft);font-size:12.5px;">${esc(m.detail_text)}</span>
+                </div>
+                <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);white-space:nowrap;">${m.score} 分 · ${formatPlaytime(m.duration_sec)}</span>
+              </div>`).join("")
+            : `<p style="color:var(--ink-muted);font-size:13.5px;">暂无对局流水。</p>`}
+        </div>
+      `;
+    } else if (activeTab === "seals") {
+      body.innerHTML = `
+        <h3 style="margin:0 0 10px;font-size:15.5px;">社员印记墙 (${badges.length}/10)</h3>
+        <div class="grid-2" style="gap:10px;margin-bottom:18px;">
+          ${state.badgesCatalog.map((b) => {
+            const has = badges.includes(b.id);
+            return `
+              <div style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:8px;background:${has ? "var(--blush)" : "var(--paper)"};opacity:${has ? 1 : 0.55};">
+                <span style="font-size:20px;">${b.icon}</span>
+                <div style="flex:1;">
+                  <div style="font-weight:700;font-size:13.5px;">${esc(b.name)} ${has ? svgIcon("check", 13) : svgIcon("lock", 13)}</div>
+                  <div style="font-size:12px;color:var(--ink-soft);">${esc(b.desc)}</div>
+                </div>
+              </div>`;
+          }).join("")}
+        </div>
+        <h3 style="margin:0 0 8px;font-size:15.5px;">个人高分榜</h3>
+        ${(data.scores || []).map((s) => `<div class="match-row"><strong>${esc(s.game_id)}</strong><span>${esc(s.detail_text)}</span><span style="font-family:var(--font-mono);font-weight:700;color:var(--accent);">${s.score} 分</span></div>`).join("") || `<p style="color:var(--ink-muted);font-size:13px;">暂无高分记录</p>`}
+      `;
+    } else if (activeTab === "activity") {
+      body.innerHTML = `
+        <h3 style="margin:0 0 8px;font-size:15.5px;">发布的帖子 (${(data.posts || []).length})</h3>
+        ${(data.posts || []).map((p) => `<div class="post-row" data-open-post="${p.id}"><div class="post-row-body"><div class="post-row-title">${esc(p.title)}</div><div class="post-row-meta"><span>${esc(p.created_at)}</span><span>${p.likes_count} 赞 · ${p.replies_count} 回复</span></div></div></div>`).join("") || `<p style="color:var(--ink-muted);font-size:13px;">暂无发帖</p>`}
+        <h3 style="margin:16px 0 8px;font-size:15.5px;">最近印迹 (${(data.footprints || []).length})</h3>
+        ${(data.footprints || []).map((f) => `<div class="fp-item"><div style="font-size:12px;color:var(--ink-muted);margin-bottom:3px;">${esc(stripEmoji(f.mood))} · ${esc(f.created_at)}</div><div>${renderRichContent(f.content, "text")}</div></div>`).join("") || `<p style="color:var(--ink-muted);font-size:13px;">暂无印迹</p>`}
+      `;
+      body.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
+    } else if (activeTab === "guestbook") {
+      body.innerHTML = `
+        <form id="gb-form" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+          <textarea class="input-field" id="gb-ta" name="content" rows="2" placeholder="${state.user ? `给 ${u.nickname} 留个言吧...` : "请先登录后留言"}" required></textarea>
+          <div class="composer-toolbar" style="justify-content:space-between;">
+            <button type="button" class="btn btn-sm btn-outline" id="btn-gb-stk">${svgIcon("smile", 14)} 表情包</button>
+            <button class="btn btn-sm btn-primary" type="submit">发布留言</button>
+          </div>
+        </form>
+        <div>
+          ${(data.guestbook || []).map((g) => `
+            <div class="fp-item">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  ${avatarHtml({ avatar_url: g.author_avatar, avatar_frame: g.author_frame }, 22)}
+                  <a href="/user/${esc(g.author_username)}" data-nav style="font-weight:700;font-size:13px;">${esc(g.author_name)}</a>
+                  ${g.gift_type ? `<span class="pin-tag">赠送了${g.gift_type === "flower" ? "小红花" : "红茶"}</span>` : ""}
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <small style="color:var(--ink-muted);">${esc(g.created_at)}</small>
+                  ${state.user && (state.user.id === u.id || state.user.id === g.author_id || state.user.role === "admin") ? `<button class="btn btn-sm btn-outline" data-del-gb="${g.id}" style="padding:2px 6px;">${svgIcon("trash", 12)}</button>` : ""}
+                </div>
+              </div>
+              <div style="font-size:13.5px;">${renderRichContent(g.content, "text")}</div>
+            </div>`).join("") || `<p style="color:var(--ink-muted);font-size:13px;">还没有人留言，来抢沙发吧！</p>`}
+        </div>
+      `;
+      mountStickerPopover(document.getElementById("btn-gb-stk"), document.getElementById("gb-ta"));
+      document.getElementById("gb-form").onsubmit = async (e) => {
+        e.preventDefault();
+        if (!state.user) return navigate("/login");
+        await api(`/api/users/${u.username}/guestbook`, { method: "POST", body: JSON.stringify({ content: new FormData(e.target).get("content") }) });
+        toast("留言已发布！");
+        renderProfilePage(publicUsername);
+      };
+      body.querySelectorAll("[data-del-gb]").forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/guestbook/${b.dataset.delGb}`, { method: "DELETE" });
+          toast("留言已删除");
+          renderProfilePage(publicUsername);
+        };
+      });
+    } else if (activeTab === "settings" && isSelf) {
+      let pickedAvatar = u.avatar_url || "/assets/kawaii/roles/role_1.png";
+      let pickedFrame = u.avatar_frame || "starlight";
+      let pickedTheme = u.profile_theme || "twilight_city";
+      body.innerHTML = `
+        <h3 style="margin:0 0 10px;font-size:15.5px;">选择社员形象</h3>
+        <div class="dressup-grid" style="margin-bottom:10px;">
+          ${(state.chibiRoles || []).map((r) => `
+            <div class="avatar-pick ${pickedAvatar === r.url ? "active" : ""}" data-pick-av="${esc(r.url)}">
+              <img src="${esc(r.url)}" alt="${esc(r.name)}" />
+              <span>${esc(r.name.split(" · ")[0])}</span>
+            </div>`).join("")}
+        </div>
+        <div style="margin-bottom:14px;">
+          <label class="upload-chip">${svgIcon("image", 14)} 上传自定义头像 <input type="file" id="custom-av-file" accept="image/*" style="display:none;" /></label>
+        </div>
+
+        <form id="profile-form" style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
+          <div class="grid-2" style="gap:10px;">
+            <label style="font-size:12.5px;">昵称 <input class="input-field" name="nickname" value="${esc(u.nickname)}" /></label>
+            <label style="font-size:12.5px;">佩戴称号
+              <select class="input-field" name="equipped_title">
+                ${(state.titlesCatalog || ["见习小侦探", "王牌推理官", "创世馆长"]).map((t) => `<option value="${esc(t)}" ${u.equipped_title === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
+              </select>
+            </label>
+            <label style="font-size:12.5px;">头像框
+              <select class="input-field" name="avatar_frame" id="sel-frame">
+                ${(state.framesCatalog || []).map((f) => `<option value="${esc(f.id)}" ${pickedFrame === f.id ? "selected" : ""}>${esc(f.name)}</option>`).join("")}
+              </select>
+            </label>
+            <label style="font-size:12.5px;">主页主题
+              <select class="input-field" name="profile_theme" id="sel-theme">
+                ${(state.themesCatalog || []).map((t) => `<option value="${esc(t.id)}" ${pickedTheme === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}
+              </select>
+            </label>
+            <label style="font-size:12.5px;">所属社团 <input class="input-field" name="guild_name" value="${esc(u.guild_name || "贝克街推理社")}" /></label>
+            <label style="font-size:12.5px;">挚友 / 搭档 <input class="input-field" name="partner_name" value="${esc(u.partner_name || "")}" placeholder="可选" /></label>
+            <label style="font-size:12.5px;">性别
+              <select class="input-field" name="gender">
+                ${["保密", "男", "女"].map((g) => `<option value="${g}" ${(u.gender || "保密") === g ? "selected" : ""}>${g}</option>`).join("")}
+              </select>
+            </label>
+            <label style="font-size:12.5px;">生日 <input class="input-field" name="birthday" value="${esc(u.birthday || "")}" placeholder="如 05-18" /></label>
+          </div>
+          <label style="font-size:12.5px;">个性签名 <input class="input-field" name="signature" value="${esc(u.signature || "")}" /></label>
+          <label style="font-size:12.5px;">兴趣标签 <input class="input-field" name="favorite_tags" value="${esc(u.favorite_tags || "")}" /></label>
+          <label style="font-size:12.5px;">个人简介 <textarea class="input-field" name="bio" rows="2">${esc(u.bio || "")}</textarea></label>
+          <button class="btn btn-primary" type="submit" style="align-self:flex-start;">保存档案与装扮</button>
+        </form>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+        <h4 style="margin:0 0 8px;">修改密码</h4>
+        <form id="pw-change-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input class="input-field" name="currentPassword" type="password" placeholder="当前密码" required style="flex:1;min-width:150px;" />
+          <input class="input-field" name="newPassword" type="password" placeholder="新密码 (至少8位)" required style="flex:1;min-width:150px;" />
+          <button class="btn btn-outline btn-sm" type="submit">更新密码</button>
+        </form>
+      `;
+      body.querySelectorAll("[data-pick-av]").forEach((el) => {
+        el.onclick = () => {
+          pickedAvatar = el.dataset.pickAv;
+          body.querySelectorAll("[data-pick-av]").forEach((x) => x.classList.remove("active"));
+          el.classList.add("active");
+        };
+      });
+      document.getElementById("custom-av-file").onchange = async (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        pickedAvatar = await uploadImageFile(f);
+        toast("头像已上传，点击「保存档案与装扮」生效");
+      };
+      document.getElementById("profile-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const payload = { ...Object.fromEntries(new FormData(e.target)), avatar_url: pickedAvatar };
+        const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(payload) });
+        state.user = res.user;
+        toast("档案与装扮已保存！");
+        renderHeader();
+        renderProfilePage();
+      };
+      document.getElementById("pw-change-form").onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await api("/api/auth/change-password", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+          toast("密码修改成功！");
+          e.target.reset();
+        } catch (err) { toast(err.message); }
+      };
+    }
   }
+  drawProfile();
+}
+
+async function renderRankingsPage() {
+  const data = await api("/api/rankings");
+  let activeTab = "points";
+  let scoreGameFilter = "";
+
+  function draw() {
+    const boards = {
+      points: { title: "积分总榜", list: data.pointsBoard || [], unit: (u) => `${u.points} 分` },
+      playtime: { title: "游玩时长榜", list: data.playtimeBoard || [], unit: (u) => formatPlaytime(u.playtime_seconds) },
+      charm: { title: "魅力人气榜", list: data.charmBoard || [], unit: (u) => `${u.charm || 0} 魅力` },
+      activity: { title: "印记活跃榜", list: data.activityBoard || [], unit: (u) => `${u.posts_count || 0} 帖 · ${u.footprints_count || 0} 印迹` },
+    };
+
+    const cur = boards[activeTab];
+    const filteredScores = scoreGameFilter
+      ? (data.scoreBoards || []).filter((s) => s.game_id === scoreGameFilter)
+      : (data.scoreBoards || []);
+
+    document.getElementById("main-content").innerHTML = `
+      <div class="container section-block">
+        <div class="panel" style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h1 style="margin:0;font-size:20px;display:flex;align-items:center;gap:8px;">${svgIcon("trophy", 20)} 社区排行榜与荣誉殿堂</h1>
+            ${data.myRanks
+              ? `<p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">我的当前排名：积分榜 #${data.myRanks.points} · 时长榜 #${data.myRanks.playtime} · 魅力榜 #${data.myRanks.charm}</p>`
+              : `<p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">点击任意社员可查看其推理档案、游玩时长与空间留言</p>`}
+          </div>
+          <div class="tab-pills">
+            <button class="tab-pill ${activeTab === "points" ? "active" : ""}" data-rtab="points">积分总榜</button>
+            <button class="tab-pill ${activeTab === "playtime" ? "active" : ""}" data-rtab="playtime">游玩时长榜</button>
+            <button class="tab-pill ${activeTab === "charm" ? "active" : ""}" data-rtab="charm">魅力人气榜</button>
+            <button class="tab-pill ${activeTab === "scores" ? "active" : ""}" data-rtab="scores">游戏高分榜</button>
+            <button class="tab-pill ${activeTab === "activity" ? "active" : ""}" data-rtab="activity">印记活跃榜</button>
+          </div>
+        </div>
+
+        ${
+          activeTab !== "scores"
+            ? `
+          <div class="podium-grid">
+            ${cur.list.slice(0, 3).map((u, idx) => `
+              <div class="podium-card podium-${idx + 1}" data-open-user="${esc(u.username)}">
+                <div style="font-family:var(--font-mono);font-weight:800;font-size:13px;color:var(--ink-muted);margin-bottom:8px;">NO.${idx + 1}</div>
+                ${avatarHtml(u, 56)}
+                <div style="font-weight:700;font-size:15px;margin-top:8px;">${esc(u.nickname)}</div>
+                <div style="margin:4px 0;"><span class="title-chip">${esc(u.equipped_title || "社员")}</span></div>
+                <div style="font-family:var(--font-mono);font-weight:800;color:var(--accent);font-size:16px;margin-top:6px;">${cur.unit(u)}</div>
+              </div>`).join("")}
+          </div>
+          <div class="panel">
+            <table class="rank-table">
+              <thead><tr><th>排名</th><th>社员</th><th>社团 / 称号</th><th>场次与胜率</th><th style="text-align:right;">${cur.title}</th></tr></thead>
+              <tbody>
+                ${cur.list.map((u, idx) => {
+                  const wr = u.matches_count > 0 ? Math.round((u.wins_count / u.matches_count) * 100) : 0;
+                  return `
+                  <tr style="cursor:pointer;" data-open-user="${esc(u.username)}">
+                    <td class="rank-num ${idx < 3 ? `top${idx + 1}` : ""}">#${idx + 1}</td>
+                    <td><div style="display:flex;align-items:center;gap:8px;">${avatarHtml(u, 30)} <strong>${esc(u.nickname)}</strong></div></td>
+                    <td><span style="color:var(--ink-soft);font-size:12.5px;">${esc(u.guild_name || "贝克街推理社")}</span> · <span class="title-chip">${esc(u.equipped_title || "社员")}</span></td>
+                    <td style="font-family:var(--font-mono);font-size:12.5px;color:var(--ink-soft);">${u.matches_count || 0} 局 · ${wr}%</td>
+                    <td style="text-align:right;font-family:var(--font-mono);font-weight:700;color:var(--accent);">${cur.unit(u)}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>`
+            : `
+          <div class="panel">
+            <div class="tab-pills" style="margin-bottom:12px;">
+              <button class="tab-pill ${scoreGameFilter === "" ? "active" : ""}" data-sg="">全部游戏</button>
+              ${BUILTIN_GAMES.map((g) => `<button class="tab-pill ${scoreGameFilter === g.id ? "active" : ""}" data-sg="${g.id}">${esc(g.title.split("：")[0])}</button>`).join("")}
+            </div>
+            <table class="rank-table">
+              <thead><tr><th>排名</th><th>玩家</th><th>游戏</th><th>战绩详情</th><th style="text-align:right;">得分</th></tr></thead>
+              <tbody>
+                ${filteredScores.map((s, idx) => `
+                  <tr ${s.username ? `style="cursor:pointer;" data-open-user="${esc(s.username)}"` : ""}>
+                    <td class="rank-num ${idx < 3 ? `top${idx + 1}` : ""}">#${idx + 1}</td>
+                    <td><div style="display:flex;align-items:center;gap:8px;">${s.avatar_url ? avatarHtml(s, 26) : ""}<strong>${esc(s.player_name)}</strong></div></td>
+                    <td>${esc(s.game_id)}</td>
+                    <td style="color:var(--ink-soft);font-size:12.5px;">${esc(s.detail_text)}</td>
+                    <td style="text-align:right;font-family:var(--font-mono);font-weight:700;color:var(--accent);">${s.score}</td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>`
+        }
+      </div>
+    `;
+
+    document.querySelectorAll("[data-rtab]").forEach((b) => (b.onclick = () => { activeTab = b.dataset.rtab; draw(); }));
+    document.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = () => { scoreGameFilter = b.dataset.sg; draw(); }));
+    document.querySelectorAll("[data-open-user]").forEach((el) => (el.onclick = () => navigate(`/user/${el.dataset.openUser}`)));
+  }
+  draw();
 }
 
 function renderRoute() {
@@ -1004,6 +1469,7 @@ function renderRoute() {
   if (p === "/vrc") return renderVrcPage();
   if (p === "/arcade" || p === "/play" || p === "/3d") return renderArcadePage();
   if (p === "/games") return renderGamesPage();
+  if (p === "/rankings") return renderRankingsPage();
   const gm = p.match(/^\/games\/([^/]+)$/);
   if (gm) return renderGameDetailPage(gm[1]);
   if (p === "/forum") return renderForumPage();
@@ -1052,6 +1518,8 @@ async function init() {
     badgesCatalog: boot.badgesCatalog || [],
     framesCatalog: boot.framesCatalog || [],
     themesCatalog: boot.themesCatalog || [],
+    titlesCatalog: boot.titlesCatalog || [],
+    miniRankings: boot.miniRankings || { points: [], playtime: [], charm: [] },
     games: gamesRes.games,
   });
   renderRoute();

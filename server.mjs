@@ -12,6 +12,7 @@ import {
   FRAME_CATALOG,
   THEME_CATALOG,
   CHIBI_ROLES,
+  TITLE_CATALOG,
 } from "./src/db.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -46,7 +47,7 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, last_login_at, created_at`;
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, last_login_at, created_at`;
 
 function readSiteConfig() {
   try {
@@ -124,7 +125,9 @@ function getSessionUser(req) {
     .prepare(
       `SELECT u.id, u.username, u.email, u.nickname, u.avatar_emoji, u.avatar_bg, u.avatar_url,
               u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
-              u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points, u.last_login_at, u.created_at
+              u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points,
+              u.charm, u.profile_views, u.gender, u.birthday, u.guild_name, u.partner_name,
+              u.playtime_seconds, u.wins_count, u.matches_count, u.last_login_at, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`
@@ -287,6 +290,7 @@ function renderIndexWithMeta(pathname) {
     "/footprints": { title: `印迹广场与印记图鉴 - ${cfg.siteName}`, desc: "社员动态、每日打卡与印记收集" },
     "/vrc": { title: `VRChat 地图馆 - ${cfg.siteName}`, desc: "自制 VRChat 世界链接与 360° 全景预览" },
     "/arcade": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场、3D 世界画廊与休闲推理小游戏" },
+    "/rankings": { title: `社区排行榜与荣誉殿堂 - ${cfg.siteName}`, desc: "推理积分榜、游玩时长榜、魅力人气榜与游戏高分榜" },
     "/3d": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场与 3D 世界画廊" },
     "/admin": { title: `管理员后台 - ${cfg.siteName}`, desc: "账号管理、内容审核与站点配置" },
     "/profile": { title: `个人中心 - ${cfg.siteName}`, desc: "个人简介、萌系装扮与印记" },
@@ -347,7 +351,7 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === "/sitemap.xml" && method === "GET") {
       const base = "https://wutongplay.top";
-      const staticPaths = ["/", "/footprints", "/forum", "/vrc", "/arcade", "/games", "/support", "/store", "/legal/terms", "/legal/privacy", "/legal/refund"];
+      const staticPaths = ["/", "/footprints", "/forum", "/vrc", "/arcade", "/games", "/rankings", "/support", "/store", "/legal/terms", "/legal/privacy", "/legal/refund"];
       const gamePaths = readGamesWithOverrides().map((g) => `/games/${g.slug}`);
       const postPaths = db.prepare("SELECT id FROM forum_posts ORDER BY id DESC LIMIT 100").all().map((p) => `/forum/${p.id}`);
       const userPaths = db.prepare("SELECT username FROM users LIMIT 50").all().map((u) => `/user/${u.username}`);
@@ -435,6 +439,12 @@ const server = http.createServer(async (req, res) => {
         badgesCatalog: BADGE_CATALOG,
         framesCatalog: FRAME_CATALOG,
         themesCatalog: THEME_CATALOG,
+        titlesCatalog: TITLE_CATALOG,
+        miniRankings: {
+          points: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, points FROM users WHERE status = 'active' ORDER BY points DESC LIMIT 5").all(),
+          playtime: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, playtime_seconds FROM users WHERE status = 'active' ORDER BY playtime_seconds DESC LIMIT 5").all(),
+          charm: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, charm FROM users WHERE status = 'active' ORDER BY charm DESC LIMIT 5").all(),
+        },
       });
     }
 
@@ -531,19 +541,65 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
+function buildUserProfilePayload(targetId) {
+  const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(targetId);
+  if (!user) return null;
+  const level = Math.max(1, Math.floor(Math.sqrt(Math.max(0, user.points) / 40)) + 1);
+  const next_level_points = level * level * 40;
+  const rank_points = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND points > ?").get(user.points).c;
+  const rank_playtime = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND playtime_seconds > ?").get(user.playtime_seconds || 0).c;
+  const rank_charm = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND charm > ?").get(user.charm || 0).c;
+
+  const gameStats = db.prepare(
+    `SELECT game_id, game_title, SUM(duration_sec) AS total_sec, COUNT(*) AS matches,
+            SUM(CASE WHEN result = 'win' THEN 1 ELSE 0 END) AS wins,
+            MAX(score) AS best_score, MAX(created_at) AS last_played
+     FROM game_play_sessions WHERE user_id = ? GROUP BY game_id ORDER BY total_sec DESC`
+  ).all(targetId);
+  const recentMatches = db.prepare(
+    "SELECT id, game_id, game_title, duration_sec, score, result, detail_text, created_at FROM game_play_sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 15"
+  ).all(targetId);
+  const scores = db.prepare(
+    "SELECT game_id, score, detail_text, created_at FROM game_scores WHERE user_id = ? ORDER BY score DESC LIMIT 10"
+  ).all(targetId);
+  const posts = db.prepare(
+    "SELECT id, board_slug, title, likes_count, replies_count, created_at FROM forum_posts WHERE author_id = ? ORDER BY created_at DESC LIMIT 15"
+  ).all(targetId);
+  const footprints = db.prepare(
+    "SELECT id, mood, content, image_url, location_tag, likes_count, replies_count, created_at FROM footprints WHERE user_id = ? ORDER BY created_at DESC LIMIT 12"
+  ).all(targetId);
+  const reviews = db.prepare(
+    "SELECT id, game_slug, rating, content, created_at FROM game_reviews WHERE user_id = ? ORDER BY created_at DESC LIMIT 12"
+  ).all(targetId);
+  const guestbook = db.prepare(
+    `SELECT g.id, g.profile_user_id, g.author_id, g.content, g.gift_type, g.created_at,
+            u.username AS author_username, u.nickname AS author_name, u.avatar_url AS author_avatar, u.avatar_frame AS author_frame
+     FROM profile_guestbook g JOIN users u ON u.id = g.author_id
+     WHERE g.profile_user_id = ? ORDER BY g.created_at DESC LIMIT 20`
+  ).all(targetId);
+  const visitors = db.prepare(
+    `SELECT v.visitor_id, v.visited_at, u.username, u.nickname, u.avatar_url, u.avatar_frame
+     FROM profile_visitors v JOIN users u ON u.id = v.visitor_id
+     WHERE v.profile_user_id = ? ORDER BY v.visited_at DESC LIMIT 8`
+  ).all(targetId);
+
+  return {
+    user: { ...user, uid_code: 100000 + user.id, level, next_level_points, rank_points, rank_playtime, rank_charm },
+    gameStats,
+    recentMatches,
+    scores,
+    posts,
+    footprints,
+    reviews,
+    guestbook,
+    visitors,
+  };
+}
+
     if (pathname === "/api/auth/me" && method === "GET") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "未登录" });
-      const posts = db
-        .prepare("SELECT id, board_slug, title, likes_count, replies_count, created_at FROM forum_posts WHERE author_id = ? ORDER BY created_at DESC LIMIT 20")
-        .all(user.id);
-      const reviews = db
-        .prepare("SELECT id, game_slug, rating, content, created_at FROM game_reviews WHERE user_id = ? ORDER BY created_at DESC LIMIT 20")
-        .all(user.id);
-      const scores = db
-        .prepare("SELECT game_id, score, detail_text, created_at FROM game_scores WHERE user_id = ? ORDER BY score DESC LIMIT 10")
-        .all(user.id);
-      return sendJson(res, 200, { user, posts, reviews, scores });
+      return sendJson(res, 200, buildUserProfilePayload(user.id));
     }
 
     if (pathname === "/api/auth/profile" && method === "PATCH") {
@@ -559,37 +615,76 @@ const server = http.createServer(async (req, res) => {
       const avatar_frame = String(body.avatar_frame ?? user.avatar_frame).trim().slice(0, 40);
       const profile_theme = String(body.profile_theme ?? user.profile_theme).trim().slice(0, 40);
       const equipped_title = String(body.equipped_title ?? user.equipped_title).trim().slice(0, 24);
+      const gender = String(body.gender ?? user.gender ?? "保密").trim().slice(0, 10);
+      const birthday = String(body.birthday ?? user.birthday ?? "").trim().slice(0, 20);
+      const guild_name = String(body.guild_name ?? user.guild_name ?? "贝克街推理社").trim().slice(0, 24);
+      const partner_name = String(body.partner_name ?? user.partner_name ?? "").trim().slice(0, 24);
 
       db.prepare(
         `UPDATE users SET nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
-         avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ? WHERE id = ?`
-      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, user.id);
+         avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ?,
+         gender = ?, birthday = ?, guild_name = ?, partner_name = ? WHERE id = ?`
+      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, user.id);
 
       const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
       return sendJson(res, 200, { user: updated });
     }
 
-    // Public User Profile
+    // Public User Profile, Gift & Guestbook
+    const userGiftMatch = pathname.match(/^\/api\/users\/([^/]+)\/gift$/);
+    if (userGiftMatch && method === "POST") {
+      const sender = getSessionUser(req);
+      if (!requireActivePoster(sender, res)) return;
+      const target = db.prepare("SELECT id, nickname, charm FROM users WHERE username = ?").get(userGiftMatch[1]);
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      const body = await readBody(req);
+      const gift_type = ["flower", "tea", "clover"].includes(body.gift_type) ? body.gift_type : "flower";
+      const note = String(body.note || (gift_type === "flower" ? "送你一朵小红花~" : "请你喝杯推理红茶~")).trim().slice(0, 160);
+      db.prepare("UPDATE users SET charm = charm + 10, points = points + 2 WHERE id = ?").run(target.id);
+      db.prepare("INSERT INTO profile_guestbook (profile_user_id, author_id, content, gift_type) VALUES (?, ?, ?, ?)").run(target.id, sender.id, note, gift_type);
+      const updated = db.prepare("SELECT charm FROM users WHERE id = ?").get(target.id);
+      return sendJson(res, 200, { ok: true, charm: updated.charm });
+    }
+
+    const userGbMatch = pathname.match(/^\/api\/users\/([^/]+)\/guestbook$/);
+    if (userGbMatch && method === "POST") {
+      const sender = getSessionUser(req);
+      if (!requireActivePoster(sender, res)) return;
+      const target = db.prepare("SELECT id FROM users WHERE username = ?").get(userGbMatch[1]);
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      const body = await readBody(req);
+      const content = String(body.content || "").trim().slice(0, 300);
+      if (content.length < 1) return sendJson(res, 400, { error: "留言内容不能为空" });
+      db.prepare("INSERT INTO profile_guestbook (profile_user_id, author_id, content, gift_type) VALUES (?, ?, ?, '')").run(target.id, sender.id, content);
+      return sendJson(res, 201, { ok: true });
+    }
+
+    const delGbMatch = pathname.match(/^\/api\/guestbook\/(\d+)$/);
+    if (delGbMatch && method === "DELETE") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const row = db.prepare("SELECT * FROM profile_guestbook WHERE id = ?").get(Number(delGbMatch[1]));
+      if (!row) return sendJson(res, 404, { error: "留言不存在" });
+      if (row.profile_user_id !== user.id && row.author_id !== user.id && user.role !== "admin") {
+        return sendJson(res, 403, { error: "无权删除该留言" });
+      }
+      db.prepare("DELETE FROM profile_guestbook WHERE id = ?").run(row.id);
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (pathname.startsWith("/api/users/") && method === "GET") {
       const uname = pathname.slice("/api/users/".length);
-      const target = db
-        .prepare(
-          `SELECT id, username, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme,
-                  signature, favorite_tags, social_link, badges_json, equipped_title, role, bio, points, created_at
-           FROM users WHERE username = ?`
-        )
-        .get(uname);
+      const target = db.prepare("SELECT id FROM users WHERE username = ?").get(uname);
       if (!target) return sendJson(res, 404, { error: "用户不存在" });
-      const posts = db
-        .prepare("SELECT id, board_slug, title, likes_count, replies_count, created_at FROM forum_posts WHERE author_id = ? ORDER BY created_at DESC LIMIT 12")
-        .all(target.id);
-      const reviews = db
-        .prepare("SELECT id, game_slug, rating, content, created_at FROM game_reviews WHERE user_id = ? ORDER BY created_at DESC LIMIT 12")
-        .all(target.id);
-      const scores = db
-        .prepare("SELECT game_id, score, detail_text, created_at FROM game_scores WHERE user_id = ? ORDER BY score DESC LIMIT 8")
-        .all(target.id);
-      return sendJson(res, 200, { user: target, posts, reviews, scores });
+      db.prepare("UPDATE users SET profile_views = profile_views + 1 WHERE id = ?").run(target.id);
+      const viewer = getSessionUser(req);
+      if (viewer && viewer.id !== target.id) {
+        db.prepare(
+          `INSERT INTO profile_visitors (profile_user_id, visitor_id, visited_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+           ON CONFLICT(profile_user_id, visitor_id) DO UPDATE SET visited_at = CURRENT_TIMESTAMP`
+        ).run(target.id, viewer.id);
+      }
+      return sendJson(res, 200, buildUserProfilePayload(target.id));
     }
 
     // 3. Image Upload
@@ -885,15 +980,71 @@ const server = http.createServer(async (req, res) => {
       const user = getSessionUser(req);
       const body = await readBody(req);
       const game_id = String(body.game_id || "").trim();
+      const game_title = String(body.game_title || game_id).trim().slice(0, 60);
       const score = Number(body.score || 0);
       const detail_text = String(body.detail_text || "").slice(0, 120);
+      const duration_sec = Math.min(3600, Math.max(0, Math.round(Number(body.duration_sec || 0))));
+      const result = ["win", "loss", "completed"].includes(body.result) ? body.result : (score >= 100 ? "win" : "completed");
       const player_name = user ? user.nickname : String(body.player_name || "匿名侦探").trim().slice(0, 20);
       if (!game_id || !Number.isFinite(score)) return sendJson(res, 400, { error: "无效成绩" });
       db.prepare("INSERT INTO game_scores (game_id, user_id, player_name, score, detail_text) VALUES (?, ?, ?, ?, ?)").run(
         game_id, user ? user.id : null, player_name, Math.round(score), detail_text
       );
-      if (user) db.prepare("UPDATE users SET points = points + 5 WHERE id = ?").run(user.id);
+      if (user) {
+        db.prepare("UPDATE users SET points = points + 5, matches_count = matches_count + 1, wins_count = wins_count + ?, playtime_seconds = playtime_seconds + ? WHERE id = ?").run(
+          result === "win" ? 1 : 0, duration_sec, user.id
+        );
+        db.prepare("INSERT INTO game_play_sessions (user_id, game_id, game_title, duration_sec, score, result, detail_text) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+          user.id, game_id, game_title, duration_sec, Math.round(score), result, detail_text
+        );
+        grantBadge(user.id, "arcade_ace");
+      }
       return sendJson(res, 201, { ok: true });
+    }
+
+    if (pathname === "/api/playtime/heartbeat" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 200, { ok: false });
+      const body = await readBody(req);
+      const game_id = String(body.game_id || "").trim().slice(0, 60);
+      const game_title = String(body.game_title || game_id).trim().slice(0, 60);
+      const delta_sec = Math.min(120, Math.max(5, Math.round(Number(body.delta_sec || 30))));
+      if (!game_id) return sendJson(res, 400, { error: "缺少游戏ID" });
+      db.prepare("UPDATE users SET playtime_seconds = playtime_seconds + ? WHERE id = ?").run(delta_sec, user.id);
+      const latest = db.prepare("SELECT id FROM game_play_sessions WHERE user_id = ? AND game_id = ? AND created_at > datetime('now', '-20 minutes') ORDER BY id DESC LIMIT 1").get(user.id, game_id);
+      if (latest) {
+        db.prepare("UPDATE game_play_sessions SET duration_sec = duration_sec + ? WHERE id = ?").run(delta_sec, latest.id);
+      } else {
+        db.prepare("INSERT INTO game_play_sessions (user_id, game_id, game_title, duration_sec, score, result, detail_text) VALUES (?, ?, ?, ?, 0, 'completed', '在线游玩')").run(
+          user.id, game_id, game_title, delta_sec
+        );
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/rankings" && method === "GET") {
+      const baseCols = `u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title,
+                        u.points, u.playtime_seconds, u.charm, u.wins_count, u.matches_count, u.badges_json, u.guild_name,
+                        (SELECT COUNT(*) FROM forum_posts p WHERE p.author_id = u.id) AS posts_count,
+                        (SELECT COUNT(*) FROM footprints f WHERE f.user_id = u.id) AS footprints_count`;
+      const pointsBoard = db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.points DESC LIMIT 20`).all();
+      const playtimeBoard = db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.playtime_seconds DESC LIMIT 20`).all();
+      const charmBoard = db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.charm DESC, u.profile_views DESC LIMIT 20`).all();
+      const activityBoard = db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY (posts_count * 5 + footprints_count * 3 + points / 20) DESC LIMIT 20`).all();
+      const scoreBoards = db.prepare(
+        `SELECT s.*, u.username, u.avatar_url, u.avatar_frame
+         FROM game_scores s LEFT JOIN users u ON u.id = s.user_id
+         ORDER BY s.score DESC LIMIT 40`
+      ).all();
+      const me = getSessionUser(req);
+      const myRanks = me
+        ? {
+            points: 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND points > ?").get(me.points).c,
+            playtime: 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND playtime_seconds > ?").get(me.playtime_seconds || 0).c,
+            charm: 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND charm > ?").get(me.charm || 0).c,
+          }
+        : null;
+      return sendJson(res, 200, { pointsBoard, playtimeBoard, charmBoard, activityBoard, scoreBoards, myRanks });
     }
 
     if (pathname === "/api/support" && method === "POST") {
@@ -1128,7 +1279,7 @@ const server = http.createServer(async (req, res) => {
       const info = db
         .prepare(
           `INSERT INTO users (username, email, password_hash, nickname, avatar_url, role, points, equipped_title, bio)
-           VALUES (?, ?, ?, ?, '/assets/kawaii/roles/role_1.svg', ?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?, '/assets/kawaii/roles/role_1.png', ?, ?, ?, ?)`
         )
         .run(username, email, hashPassword(password), nickname, role, points, equipped_title, bio);
       const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(info.lastInsertRowid);
