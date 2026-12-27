@@ -72,16 +72,16 @@ const MIME = {
   ".ogg": "video/ogg",
 };
 
-const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, last_login_at, created_at`;
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_device, last_login_at, created_at`;
 
 function readSiteConfig() {
   try {
     return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf-8"));
   } catch {
     return {
-      siteName: "梧桐推理游研社",
-      siteNameEn: "Wutong Deduction & Indie Arcade",
-      tagline: "独立游戏分发 · 在线推理派对 · 玩家交流社区",
+      siteName: "梧桐游研社",
+      siteNameEn: "Wutong Play Club",
+      tagline: "VRC 跑图与改模 · 同好论坛 · 印迹动态 · 自研 3D/2D 作品分享",
       domain: "yourdomain.com",
       supportEmail: "support@yourdomain.com",
       studioName: "梧桐独立游戏工作室",
@@ -152,7 +152,7 @@ function getSessionUser(req) {
               u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
               u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points,
               u.charm, u.profile_views, u.gender, u.birthday, u.guild_name, u.partner_name,
-              u.playtime_seconds, u.wins_count, u.matches_count, u.last_login_at, u.created_at
+              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_device, u.last_login_at, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`
@@ -336,7 +336,7 @@ function buildSsrBody(pathname, cfg) {
   const games = readGamesWithOverrides().slice(0, 8);
   return `
     <div class="container ssr-shell">
-      <h1>${escHtml(cfg.siteName)} - 推理同好论坛与自研游戏社区</h1>
+      <h1>${escHtml(cfg.siteName)} - VRC 与独立游戏同好社区</h1>
       <p>${escHtml(cfg.tagline)}</p>
       <nav><a href="/footprints">印迹广场</a><a href="/forum">论坛板块</a><a href="/vrc">VRChat 地图馆</a><a href="/arcade">3D与小游戏</a><a href="/games">全部作品</a></nav>
       <h2>最新论坛讨论</h2>
@@ -351,16 +351,16 @@ function renderIndexWithMeta(pathname) {
   const cfg = readSiteConfig();
   let html = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf-8");
   const routeMeta = {
-    "/": { title: `${cfg.siteName} - 推理同好论坛 · 印迹 · VRChat地图与3D游戏`, desc: cfg.tagline },
+    "/": { title: `${cfg.siteName} - VRC 跑图 · 同好论坛 · 印迹与 3D 作品`, desc: cfg.tagline },
     "/games": { title: `全部自研游戏库 - ${cfg.siteName}`, desc: "浏览并下载全系列 2D/3D 独立游戏" },
-    "/play": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "即点即玩网页推理与 3D WebGL 作品" },
-    "/forum": { title: `玩家推理社区论坛 - ${cfg.siteName}`, desc: "攻略评测、推理谜案与玩家交流" },
+    "/play": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "即点即玩网页小游戏与 3D WebGL 作品" },
+    "/forum": { title: `同好交流论坛 - ${cfg.siteName}`, desc: "VRC 跑图改模、攻略评测与玩家交流" },
     "/store": { title: `支持创作与作品合集 - ${cfg.siteName}`, desc: "单品支持、全站合集与独立开发支持" },
     "/support": { title: `联系我们 - ${cfg.siteName}`, desc: `客服邮箱 ${cfg.supportEmail}` },
     "/footprints": { title: `印迹广场与印记图鉴 - ${cfg.siteName}`, desc: "社员动态、每日打卡与印记收集" },
     "/vrc": { title: `VRChat 地图馆 - ${cfg.siteName}`, desc: "自制 VRChat 世界链接与 360° 全景预览" },
-    "/arcade": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场、3D 世界画廊与休闲推理小游戏" },
-    "/rankings": { title: `社区排行榜与荣誉殿堂 - ${cfg.siteName}`, desc: "推理积分榜、游玩时长榜、魅力人气榜与游戏高分榜" },
+    "/arcade": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场、3D 世界画廊与休闲小游戏" },
+    "/rankings": { title: `社区排行榜与荣誉殿堂 - ${cfg.siteName}`, desc: "社员积分榜、游玩时长榜、魅力人气榜与游戏高分榜" },
     "/messages": { title: `社员私信 - ${cfg.siteName}`, desc: "社员点对点私信交流" },
     "/3d": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场与 3D 世界画廊" },
     "/admin": { title: `管理员后台 - ${cfg.siteName}`, desc: "账号管理、内容审核与站点配置" },
@@ -390,7 +390,7 @@ function renderIndexWithMeta(pathname) {
 
   const seoHead = `
   <link rel="canonical" href="${escHtml(canonical)}" />
-  <meta name="keywords" content="梧桐推理游研社,wutongplay,推理学院,独立游戏,VRChat地图,3D网页游戏,推理论坛" />
+  <meta name="keywords" content="梧桐游研社,wutongplay,VRChat,VRC地图,VRC改模,独立游戏,3D网页游戏,同好论坛" />
   <meta property="og:title" content="${escHtml(routeMeta.title)}" />
   <meta property="og:description" content="${escHtml(routeMeta.desc)}" />
   <meta property="og:url" content="${escHtml(canonical)}" />
@@ -805,8 +805,12 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const equipped_title = String(body.equipped_title ?? user.equipped_title).trim().slice(0, 24);
       const gender = String(body.gender ?? user.gender ?? "保密").trim().slice(0, 10);
       const birthday = String(body.birthday ?? user.birthday ?? "").trim().slice(0, 20);
-      const guild_name = String(body.guild_name ?? user.guild_name ?? "贝克街推理社").trim().slice(0, 24);
+      const guild_name = String(body.guild_name ?? user.guild_name ?? "梧桐游研社").trim().slice(0, 24);
       const partner_name = String(body.partner_name ?? user.partner_name ?? "").trim().slice(0, 24);
+      const vrc_name = String(body.vrc_name ?? user.vrc_name ?? "").trim().slice(0, 40);
+      const vrc_rank = ["Visitor", "New User", "User", "Known User", "Trusted User"].includes(body.vrc_rank) ? body.vrc_rank : (user.vrc_rank || "User");
+      const vrc_status = ["Join Me", "Active", "Ask Me", "Do Not Disturb"].includes(body.vrc_status) ? body.vrc_status : (user.vrc_status || "Join Me");
+      const vrc_device = String(body.vrc_device ?? user.vrc_device ?? "PCVR").trim().slice(0, 24);
       const email = body.email !== undefined ? String(body.email).trim().toLowerCase().slice(0, 120) : user.email;
       if (!email.includes("@") || email.length < 5) return sendJson(res, 400, { error: "请输入有效邮箱地址" });
       const emailDup = db.prepare("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?").get(email, user.id);
@@ -815,8 +819,9 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       db.prepare(
         `UPDATE users SET nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
          avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ?,
-         gender = ?, birthday = ?, guild_name = ?, partner_name = ?, email = ? WHERE id = ?`
-      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, user.id);
+         gender = ?, birthday = ?, guild_name = ?, partner_name = ?, email = ?,
+         vrc_name = ?, vrc_rank = ?, vrc_status = ?, vrc_device = ? WHERE id = ?`
+      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, user.id);
 
       const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
       return sendJson(res, 200, { user: updated });
@@ -838,7 +843,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       }
       const body = await readBody(req);
       const gift_type = ["flower", "tea", "clover"].includes(body.gift_type) ? body.gift_type : "flower";
-      const note = String(body.note || (gift_type === "flower" ? "送你一朵小红花~" : "请你喝杯推理红茶~")).trim().slice(0, 160);
+      const note = String(body.note || (gift_type === "flower" ? "送你一朵小红花~" : "请你喝杯暖心红茶~")).trim().slice(0, 160);
       db.prepare("INSERT INTO user_gifts_log (sender_id, target_id, gift_type, created_at) VALUES (?, ?, ?, ?)").run(sender.id, target.id, gift_type, nowSec);
       db.prepare("UPDATE users SET charm = charm + 10, points = points + 2 WHERE id = ?").run(target.id);
       db.prepare("INSERT INTO profile_guestbook (profile_user_id, author_id, content, gift_type) VALUES (?, ?, ?, ?)").run(target.id, sender.id, note, gift_type);
@@ -1596,7 +1601,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const role = body.role === "admin" ? "admin" : "member";
       const points = Number(body.points ?? 100);
       const equipped_title = String(body.equipped_title || "见习小侦探").trim();
-      const bio = String(body.bio || "欢迎来到梧桐推理游研社").trim();
+      const bio = String(body.bio || "欢迎来到梧桐游研社").trim();
 
       if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) return sendJson(res, 400, { error: "用户名格式不合法" });
       if (!email.includes("@")) return sendJson(res, 400, { error: "邮箱格式不合法" });

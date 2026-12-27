@@ -13,12 +13,12 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 export const db = new DatabaseSync(path.join(DATA_DIR, "portal.db"));
 
 export const BADGE_CATALOG = [
-  { id: "newbie", name: "初入推理社", icon: "🐾", color: "#38bdf8", desc: "加入梧桐推理社" },
+  { id: "newbie", name: "初入社团", icon: "🐾", color: "#38bdf8", desc: "加入梧桐游研社" },
   { id: "checkin_1", name: "晨光打卡", icon: "☀️", color: "#f59e0b", desc: "完成每日签到" },
   { id: "footprint_1", name: "留下印迹", icon: "🪶", color: "#ec4899", desc: "发布第一条印迹动态" },
   { id: "poster_1", name: "笔耕不辍", icon: "✍️", color: "#8b5cf6", desc: "在论坛发表主题帖" },
-  { id: "detective", name: "王牌推理官", icon: "🔍", color: "#6366f1", desc: "参与推理谜案讨论" },
-  { id: "vrc_traveler", name: "VRC 异界旅人", icon: "🌐", color: "#0ea5e9", desc: "访问 VRChat 地图馆" },
+  { id: "detective", name: "脑洞达人", icon: "🔍", color: "#6366f1", desc: "参与脑洞与解谜讨论" },
+  { id: "vrc_traveler", name: "VRC 跑图旅人", icon: "🌐", color: "#0ea5e9", desc: "访问 VRChat 地图馆或360°全景" },
   { id: "explorer_3d", name: "3D 空间漫游者", icon: "🧊", color: "#14b8a6", desc: "体验 3D 展厅作品" },
   { id: "arcade_ace", name: "游乐场达人", icon: "🏆", color: "#10b981", desc: "在游乐场留下战绩" },
   { id: "reviewer", name: "细心鉴赏家", icon: "⭐", color: "#f97316", desc: "为自研作品撰写评价" },
@@ -34,7 +34,7 @@ export const FRAME_CATALOG = [
 ];
 
 export const THEME_CATALOG = [
-  { id: "twilight_city", name: "推理之都·暮色", css: "theme-twilight_city" },
+  { id: "twilight_city", name: "暮色之城", css: "theme-twilight_city" },
   { id: "sakura_cafe", name: "樱花甜品屋", css: "theme-sakura_cafe" },
   { id: "starlight_sea", name: "深海星光", css: "theme-starlight_sea" },
   { id: "golden_clock", name: "余烬金钟", css: "theme-golden_clock" },
@@ -42,7 +42,7 @@ export const THEME_CATALOG = [
 
 export const CHIBI_ROLES = [
   { id: "role_1", name: "戚风 · 猫耳侦探", role: "侦探", url: "/assets/kawaii/roles/role_1.png" },
-  { id: "role_2", name: "夏菲 · 学院警官", role: "警察", url: "/assets/kawaii/roles/role_2.png" },
+  { id: "role_2", name: "夏菲 · 巡逻警官", role: "警察", url: "/assets/kawaii/roles/role_2.png" },
   { id: "role_3", name: "伊莉丝 · 星象记录员", role: "占星师", url: "/assets/kawaii/roles/role_3.png" },
   { id: "role_4", name: "桔梗 · 谜案档案官", role: "档案官", url: "/assets/kawaii/roles/role_4.png" },
   { id: "role_5", name: "斯诺 · 极夜密码师", role: "密码师", url: "/assets/kawaii/roles/role_5.png" },
@@ -52,14 +52,14 @@ export const CHIBI_ROLES = [
 ];
 
 export const TITLE_CATALOG = [
-  "见习小侦探",
-  "王牌推理官",
-  "创世馆长",
+  "见习社员",
+  "VRC 地图建筑师",
+  "跑图摄影师",
+  "改模魔法师",
+  "镜前贴贴王",
+  "全追挂机党",
   "游乐场冠军",
-  "钟楼守夜人",
-  "印迹收藏家",
-  "VRC异界旅人",
-  "茶话会常客",
+  "创世馆长",
 ];
 
 db.exec(`
@@ -363,6 +363,10 @@ ensureColumn("users", "partner_name", "TEXT DEFAULT ''");
 ensureColumn("users", "playtime_seconds", "INTEGER DEFAULT 0");
 ensureColumn("users", "wins_count", "INTEGER DEFAULT 0");
 ensureColumn("users", "matches_count", "INTEGER DEFAULT 0");
+ensureColumn("users", "vrc_name", "TEXT DEFAULT ''");
+ensureColumn("users", "vrc_rank", "TEXT DEFAULT 'User'");
+ensureColumn("users", "vrc_status", "TEXT DEFAULT 'Join Me'");
+ensureColumn("users", "vrc_device", "TEXT DEFAULT 'PCVR'");
 
 ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");
 ensureColumn("forum_posts", "is_featured", "INTEGER DEFAULT 0");
@@ -649,7 +653,48 @@ seedDatabase();
   const dmCount = db.prepare("SELECT COUNT(*) AS c FROM direct_messages").get().c;
   if (dmCount === 0) {
     const insDm = db.prepare("INSERT INTO direct_messages (sender_id, receiver_id, content, is_read) VALUES (?, ?, ?, ?)");
-    insDm.run(lin.id, admin.id, "馆长好！新版个人主页和排行榜上线后超有推理学院那味了~", 0);
-    insDm.run(admin.id, lin.id, "谢谢支持！有新的推理谜案思路随时发私信或者发帖交流~", 1);
+    insDm.run(lin.id, admin.id, "馆长好！新版个人主页和排行榜上线后超有同好社区那味了~", 0);
+    insDm.run(admin.id, lin.id, "谢谢支持！有新的 VRC 跑图和游戏思路随时发私信或者发帖交流~", 1);
+  }
+})();
+
+(function migrateVrcAndCleanCopy() {
+  db.prepare("INSERT OR IGNORE INTO forum_boards (slug, name, description, icon, sort_order) VALUES (?, ?, ?, ?, ?)").run(
+    "vrc_avatar", "VRC 改模与拍照", "Avatar 改模、镜前合照、Unity/Blender 心得与晒图", "📷", 3
+  );
+  db.prepare("UPDATE forum_boards SET name = '站内公告' WHERE slug = 'announcements'").run();
+  db.prepare("UPDATE forum_boards SET name = 'VRC 地图与跑图', sort_order = 2 WHERE slug = 'vrc'").run();
+  db.prepare("UPDATE forum_boards SET name = '脑洞与解谜', description = '剧情复盘、逻辑谜题与玩家出题', sort_order = 6 WHERE slug = 'deduction'").run();
+
+  db.prepare("UPDATE users SET guild_name = '梧桐游研社' WHERE guild_name = '贝克街推理社'").run();
+  db.prepare("UPDATE users SET equipped_title = '跑图摄影师' WHERE equipped_title = '王牌推理官'").run();
+  db.prepare("UPDATE users SET favorite_tags = REPLACE(favorite_tags, '推理派对', 'VRChat跑图') WHERE favorite_tags LIKE '%推理派对%'").run();
+  db.prepare("UPDATE users SET bio = REPLACE(REPLACE(bio, '梧桐推理游研社', '梧桐游研社'), '推理派对', 'VRChat 世界与独立游戏') WHERE bio LIKE '%推理%'").run();
+
+  db.prepare("UPDATE users SET vrc_name = 'Wutong_Chiffon', vrc_rank = 'Trusted User', vrc_status = 'Join Me', vrc_device = 'PCVR · 全追' WHERE username = 'admin' AND (vrc_name IS NULL OR vrc_name = '')").run();
+  db.prepare("UPDATE users SET vrc_name = 'Lin_Baker', vrc_rank = 'Known User', vrc_status = 'Active', vrc_device = 'PCVR' WHERE username = 'detective_lin' AND (vrc_name IS NULL OR vrc_name = '')").run();
+  db.prepare("UPDATE users SET vrc_name = 'Momo_VRC', vrc_rank = 'User', vrc_status = 'Join Me', vrc_device = 'Quest / PC' WHERE username = 'arcade_momo' AND (vrc_name IS NULL OR vrc_name = '')").run();
+
+  db.prepare("UPDATE forum_posts SET title = REPLACE(REPLACE(title, '梧桐推理游研社', '梧桐游研社'), '【推理挑战】', '【谜案挑战】'), content = REPLACE(REPLACE(content, '推理交流社区', 'VRC 与独立游戏同好社区'), '《推理终端》', '《密码终端》') WHERE title LIKE '%推理%' OR content LIKE '%推理%'").run();
+  db.prepare("UPDATE footprints SET mood = 'VRC跑图' WHERE mood LIKE '%推理%'").run();
+  db.prepare("UPDATE footprints SET content = REPLACE(content, '推理脑洞', 'VRC 打卡和游戏脑洞') WHERE content LIKE '%推理%'").run();
+  db.prepare("UPDATE footprint_comments SET content = REPLACE(content, '以前逛推理学院的感觉', '老同好社区的温暖氛围') WHERE content LIKE '%推理学院%'").run();
+  db.prepare("UPDATE direct_messages SET content = REPLACE(REPLACE(content, '超有推理学院那味了', '超有同好社区那味了'), '推理谜案思路', 'VRC 跑图和游戏思路') WHERE content LIKE '%推理%'").run();
+  db.prepare("UPDATE game_play_sessions SET game_title = '密码终端：密匙破译' WHERE game_title = '推理终端：密匙破译'").run();
+
+  const vrcAvatarPosts = db.prepare("SELECT COUNT(*) AS c FROM forum_posts WHERE board_slug = 'vrc_avatar'").get().c;
+  if (vrcAvatarPosts === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    if (admin) {
+      db.prepare(
+        "INSERT INTO forum_posts (board_slug, author_id, title, content, tags, is_pinned, views, likes_count, replies_count) VALUES (?, ?, ?, ?, ?, 0, 86, 12, 0)"
+      ).run(
+        "vrc_avatar",
+        admin.id,
+        "【VRC 跑图打卡】温馨宿舍重建 360° 全景上线！欢迎来晒你的镜前合照",
+        "VRC 地图馆已经上线了《温馨宿舍重建》的 360° 全景预览，大家在 VRChat 里拍到的镜前合照、改模日常或者推荐的氛围地图都欢迎发在这个板块~",
+        "VRChat,跑图,镜前合照"
+      );
+    }
   }
 })();

@@ -29,7 +29,7 @@ export const BUILTIN_GAMES = [
   {
     id: "nightfall-deduction",
     title: "午夜庄园：谁是卧底",
-    tag: "推理解谜 · 致敬《推理学院》",
+    tag: "剧情解谜 · 庄园探案",
     desc: "3桩庄园谜案，6位嫌疑人各有不在场证明。排查线索矛盾，指认真凶！",
   },
   {
@@ -46,7 +46,7 @@ export const BUILTIN_GAMES = [
   },
   {
     id: "cipher-breaker",
-    title: "推理终端：密匙破译",
+    title: "密码终端：密匙破译",
     tag: "逻辑密码 · 脑力挑战",
     desc: "根据每轮的精确位置与数字提示，在 8 步内破译 4 位加密金库密码。",
   },
@@ -90,7 +90,7 @@ export function mountNightfall(container, onScore) {
             <h3 style="margin:0;color:#7dd3fc;">${c.title}</h3>
             <p style="margin:4px 0 0;font-size:13px;color:#cbd5e1;">${c.summary}</p>
           </div>
-          <div style="font-weight:800;color:#ffd43b;">当前推理积分: ${score}</div>
+          <div style="font-weight:800;color:#ffd43b;">当前积分: ${score}</div>
         </div>
         <div class="grid-2" style="gap:12px;">
           ${c.suspects
@@ -141,7 +141,7 @@ export function mountNightfall(container, onScore) {
             container.innerHTML = `
               <div class="arcade-stage" style="text-align:center;padding:36px;">
                 <h2 style="color:#ffd43b;">🏆 全案告破！</h2>
-                <p>你成功识破所有谎言，最终推理积分：<strong>${score}</strong></p>
+                <p>你成功识破所有谎言，最终积分：<strong>${score}</strong></p>
                 <button class="btn btn-blue" id="nf-restart">再来一局</button>
               </div>
             `;

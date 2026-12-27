@@ -221,8 +221,8 @@ function renderHeader() {
     <div class="container nav-inner">
       <div class="nav-group">
         <a href="/" data-nav class="brand-emblem">
-          <span class="brand-title">${esc(state.siteConfig.siteName || "梧桐推理游研社")}</span>
-          <span class="brand-sub">同好社区</span>
+          <span class="brand-title">${esc(state.siteConfig.siteName || "梧桐游研社")}</span>
+          <span class="brand-sub">VRC · 同好社区</span>
         </a>
         ${navLeft.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p === n.path ? "active" : ""}">${n.label}</a>`).join("")}
       </div>
@@ -243,7 +243,7 @@ function renderFooter() {
   const cfg = state.siteConfig;
   document.getElementById("site-footer").innerHTML = `
     <div class="container">
-      <div>${esc(cfg.tagline || "推理同好论坛 · 印迹动态 · VRChat 地图与自研 3D/2D 作品分享")}</div>
+      <div>${esc(cfg.tagline || "VRC 跑图与改模 · 同好论坛 · 印迹动态 · 自研 3D/2D 作品分享")}</div>
       <div class="footer-links">
         <a href="/store" data-nav>支持创作与作品合集</a>
         <span>|</span>
@@ -315,10 +315,11 @@ async function renderHome() {
       <div class="container">
         <section class="community-banner">
           <div class="banner-copy">
-            <h1 class="banner-title">梧桐推理同好社区</h1>
-            <p class="banner-desc">聊推理谜案、留日常印迹、攒社员印记，也一起逛逛自建的 VRC 世界与 3D 小空间。</p>
+            <h1 class="banner-title">梧桐游研社 · VRC 与游戏同好社区</h1>
+            <p class="banner-desc">分享 VRChat 跑图拍照、Avatar 改模心得与日常印迹，顺便逛逛自建 VRC 世界和 3D 小空间。</p>
             <div class="banner-actions">
               <button class="btn btn-primary" id="btn-toggle-compose">${svgIcon("pen", 15)} 发新帖</button>
+              <a href="/vrc" data-nav class="btn btn-outline">${svgIcon("globe", 15)} VRC 地图馆</a>
               <a href="/footprints" data-nav class="btn btn-outline">${svgIcon("footprint", 15)} 写一条印迹</a>
             </div>
           </div>
@@ -354,9 +355,9 @@ async function renderHome() {
                   <div id="html-snippets-bar" style="display:none;gap:6px;flex-wrap:wrap;">
                     <button type="button" class="btn btn-sm btn-outline" data-snip="bili">插入B站视频</button>
                     <button type="button" class="btn btn-sm btn-outline" data-snip="details">插入折叠剧透</button>
-                    <button type="button" class="btn btn-sm btn-outline" data-snip="card">插入推理便签</button>
+                    <button type="button" class="btn btn-sm btn-outline" data-snip="card">插入彩色便签</button>
                   </div>
-                  <textarea class="input-field" id="inline-post-ta" name="content" rows="4" placeholder="写下你的推理、日常或 HTML 嵌入代码..." required></textarea>
+                  <textarea class="input-field" id="inline-post-ta" name="content" rows="4" placeholder="写下你的想法、VRC 跑图日常或 HTML 嵌入代码..." required></textarea>
                   <div id="inline-html-preview" class="forum-html-body" style="display:none;background:#fff;padding:10px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);"></div>
                   <div class="composer-toolbar" style="justify-content:space-between;">
                     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -483,18 +484,21 @@ async function renderHome() {
             <div class="panel">
               <div class="panel-head">
                 <h3 class="panel-title">VRC 地图与 3D 展厅</h3>
-                <a href="/vrc" data-nav class="panel-more">全部 ${svgIcon("arrowRight", 13)}</a>
+                <a href="/vrc" data-nav class="panel-more">全部地图 ${svgIcon("arrowRight", 13)}</a>
               </div>
               <div>
                 ${state.vrcWorlds
-                  .slice(0, 2)
+                  .slice(0, 3)
                   .map(
                     (w) => `
                   <div class="vrc-mini-row">
                     <img src="${esc(w.cover_url)}" alt="${esc(w.title)}" />
                     <div style="flex:1;min-width:0;">
-                      <div style="font-weight:700;font-size:13px;">${esc(w.title)}</div>
-                      <a href="/vrc" data-nav style="font-size:12px;color:var(--accent);">进入地图 / 360°全景</a>
+                      <div style="font-weight:700;font-size:13px;">${esc(w.title)} <span class="board-tag" style="font-size:10.5px;">${esc(w.category)}</span></div>
+                      <div style="display:flex;gap:8px;align-items:center;margin-top:2px;">
+                        <a href="/vrc" data-nav style="font-size:12px;color:var(--accent);">进入地图</a>
+                        ${w.panorama_url ? `<button type="button" class="btn btn-sm btn-outline" style="padding:1px 6px;font-size:11px;" data-home-pano="${esc(w.panorama_url)}" data-home-ptitle="${esc(w.title)}">360°全景</button>` : ""}
+                      </div>
                     </div>
                   </div>`
                   )
@@ -545,8 +549,8 @@ async function renderHome() {
         b.onclick = () => {
           const map = {
             bili: `<iframe src="https://player.bilibili.com/player.html?bvid=BV1xx411c7mD&autoplay=0"></iframe>`,
-            details: `<details><summary>点击展开推理剧透 / 线索</summary><p>这里填写隐藏内容...</p></details>`,
-            card: `<blockquote><strong>💡 推理笔记：</strong>把你的关键线索写在这里！</blockquote>`,
+            details: `<details><summary>点击展开剧透 / 隐藏线索</summary><p>这里填写隐藏内容...</p></details>`,
+            card: `<blockquote><strong>小笔记：</strong>把你的关键攻略或心得写在这里！</blockquote>`,
           };
           insertAtCursor(ta, map[b.dataset.snip] || "");
         };
@@ -599,6 +603,7 @@ async function renderHome() {
     document.querySelectorAll("[data-hboard]").forEach((b) => (b.onclick = () => { activeBoard = b.dataset.hboard; drawHome(); }));
     document.querySelectorAll("[data-hsort]").forEach((b) => (b.onclick = () => { sortMode = b.dataset.hsort; drawHome(); }));
     document.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
+    document.querySelectorAll("[data-home-pano]").forEach((el) => (el.onclick = () => openPanoramaModal(el.dataset.homePtitle, el.dataset.homePano)));
     document.querySelectorAll("[data-open-user]").forEach((el) => (el.onclick = () => navigate(`/user/${el.dataset.openUser}`)));
     document.querySelectorAll("[data-mrank]").forEach((btn) => {
       btn.onclick = () => {
@@ -653,11 +658,11 @@ async function renderFootprintsPage() {
           <form id="fp-page-form" style="display:flex;flex-direction:column;gap:8px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <select class="input-field" name="mood" style="max-width:140px;">
-                <option value="摸鱼">摸鱼</option><option value="推理中">推理中</option><option value="VRC打卡">VRC打卡</option><option value="3D漫游">3D漫游</option><option value="脑洞">脑洞</option>
+                <option value="VRC跑图">VRC跑图</option><option value="镜前贴贴">镜前贴贴</option><option value="改模中">改模中</option><option value="挂机听雨">挂机听雨</option><option value="摸鱼">摸鱼</option><option value="3D漫游">3D漫游</option><option value="脑洞">脑洞</option>
               </select>
-              <input class="input-field" name="location_tag" placeholder="所在地点/作品标签（可选）" style="max-width:220px;" />
+              <input class="input-field" name="location_tag" placeholder="所在世界/作品标签（可选）" style="max-width:220px;" />
             </div>
-            <textarea class="input-field" id="fp-page-ta" name="content" rows="2" placeholder="${state.user ? "记录此刻的想法、推理灵感或游玩截图..." : "请先登录后发布印迹"}"></textarea>
+            <textarea class="input-field" id="fp-page-ta" name="content" rows="2" placeholder="${state.user ? "记录此刻的 VRC 跑图日常、改模进度或游玩截图..." : "请先登录后发布印迹"}"></textarea>
             <div class="composer-toolbar" style="justify-content:space-between;">
               <div style="display:flex;gap:6px;align-items:center;">
                 <button type="button" class="btn btn-sm btn-outline" id="btn-fp-page-stk">${svgIcon("smile", 14)} 表情包</button>
@@ -711,7 +716,7 @@ async function renderFootprintsPage() {
 
       <div class="span-4">
         <div class="panel">
-          <h2 style="margin-top:0;font-size:17px;">推理社印记图鉴 (${myBadges.length}/10)</h2>
+          <h2 style="margin-top:0;font-size:17px;">社员印记图鉴 (${myBadges.length}/10)</h2>
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${state.badgesCatalog
               .map((b) => {
@@ -770,48 +775,72 @@ async function renderFootprintsPage() {
 async function renderVrcPage() {
   const data = await api("/api/vrc");
   const worlds = data.worlds;
-  document.getElementById("main-content").innerHTML = `
-    <div class="container section-block">
-      <div class="panel" style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-        <div>
-          <h1 style="margin:0;font-size:20px;">VRChat 地图馆 (${worlds.length} 个自建世界)</h1>
-          <p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">点击直达 VRChat 地图链接，支持 360° 全景网页沉浸预览</p>
+  const cats = ["", ...new Set(worlds.map((w) => w.category).filter(Boolean))];
+  let activeCat = "";
+
+  function drawVrc() {
+    const shown = activeCat ? worlds.filter((w) => w.category === activeCat) : worlds;
+    document.getElementById("main-content").innerHTML = `
+      <div class="container section-block">
+        <div class="panel" style="margin-bottom:18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+            <div>
+              <h1 style="margin:0;font-size:20px;">VRChat 地图馆 (${shown.length} 个自建世界)</h1>
+              <p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">点击直达 VRChat 地图链接，支持 360° 全景网页沉浸预览与跑图打卡</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="/forum" data-nav class="btn btn-sm btn-secondary">去论坛晒跑图合照</a>
+              ${state.user?.role === "admin" ? `<a href="/admin" data-nav class="btn btn-sm btn-outline">后台管理 VRC 链接</a>` : ""}
+            </div>
+          </div>
+          <div class="tab-pills">
+            ${cats.map((c) => `<button class="tab-pill ${activeCat === c ? "active" : ""}" data-vrccat="${esc(c)}">${c || "全部世界"}</button>`).join("")}
+          </div>
         </div>
-        ${state.user?.role === "admin" ? `<a href="/admin" data-nav class="btn btn-sm btn-outline">在后台管理/添加 VRC 链接</a>` : ""}
-      </div>
-      <div class="grid-3">
-        ${worlds
-          .map(
-            (w) => `
-          <div class="game-card">
-            <div class="game-cover-wrap">
-              <img src="${esc(w.cover_url)}" alt="${esc(w.title)}" />
-              <span class="game-badge">${esc(w.category)}</span>
-            </div>
-            <div class="game-body">
-              <h3 class="game-title">${esc(w.title)}</h3>
-              <div class="game-meta">${esc(w.subtitle)} · 访问 ${w.visits_count}</div>
-              <p style="font-size:13px;color:var(--ink-soft);margin:4px 0;">${esc(w.description)}</p>
-              <div class="game-actions" style="flex-wrap:wrap;">
-                <button class="btn btn-sm btn-primary" data-vrc-go="${w.id}" data-url="${esc(w.world_url)}" style="flex:1;">${svgIcon("external", 13)} 打开 VRC 地图</button>
-                ${w.panorama_url ? `<button class="btn btn-sm btn-outline" data-pano-title="${esc(w.title)}" data-pano-url="${esc(w.panorama_url)}">${svgIcon("globe", 13)} 360°全景</button>` : ""}
+        <div class="grid-3">
+          ${shown
+            .map(
+              (w) => `
+            <div class="game-card">
+              <div class="game-cover-wrap">
+                <img src="${esc(w.cover_url)}" alt="${esc(w.title)}" />
+                <span class="game-badge">${esc(w.category)}</span>
+                <span class="game-badge-right">PC / Quest</span>
               </div>
-            </div>
-          </div>`
-          )
-          .join("")}
+              <div class="game-body">
+                <h3 class="game-title">${esc(w.title)}</h3>
+                <div class="game-meta">${esc(w.subtitle)} · 访问 ${w.visits_count}</div>
+                <p style="font-size:13px;color:var(--ink-soft);margin:4px 0;">${esc(w.description)}</p>
+                <div class="game-actions" style="flex-wrap:wrap;">
+                  <button class="btn btn-sm btn-primary" data-vrc-go="${w.id}" data-url="${esc(w.world_url)}" style="flex:1;">${svgIcon("external", 13)} 打开 VRC</button>
+                  ${w.panorama_url ? `<button class="btn btn-sm btn-outline" data-pano-title="${esc(w.title)}" data-pano-url="${esc(w.panorama_url)}">${svgIcon("globe", 13)} 360°全景</button>` : ""}
+                  <button class="btn btn-sm btn-outline" data-vrc-copy="${esc(w.world_url)}" title="复制世界链接">${svgIcon("copy", 13)}</button>
+                </div>
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>
       </div>
-    </div>
-  `;
-  document.querySelectorAll("[data-vrc-go]").forEach((b) => {
-    b.onclick = async () => {
-      await api(`/api/vrc/${b.dataset.vrcGo}/visit`, { method: "POST" });
-      window.open(b.dataset.url, "_blank");
-    };
-  });
-  document.querySelectorAll("[data-pano-url]").forEach((b) => {
-    b.onclick = () => openPanoramaModal(b.dataset.panoTitle, b.dataset.panoUrl);
-  });
+    `;
+    document.querySelectorAll("[data-vrccat]").forEach((b) => (b.onclick = () => { activeCat = b.dataset.vrccat; drawVrc(); }));
+    document.querySelectorAll("[data-vrc-go]").forEach((b) => {
+      b.onclick = async () => {
+        await api(`/api/vrc/${b.dataset.vrcGo}/visit`, { method: "POST" });
+        window.open(b.dataset.url, "_blank");
+      };
+    });
+    document.querySelectorAll("[data-pano-url]").forEach((b) => {
+      b.onclick = () => openPanoramaModal(b.dataset.panoTitle, b.dataset.panoUrl);
+    });
+    document.querySelectorAll("[data-vrc-copy]").forEach((b) => {
+      b.onclick = () => {
+        navigator.clipboard?.writeText(b.dataset.vrcCopy);
+        toast("VRChat 世界链接已复制！");
+      };
+    });
+  }
+  drawVrc();
 }
 
 function renderArcadePage() {
@@ -842,7 +871,7 @@ function renderArcadePage() {
           <div class="tab-pills">
             <button class="tab-pill ${activeTab === "3d_web" ? "active" : ""}" data-atab="3d_web">3D 实机剧场 (${games3dWeb.length}款直玩)</button>
             <button class="tab-pill ${activeTab === "3d_gallery" ? "active" : ""}" data-atab="3d_gallery">大型 3D 世界展馆 (${games3dLarge.length}款)</button>
-            <button class="tab-pill ${activeTab === "mini" ? "active" : ""}" data-atab="mini">休闲推理小游戏 (4款)</button>
+            <button class="tab-pill ${activeTab === "mini" ? "active" : ""}" data-atab="mini">休闲小游戏 (4款)</button>
             <a href="/games" data-nav class="tab-pill">全部 ${state.games.length} 款归档</a>
           </div>
         </div>
@@ -1223,7 +1252,7 @@ async function renderProfilePage(publicUsername = null) {
                 <span class="title-chip">${esc(u.equipped_title || "见习小侦探")}</span>
                 <span style="font-family:var(--font-mono);font-size:12px;background:rgba(255,255,255,0.2);padding:2px 8px;border-radius:4px;">Lv.${u.level || 1} · UID ${u.uid_code || 100000 + u.id}</span>
               </div>
-              <div style="font-size:13px;opacity:0.9;margin-top:4px;">@${esc(u.username)} · ${esc(u.guild_name || "贝克街推理社")}</div>
+              <div style="font-size:13px;opacity:0.9;margin-top:4px;">@${esc(u.username)} · ${esc(u.guild_name || "梧桐游研社")}</div>
               <p style="margin:6px 0 0;font-size:13.5px;opacity:0.95;">${esc(u.signature || u.bio)}</p>
             </div>
           </div>
@@ -1240,7 +1269,7 @@ async function renderProfilePage(publicUsername = null) {
 
         <div class="profile-kpi-strip">
           <div class="kpi-card">
-            <div class="kpi-label">${svgIcon("trophy", 14)} 推理积分</div>
+            <div class="kpi-label">${svgIcon("trophy", 14)} 社员积分</div>
             <div class="kpi-val">${u.points}</div>
             <div class="kpi-sub">积分榜 第 ${u.rank_points || 1} 名</div>
           </div>
@@ -1279,15 +1308,35 @@ async function renderProfilePage(publicUsername = null) {
           </div>
 
           <aside class="side-col">
+            ${u.vrc_name ? (() => {
+              const rankMap = { "Trusted User": "vrc-rank-trusted", "Known User": "vrc-rank-known", "User": "vrc-rank-user", "New User": "vrc-rank-new", "Visitor": "vrc-rank-visitor" };
+              const dotMap = { "Join Me": "#2BB8E8", "Active": "#2E8B6E", "Ask Me": "#D9822B", "Do Not Disturb": "#C94040" };
+              const rc = rankMap[u.vrc_rank] || "vrc-rank-user";
+              const dc = dotMap[u.vrc_status] || "#2BB8E8";
+              return `
+              <div class="panel">
+                <div class="panel-head">
+                  <h3 class="panel-title">VRChat 名片</h3>
+                  <button type="button" class="btn btn-sm btn-outline" id="btn-copy-vrc" style="padding:2px 8px;font-size:11.5px;">${svgIcon("copy", 12)} 复制 ID</button>
+                </div>
+                <div style="font-weight:700;font-size:14.5px;">${esc(u.vrc_name)}</div>
+                <div class="vrc-card-strip">
+                  <span class="vrc-rank ${rc}">${esc(u.vrc_rank || "User")}</span>
+                  <span class="board-tag" style="display:inline-flex;align-items:center;gap:5px;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(u.vrc_status || "Join Me")}</span>
+                  <span class="board-tag">${esc(u.vrc_device || "PCVR")}</span>
+                </div>
+              </div>`;
+            })() : ""}
+
             <div class="panel">
               <div class="panel-head"><h3 class="panel-title">社员档案</h3></div>
               <div style="font-size:13px;display:flex;flex-direction:column;gap:8px;color:var(--ink-soft);">
                 <div><strong>UID：</strong><span style="font-family:var(--font-mono);">${u.uid_code || 100000 + u.id}</span></div>
                 <div><strong>关注 / 粉丝：</strong>${u.following_count || 0} 关注 · ${u.followers_count || 0} 粉丝</div>
-                <div><strong>所属社团：</strong>${esc(u.guild_name || "贝克街推理社")}</div>
+                <div><strong>所属社团：</strong>${esc(u.guild_name || "梧桐游研社")}</div>
                 <div><strong>挚友 / 搭档：</strong>${esc(u.partner_name || "暂无")}</div>
                 <div><strong>性别 / 生日：</strong>${esc(u.gender || "保密")} ${u.birthday ? `· ${esc(u.birthday)}` : ""}</div>
-                <div><strong>兴趣标签：</strong>${esc(u.favorite_tags || "推理派对, 独立游戏")}</div>
+                <div><strong>兴趣标签：</strong>${esc(u.favorite_tags || "VRChat跑图, 独立游戏")}</div>
                 <div><strong>简介：</strong>${esc(u.bio)}</div>
                 <div><strong>入社时间：</strong>${esc((u.created_at || "").slice(0, 10))}</div>
               </div>
@@ -1334,6 +1383,13 @@ async function renderProfilePage(publicUsername = null) {
       navigator.clipboard?.writeText(`${window.location.origin}/user/${u.username}`);
       toast("主页链接已复制到剪贴板");
     };
+    const copyVrcBtn = document.getElementById("btn-copy-vrc");
+    if (copyVrcBtn) {
+      copyVrcBtn.onclick = () => {
+        navigator.clipboard?.writeText(u.vrc_name || "");
+        toast(`已复制 VRC ID：${u.vrc_name}`);
+      };
+    }
     const logoutBtn = document.getElementById("btn-logout-user");
     if (logoutBtn) {
       logoutBtn.onclick = async () => {
@@ -1497,8 +1553,20 @@ async function renderProfilePage(publicUsername = null) {
                 ${(state.themesCatalog || []).map((t) => `<option value="${esc(t.id)}" ${pickedTheme === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}
               </select>
             </label>
-            <label style="font-size:12.5px;">所属社团 <input class="input-field" name="guild_name" value="${esc(u.guild_name || "贝克街推理社")}" /></label>
+            <label style="font-size:12.5px;">所属社团 <input class="input-field" name="guild_name" value="${esc(u.guild_name || "梧桐游研社")}" /></label>
             <label style="font-size:12.5px;">挚友 / 搭档 <input class="input-field" name="partner_name" value="${esc(u.partner_name || "")}" placeholder="可选" /></label>
+            <label style="font-size:12.5px;">VRC 昵称 / ID <input class="input-field" name="vrc_name" value="${esc(u.vrc_name || "")}" placeholder="如 Wutong_Chiffon" /></label>
+            <label style="font-size:12.5px;">VRC 信任等级
+              <select class="input-field" name="vrc_rank">
+                ${["Visitor", "New User", "User", "Known User", "Trusted User"].map((r) => `<option value="${r}" ${(u.vrc_rank || "User") === r ? "selected" : ""}>${r}</option>`).join("")}
+              </select>
+            </label>
+            <label style="font-size:12.5px;">VRC 在线状态
+              <select class="input-field" name="vrc_status">
+                ${["Join Me", "Active", "Ask Me", "Do Not Disturb"].map((s) => `<option value="${s}" ${(u.vrc_status || "Join Me") === s ? "selected" : ""}>${s}</option>`).join("")}
+              </select>
+            </label>
+            <label style="font-size:12.5px;">游玩设备 <input class="input-field" name="vrc_device" value="${esc(u.vrc_device || "PCVR")}" placeholder="如 PCVR · 全追 / Quest" /></label>
             <label style="font-size:12.5px;">性别
               <select class="input-field" name="gender">
                 ${["保密", "男", "女"].map((g) => `<option value="${g}" ${(u.gender || "保密") === g ? "selected" : ""}>${g}</option>`).join("")}
@@ -1580,7 +1648,7 @@ async function renderRankingsPage() {
             <h1 style="margin:0;font-size:20px;display:flex;align-items:center;gap:8px;">${svgIcon("trophy", 20)} 社区排行榜与荣誉殿堂</h1>
             ${data.myRanks
               ? `<p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">我的当前排名：积分榜 #${data.myRanks.points} · 时长榜 #${data.myRanks.playtime} · 魅力榜 #${data.myRanks.charm}</p>`
-              : `<p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">点击任意社员可查看其推理档案、游玩时长与空间留言</p>`}
+              : `<p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">点击任意社员可查看其个人档案、VRC 名片、游玩时长与空间留言</p>`}
           </div>
           <div class="tab-pills">
             <button class="tab-pill ${activeTab === "points" ? "active" : ""}" data-rtab="points">积分总榜</button>
@@ -1614,7 +1682,7 @@ async function renderRankingsPage() {
                   <tr style="cursor:pointer;" data-open-user="${esc(u.username)}">
                     <td class="rank-num ${idx < 3 ? `top${idx + 1}` : ""}">#${idx + 1}</td>
                     <td><div style="display:flex;align-items:center;gap:8px;">${avatarHtml(u, 30)} <strong>${esc(u.nickname)}</strong></div></td>
-                    <td><span style="color:var(--ink-soft);font-size:12.5px;">${esc(u.guild_name || "贝克街推理社")}</span> · <span class="title-chip">${esc(u.equipped_title || "社员")}</span></td>
+                    <td><span style="color:var(--ink-soft);font-size:12.5px;">${esc(u.guild_name || "梧桐游研社")}</span> · <span class="title-chip">${esc(u.equipped_title || "社员")}</span></td>
                     <td style="font-family:var(--font-mono);font-size:12.5px;color:var(--ink-soft);">${u.matches_count || 0} 局 · ${wr}%</td>
                     <td style="text-align:right;font-family:var(--font-mono);font-weight:700;color:var(--accent);">${cur.unit(u)}</td>
                   </tr>`;

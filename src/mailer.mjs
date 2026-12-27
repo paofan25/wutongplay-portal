@@ -1,6 +1,6 @@
 const RESEND_API_KEY = (process.env.RESEND_API_KEY || "").trim();
 const BREVO_API_KEY = (process.env.BREVO_API_KEY || "").trim();
-const MAIL_FROM = (process.env.MAIL_FROM || "梧桐推理游研社 <noreply@wutongplay.top>").trim();
+const MAIL_FROM = (process.env.MAIL_FROM || "梧桐游研社 <noreply@wutongplay.top>").trim();
 const RESEND_API_BASE = (process.env.RESEND_API_BASE || "https://api.resend.com").trim().replace(/\/+$/, "");
 
 export function getMailerProvider() {
@@ -15,11 +15,11 @@ export function isMailerConfigured() {
 
 function buildResetEmailContent(nickname, code) {
   const safeName = String(nickname || "社员").replace(/[<>&"]/g, "");
-  const subject = `【梧桐推理游研社】密码重置验证码：${code}`;
-  const text = `${safeName} 你好，\n\n你正在申请重置梧桐推理游研社账号密码，验证码为：${code}（10 分钟内有效）。\n如非本人操作，请忽略此邮件。\n\n—— 梧桐推理游研社 (wutongplay.top)`;
+  const subject = `【梧桐游研社】密码重置验证码：${code}`;
+  const text = `${safeName} 你好，\n\n你正在申请重置梧桐游研社账号密码，验证码为：${code}（10 分钟内有效）。\n如非本人操作，请忽略此邮件。\n\n—— 梧桐游研社 (wutongplay.top)`;
   const html = `
     <div style="font-family:'PingFang SC','Microsoft YaHei',sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#FAF7F2;color:#2C272B;border:1px solid #E8E0D7;border-radius:12px;">
-      <h2 style="margin:0 0 12px;font-size:18px;color:#2C272B;">梧桐推理游研社 · 密码重置验证</h2>
+      <h2 style="margin:0 0 12px;font-size:18px;color:#2C272B;">梧桐游研社 · 密码重置验证</h2>
       <p style="margin:0 0 16px;font-size:14px;color:#685F66;">${safeName} 你好，你正在通过邮箱验证码重置登录密码：</p>
       <div style="background:#FFFFFF;border:1px solid #E8E0D7;border-radius:8px;padding:16px;text-align:center;margin-bottom:16px;">
         <span style="font-family:'Cascadia Mono',Consolas,monospace;font-size:28px;font-weight:800;letter-spacing:6px;color:#D95B7A;">${code}</span>
@@ -59,7 +59,7 @@ export async function sendResetCodeEmail(toEmail, nickname, code) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        sender: { name: "梧桐推理游研社", email: senderEmail },
+        sender: { name: "梧桐游研社", email: senderEmail },
         to: [{ email: toEmail, name: nickname || toEmail }],
         subject,
         htmlContent: html,

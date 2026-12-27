@@ -129,7 +129,7 @@ export function mountStickerPopover(triggerBtn, inputEl) {
         </div>
         <div class="stk-tabs">
           <button type="button" class="stk-tab ${activePack === "daily" ? "active" : ""}" data-pack="daily">日常</button>
-          <button type="button" class="stk-tab ${activePack === "deduction" ? "active" : ""}" data-pack="deduction">推理</button>
+          <button type="button" class="stk-tab ${activePack === "deduction" ? "active" : ""}" data-pack="deduction">吃瓜</button>
           <button type="button" class="stk-tab ${activePack === "fun" ? "active" : ""}" data-pack="fun">趣味</button>
           <button type="button" class="stk-tab ${activePack === "kaomoji" ? "active" : ""}" data-pack="kaomoji">颜文字</button>
         </div>
