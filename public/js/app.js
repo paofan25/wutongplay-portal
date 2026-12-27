@@ -9,6 +9,7 @@ import {
 import { renderAdminPage } from "./admin.js";
 import { renderRichContent, mountStickerPopover, insertAtCursor, formatPreviewText } from "./stickers.js";
 import { svgIcon, stripEmoji } from "./icons.js";
+import { renderChatCenter } from "./chat.js";
 
 const state = {
   siteConfig: {},
@@ -26,6 +27,8 @@ const state = {
   themesCatalog: [],
   titlesCatalog: [],
   unreadMessages: 0,
+  pendingFriendRequests: 0,
+  presence: { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
   miniRankings: { points: [], playtime: [], charm: [] },
   games: [],
 };
@@ -53,6 +56,10 @@ function navigate(path) {
   if (window.__wtPlayTimer) {
     clearInterval(window.__wtPlayTimer);
     window.__wtPlayTimer = null;
+  }
+  if (window.__wtChatPoll) {
+    clearInterval(window.__wtChatPoll);
+    window.__wtChatPoll = null;
   }
   if (window.location.pathname !== path) history.pushState({}, "", path);
   renderRoute();
@@ -227,12 +234,13 @@ function renderHeader() {
         ${navLeft.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p === n.path ? "active" : ""}">${n.label}</a>`).join("")}
       </div>
       <div class="nav-group">
+        <span class="online-pill" title="实时在线人数"><span class="online-dot"></span>实时在线 <span class="online-count-num">${state.presence?.onlineTotal || 1}</span> 人</span>
         ${navRight.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p.startsWith(n.path) ? "active" : ""}">${n.label}</a>`).join("")}
         ${
           state.user
-            ? `<a href="/messages" data-nav class="nav-link ${p.startsWith("/messages") ? "active" : ""}">${svgIcon("mail", 14)} 私信${state.unreadMessages > 0 ? ` <span class="unread-dot">${state.unreadMessages}</span>` : ""}</a>
+            ? `<a href="/messages" data-nav class="nav-link ${p.startsWith("/messages") ? "active" : ""}">${svgIcon("mail", 14)} 消息${(state.unreadMessages + state.pendingFriendRequests) > 0 ? ` <span class="unread-dot">${state.unreadMessages + state.pendingFriendRequests}</span>` : ""}</a>
                <a href="/profile" data-nav class="nav-link ${p === "/profile" ? "active" : ""}" style="display:inline-flex;align-items:center;gap:6px;">${avatarHtml(state.user, 24)} ${esc(state.user.nickname)}</a>`
-            : `<a href="/login" data-nav class="nav-link ${p === "/login" ? "active" : ""}">登录</a><a href="/register" data-nav class="btn btn-sm btn-secondary">加入社团</a>`
+            : `<a href="/login" data-nav class="nav-link ${p === "/login" ? "active" : ""}">登录</a><a href="/register" data-nav class="btn btn-sm btn-primary">加入社团</a>`
         }
       </div>
     </div>
@@ -322,6 +330,7 @@ async function renderHome() {
               <a href="/vrc" data-nav class="btn btn-outline">${svgIcon("globe", 15)} VRC 地图馆</a>
               <a href="/footprints" data-nav class="btn btn-outline">${svgIcon("footprint", 15)} 写一条印迹</a>
             </div>
+            ${!state.user ? `<div style="margin-top:10px;font-size:12.5px;color:var(--ink-soft);">新人入站？<a href="/register" data-nav style="color:var(--accent);font-weight:700;">30 秒填写 VRC 名片并注册</a>，即可定制头像、头图 Banner、加好友与建群私聊~</div>` : ""}
           </div>
           <img src="/assets/kawaii/hero_chiffon_cutout.png" alt="戚风看板娘" class="banner-mascot" />
         </section>
@@ -1206,12 +1215,36 @@ function renderForgotPasswordPage() {
 
 function renderAuthPage(mode) {
   document.getElementById("main-content").innerHTML = `
-    <div class="container section-block" style="max-width:440px;">
+    <div class="container section-block" style="max-width:480px;">
       <div class="white-card">
-        <h1 style="margin-top:0;">${mode === "register" ? "注册入社" : "社员登录"}</h1>
+        <h1 style="margin-top:0;">${mode === "register" ? "注册入社 · 填写 VRC 名片" : "社员登录"}</h1>
         <form id="auth-page-form" style="display:flex;flex-direction:column;gap:10px;">
-          ${mode === "register" ? `<input class="input-field" name="username" placeholder="用户名 (3-24位)" required /><input class="input-field" name="nickname" placeholder="昵称" required /><input class="input-field" name="email" type="email" placeholder="邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码 (至少6位)" required />` : `<input class="input-field" name="account" placeholder="用户名或邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码" required />`}
-          <button class="btn btn-primary" type="submit">${mode === "register" ? "注册并登录" : "登录"}</button>
+          ${mode === "register" ? `
+            <div class="grid-2" style="gap:8px;">
+              <input class="input-field" name="username" placeholder="用户名 (3-24位英文/数字)" required />
+              <input class="input-field" name="nickname" placeholder="社区昵称" required />
+            </div>
+            <input class="input-field" name="email" type="email" placeholder="绑定邮箱（用于找回密码）" required />
+            <input class="input-field" name="password" type="password" placeholder="密码 (至少6位)" required />
+            <div style="padding:10px;background:var(--paper);border:1px solid var(--border);border-radius:6px;display:flex;flex-direction:column;gap:8px;">
+              <div style="font-size:12.5px;font-weight:700;color:var(--ink-soft);">VRChat 名片信息（入站推荐填写，方便直接加好友）</div>
+              <div class="grid-2" style="gap:8px;">
+                <input class="input-field" name="vrc_name" placeholder="VRC 昵称 / ID" />
+                <input class="input-field" name="vrc_device" value="PCVR" placeholder="设备 (PCVR / Quest)" />
+              </div>
+              <div class="grid-2" style="gap:8px;">
+                <select class="input-field" name="vrc_rank">
+                  ${["User", "New User", "Known User", "Trusted User", "Visitor"].map((r) => `<option value="${r}">信任等级：${r}</option>`).join("")}
+                </select>
+                <select class="input-field" name="vrc_status">
+                  ${["Join Me", "Active", "Ask Me", "Do Not Disturb"].map((s) => `<option value="${s}">状态：${s}</option>`).join("")}
+                </select>
+              </div>
+              <input class="input-field" name="vrc_profile_url" placeholder="VRChat 主页链接（可选，如 https://vrchat.com/home/user/...）" />
+            </div>
+            <input class="input-field" name="bio" placeholder="一句话简介（可选）" />
+          ` : `<input class="input-field" name="account" placeholder="用户名或邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码" required />`}
+          <button class="btn btn-primary" type="submit">${mode === "register" ? "注册并前往定制主页" : "登录"}</button>
         </form>
         ${mode === "login" ? `<div style="margin-top:12px;text-align:right;"><a href="/forgot-password" data-nav style="font-size:13px;color:var(--accent);">忘记密码？通过邮箱找回</a></div>` : ""}
       </div>
@@ -1222,9 +1255,9 @@ function renderAuthPage(mode) {
     try {
       const res = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
       state.user = res.user;
-      toast("登录成功！");
+      toast(mode === "register" ? "欢迎加入梧桐游研社！来定制你的头像和头图吧~" : "登录成功！");
       renderHeader();
-      navigate("/");
+      navigate(mode === "register" ? "/profile?onboarding=1" : "/");
     } catch (err) { toast(err.message); }
   };
 }
@@ -1238,12 +1271,24 @@ async function renderProfilePage(publicUsername = null) {
   try { badges = JSON.parse(u.badges_json || "[]"); } catch {}
   const winRate = u.matches_count > 0 ? Math.round((u.wins_count / u.matches_count) * 100) : 0;
   const maxGameSec = Math.max(1, ...(data.gameStats || []).map((g) => g.total_sec));
-  let activeTab = "records";
+  const isOnboarding = isSelf && window.location.search.includes("onboarding=1");
+  let activeTab = isOnboarding ? "settings" : "records";
 
   function drawProfile() {
+    const heroStyle = u.banner_url ? `style="background-image:url('${esc(u.banner_url)}')"` : "";
+    const heroClass = `profile-hero ${u.banner_url ? "has-banner" : `theme-${esc(u.profile_theme || "twilight_city")}`}`;
     document.getElementById("main-content").innerHTML = `
       <div class="container section-block">
-        <div class="profile-hero theme-${esc(u.profile_theme || "twilight_city")}">
+        ${isSelf && (isOnboarding || !u.banner_url) ? `
+          <div class="onboarding-card">
+            <div>
+              <strong style="font-size:14.5px;">欢迎入站！定制你的专属个人主页</strong>
+              <div style="font-size:12.5px;color:var(--ink-soft);margin-top:2px;">上传个性头像、自定义头图 Banner、填写简介与 VRChat 名片，让同好一眼认识你~</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-go-dressup">去设置头像与头图</button>
+          </div>
+        ` : ""}
+        <div class="${heroClass}" ${heroStyle}>
           <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
             ${avatarHtml(u, 82)}
             <div>
@@ -1258,7 +1303,8 @@ async function renderProfilePage(publicUsername = null) {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${!isSelf ? `
-              <button class="btn btn-sm ${u.is_following ? "btn-outline" : "btn-primary"}" id="btn-follow-user">${svgIcon(u.is_following ? "userCheck" : "userPlus", 14)} ${u.is_mutual ? "互相关注" : u.is_following ? "已关注" : "关注"}</button>
+              <button class="btn btn-sm ${u.friend_status === "friends" ? "btn-outline" : "btn-primary"}" id="btn-vrc-friend" ${u.friend_status === "pending_sent" ? "disabled" : ""}>${svgIcon(u.friend_status === "friends" ? "userCheck" : "userPlus", 14)} ${u.friend_status === "friends" ? "VRC 好友 ✓" : u.friend_status === "pending_sent" ? "已发好友申请" : u.friend_status === "pending_received" ? "同意好友申请" : "申请加 VRC 好友"}</button>
+              <button class="btn btn-sm ${u.is_following ? "btn-outline" : "btn-secondary"}" id="btn-follow-user">${u.is_mutual ? "互相关注" : u.is_following ? "已关注" : "关注"}</button>
               <a href="/messages/${esc(u.username)}" data-nav class="btn btn-sm btn-outline">${svgIcon("mail", 14)} 发私信</a>
               <button class="btn btn-sm ${u.gift_cooldown_sec > 0 ? "btn-outline" : "btn-primary"}" id="btn-send-flower" ${u.gift_cooldown_sec > 0 ? "disabled" : ""}>${svgIcon("flower", 14)} ${u.gift_cooldown_sec > 0 ? `冷却中 (${Math.ceil(u.gift_cooldown_sec / 60)}分)` : "送一朵花 (+10魅力)"}</button>
             ` : ""}
@@ -1319,12 +1365,16 @@ async function renderProfilePage(publicUsername = null) {
                   <h3 class="panel-title">VRChat 名片</h3>
                   <button type="button" class="btn btn-sm btn-outline" id="btn-copy-vrc" style="padding:2px 8px;font-size:11.5px;">${svgIcon("copy", 12)} 复制 ID</button>
                 </div>
-                <div style="font-weight:700;font-size:14.5px;">${esc(u.vrc_name)}</div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span style="font-weight:700;font-size:14.5px;">${esc(u.vrc_name)}</span>
+                  ${u.is_online ? `<span class="online-dot" title="当前在线"></span>` : ""}
+                </div>
                 <div class="vrc-card-strip">
                   <span class="vrc-rank ${rc}">${esc(u.vrc_rank || "User")}</span>
                   <span class="board-tag" style="display:inline-flex;align-items:center;gap:5px;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(u.vrc_status || "Join Me")}</span>
                   <span class="board-tag">${esc(u.vrc_device || "PCVR")}</span>
                 </div>
+                <a href="${esc(u.vrc_profile_url || `https://vrchat.com/home/search/${encodeURIComponent(u.vrc_name)}`)}" target="_blank" class="btn btn-sm btn-secondary" style="width:100%;margin-top:10px;">${svgIcon("external", 13)} 去 VRChat 加好友</a>
               </div>`;
             })() : ""}
 
@@ -1357,6 +1407,34 @@ async function renderProfilePage(publicUsername = null) {
         </div>
       </div>
     `;
+
+    const goDress = document.getElementById("btn-go-dressup");
+    if (goDress) goDress.onclick = () => { activeTab = "settings"; drawProfile(); };
+
+    const vrcFrBtn = document.getElementById("btn-vrc-friend");
+    if (vrcFrBtn) {
+      vrcFrBtn.onclick = async () => {
+        if (!state.user) return navigate("/login");
+        if (u.friend_status === "pending_received" && u.pending_request_id) {
+          await api(`/api/friends/requests/${u.pending_request_id}/respond`, { method: "POST", body: JSON.stringify({ action: "accept" }) });
+          toast(`已同意 ${u.nickname} 的 VRC 好友申请！`);
+          return renderProfilePage(publicUsername);
+        }
+        if (u.friend_status === "friends") {
+          if (!confirm(`确定解除与 ${u.nickname} 的好友关系吗？`)) return;
+          await api(`/api/friends/${u.username}`, { method: "DELETE" });
+          toast("已解除好友关系");
+          return renderProfilePage(publicUsername);
+        }
+        const msg = prompt(`向 ${u.nickname} 发送 VRC 好友申请附言：`, `你好，我是 ${state.user.nickname}，想加你一起跑图~`);
+        if (msg === null) return;
+        try {
+          await api("/api/friends/request", { method: "POST", body: JSON.stringify({ to_username: u.username, message: msg }) });
+          toast("VRC 好友申请已发送！");
+          renderProfilePage(publicUsername);
+        } catch (err) { toast(err.message); }
+      };
+    }
 
     const followBtn = document.getElementById("btn-follow-user");
     if (followBtn) {
@@ -1519,10 +1597,11 @@ async function renderProfilePage(publicUsername = null) {
       });
     } else if (activeTab === "settings" && isSelf) {
       let pickedAvatar = u.avatar_url || "/assets/kawaii/roles/role_1.png";
+      let pickedBanner = u.banner_url || "";
       let pickedFrame = u.avatar_frame || "starlight";
       let pickedTheme = u.profile_theme || "twilight_city";
       body.innerHTML = `
-        <h3 style="margin:0 0 10px;font-size:15.5px;">选择社员形象</h3>
+        <h3 style="margin:0 0 10px;font-size:15.5px;">选择社员形象与自定义头图</h3>
         <div class="dressup-grid" style="margin-bottom:10px;">
           ${(state.chibiRoles || []).map((r) => `
             <div class="avatar-pick ${pickedAvatar === r.url ? "active" : ""}" data-pick-av="${esc(r.url)}">
@@ -1530,8 +1609,10 @@ async function renderProfilePage(publicUsername = null) {
               <span>${esc(r.name.split(" · ")[0])}</span>
             </div>`).join("")}
         </div>
-        <div style="margin-bottom:14px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
           <label class="upload-chip">${svgIcon("image", 14)} 上传自定义头像 <input type="file" id="custom-av-file" accept="image/*" style="display:none;" /></label>
+          <label class="upload-chip">${svgIcon("image", 14)} 上传自定义头图 Banner <input type="file" id="custom-banner-file" accept="image/*" style="display:none;" /></label>
+          ${pickedBanner ? `<button type="button" class="btn btn-sm btn-outline" id="btn-clear-banner">清除头图</button>` : ""}
         </div>
 
         <form id="profile-form" style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
@@ -1567,6 +1648,7 @@ async function renderProfilePage(publicUsername = null) {
               </select>
             </label>
             <label style="font-size:12.5px;">游玩设备 <input class="input-field" name="vrc_device" value="${esc(u.vrc_device || "PCVR")}" placeholder="如 PCVR · 全追 / Quest" /></label>
+            <label style="font-size:12.5px;">VRChat 主页链接 <input class="input-field" name="vrc_profile_url" value="${esc(u.vrc_profile_url || "")}" placeholder="https://vrchat.com/home/user/..." /></label>
             <label style="font-size:12.5px;">性别
               <select class="input-field" name="gender">
                 ${["保密", "男", "女"].map((g) => `<option value="${g}" ${(u.gender || "保密") === g ? "selected" : ""}>${g}</option>`).join("")}
@@ -1601,9 +1683,17 @@ async function renderProfilePage(publicUsername = null) {
         pickedAvatar = await uploadImageFile(f);
         toast("头像已上传，点击「保存档案与装扮」生效");
       };
+      document.getElementById("custom-banner-file").onchange = async (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        pickedBanner = await uploadImageFile(f);
+        toast("头图 Banner 已上传，点击「保存档案与装扮」生效");
+      };
+      const clearBanBtn = document.getElementById("btn-clear-banner");
+      if (clearBanBtn) clearBanBtn.onclick = () => { pickedBanner = ""; toast("已清除自定义头图，保存后生效"); };
       document.getElementById("profile-form").onsubmit = async (e) => {
         e.preventDefault();
-        const payload = { ...Object.fromEntries(new FormData(e.target)), avatar_url: pickedAvatar };
+        const payload = { ...Object.fromEntries(new FormData(e.target)), avatar_url: pickedAvatar, banner_url: pickedBanner };
         const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(payload) });
         state.user = res.user;
         toast("档案与装扮已保存！");
@@ -1813,9 +1903,11 @@ function renderRoute() {
   if (p === "/arcade" || p === "/play" || p === "/3d") return renderArcadePage();
   if (p === "/games") return renderGamesPage();
   if (p === "/rankings") return renderRankingsPage();
-  if (p === "/messages") return renderMessagesPage();
+  if (p === "/messages") return renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType: "dm" });
+  const gmChat = p.match(/^\/messages\/group\/(\d+)$/);
+  if (gmChat) return renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType: "group", targetId: gmChat[1] });
   const mm = p.match(/^\/messages\/([^/]+)$/);
-  if (mm) return renderMessagesPage(mm[1]);
+  if (mm) return renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType: "dm", targetId: mm[1] });
   const gm = p.match(/^\/games\/([^/]+)$/);
   if (gm) return renderGameDetailPage(gm[1]);
   if (p === "/forum") return renderForumPage();
@@ -1867,10 +1959,27 @@ async function init() {
     themesCatalog: boot.themesCatalog || [],
     titlesCatalog: boot.titlesCatalog || [],
     unreadMessages: boot.unreadMessages || 0,
+    pendingFriendRequests: boot.pendingFriendRequests || 0,
+    presence: boot.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
     miniRankings: boot.miniRankings || { points: [], playtime: [], charm: [] },
     games: gamesRes.games,
   });
   renderRoute();
+
+  let cid = localStorage.getItem("wt_cid");
+  if (!cid) {
+    cid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem("wt_cid", cid);
+  }
+  const pingPresence = async () => {
+    try {
+      const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid }) });
+      state.presence = p;
+      document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
+    } catch {}
+  };
+  pingPresence();
+  setInterval(pingPresence, 25000);
 }
 
 init();

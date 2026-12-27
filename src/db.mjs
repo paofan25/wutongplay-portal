@@ -323,6 +323,52 @@ db.exec(`
     used INTEGER DEFAULT 0,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS friend_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    from_user_id INTEGER NOT NULL,
+    to_user_id INTEGER NOT NULL,
+    message TEXT DEFAULT '',
+    vrc_id_snapshot TEXT DEFAULT '',
+    status TEXT DEFAULT 'pending',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (from_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (to_user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS chat_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    avatar_url TEXT DEFAULT '',
+    owner_id INTEGER NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS chat_group_members (
+    group_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    role TEXT DEFAULT 'member',
+    joined_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (group_id, user_id),
+    FOREIGN KEY (group_id) REFERENCES chat_groups(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS chat_group_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL,
+    sender_id INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    image_url TEXT DEFAULT '',
+    msg_type TEXT DEFAULT 'text',
+    reply_to_id INTEGER DEFAULT 0,
+    reply_preview TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (group_id) REFERENCES chat_groups(id) ON DELETE CASCADE,
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+  );
 `);
 
 export function grantBadge(userId, badgeId) {
@@ -367,6 +413,11 @@ ensureColumn("users", "vrc_name", "TEXT DEFAULT ''");
 ensureColumn("users", "vrc_rank", "TEXT DEFAULT 'User'");
 ensureColumn("users", "vrc_status", "TEXT DEFAULT 'Join Me'");
 ensureColumn("users", "vrc_device", "TEXT DEFAULT 'PCVR'");
+ensureColumn("users", "banner_url", "TEXT DEFAULT ''");
+ensureColumn("users", "vrc_profile_url", "TEXT DEFAULT ''");
+ensureColumn("direct_messages", "msg_type", "TEXT DEFAULT 'text'");
+ensureColumn("direct_messages", "reply_to_id", "INTEGER DEFAULT 0");
+ensureColumn("direct_messages", "reply_preview", "TEXT DEFAULT ''");
 
 ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");
 ensureColumn("forum_posts", "is_featured", "INTEGER DEFAULT 0");
@@ -571,6 +622,39 @@ seedDatabase();
     insV.run("2025 同好小屋", "2025 Bilibili House", "https://vrchat.com/home/worlds", "", "温馨居所", "/assets/vrc/bilibilihouse.svg", "", "带有音乐播放器与投影幕布的二次元同好聚会客厅。", "客厅,影音,同好", 24, 5);
     insV.run("ROKO 王国", "ROKO Kingdom", "https://vrchat.com/home/worlds", "", "奇幻探索", "/assets/vrc/roko.svg", "", "奇幻风格生态聚落与史莱姆主题探索地图。", "奇幻,冒险,打卡", 31, 6);
   }
+  db.prepare("UPDATE users SET bio = '梧桐游研社创始人 / 独立游戏制作人，专注 VRChat 世界与 2D/3D 独立游戏创作。' WHERE username = 'admin' AND bio LIKE '%独立游戏与 2D/3D%'").run();
+
+  const grpCount = db.prepare("SELECT COUNT(*) AS c FROM chat_groups").get().c;
+  if (grpCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    const lin = db.prepare("SELECT id FROM users WHERE username = 'detective_lin'").get();
+    const momo = db.prepare("SELECT id FROM users WHERE username = 'arcade_momo'").get();
+    if (admin && lin && momo) {
+      const gId = db.prepare("INSERT INTO chat_groups (name, description, owner_id) VALUES (?, ?, ?)").run(
+        "梧桐 VRC 跑图大厅",
+        "日常约跑图、分享世界链接与改模互助",
+        admin.id
+      ).lastInsertRowid;
+      const insM = db.prepare("INSERT OR IGNORE INTO chat_group_members (group_id, user_id, role) VALUES (?, ?, ?)");
+      insM.run(gId, admin.id, "owner");
+      insM.run(gId, lin.id, "member");
+      insM.run(gId, momo.id, "member");
+      const insGm = db.prepare("INSERT INTO chat_group_messages (group_id, sender_id, content, msg_type) VALUES (?, ?, ?, 'text')");
+      insGm.run(gId, admin.id, "欢迎来到梧桐 VRC 跑图大厅！大家可以在这里约跑图、发图或者戳一戳~");
+      insGm.run(gId, lin.id, "今晚有人一起去温馨宿舍重建挂机听雨吗？");
+    }
+  }
+
+  const frCount = db.prepare("SELECT COUNT(*) AS c FROM friend_requests").get().c;
+  if (frCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    const lin = db.prepare("SELECT id FROM users WHERE username = 'detective_lin'").get();
+    if (admin && lin) {
+      db.prepare("INSERT INTO friend_requests (from_user_id, to_user_id, message, vrc_id_snapshot, status) VALUES (?, ?, ?, ?, 'accepted')").run(
+        lin.id, admin.id, "一起跑图加个 VRC 好友~", "Lin_Baker"
+      );
+    }
+  }
 })();
 
 (function seedProfileAndRankings() {
@@ -656,6 +740,39 @@ seedDatabase();
     insDm.run(lin.id, admin.id, "馆长好！新版个人主页和排行榜上线后超有同好社区那味了~", 0);
     insDm.run(admin.id, lin.id, "谢谢支持！有新的 VRC 跑图和游戏思路随时发私信或者发帖交流~", 1);
   }
+  db.prepare("UPDATE users SET bio = '梧桐游研社创始人 / 独立游戏制作人，专注 VRChat 世界与 2D/3D 独立游戏创作。' WHERE username = 'admin' AND bio LIKE '%独立游戏与 2D/3D%'").run();
+
+  const grpCount = db.prepare("SELECT COUNT(*) AS c FROM chat_groups").get().c;
+  if (grpCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    const lin = db.prepare("SELECT id FROM users WHERE username = 'detective_lin'").get();
+    const momo = db.prepare("SELECT id FROM users WHERE username = 'arcade_momo'").get();
+    if (admin && lin && momo) {
+      const gId = db.prepare("INSERT INTO chat_groups (name, description, owner_id) VALUES (?, ?, ?)").run(
+        "梧桐 VRC 跑图大厅",
+        "日常约跑图、分享世界链接与改模互助",
+        admin.id
+      ).lastInsertRowid;
+      const insM = db.prepare("INSERT OR IGNORE INTO chat_group_members (group_id, user_id, role) VALUES (?, ?, ?)");
+      insM.run(gId, admin.id, "owner");
+      insM.run(gId, lin.id, "member");
+      insM.run(gId, momo.id, "member");
+      const insGm = db.prepare("INSERT INTO chat_group_messages (group_id, sender_id, content, msg_type) VALUES (?, ?, ?, 'text')");
+      insGm.run(gId, admin.id, "欢迎来到梧桐 VRC 跑图大厅！大家可以在这里约跑图、发图或者戳一戳~");
+      insGm.run(gId, lin.id, "今晚有人一起去温馨宿舍重建挂机听雨吗？");
+    }
+  }
+
+  const frCount = db.prepare("SELECT COUNT(*) AS c FROM friend_requests").get().c;
+  if (frCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    const lin = db.prepare("SELECT id FROM users WHERE username = 'detective_lin'").get();
+    if (admin && lin) {
+      db.prepare("INSERT INTO friend_requests (from_user_id, to_user_id, message, vrc_id_snapshot, status) VALUES (?, ?, ?, ?, 'accepted')").run(
+        lin.id, admin.id, "一起跑图加个 VRC 好友~", "Lin_Baker"
+      );
+    }
+  }
 })();
 
 (function migrateVrcAndCleanCopy() {
@@ -694,6 +811,39 @@ seedDatabase();
         "【VRC 跑图打卡】温馨宿舍重建 360° 全景上线！欢迎来晒你的镜前合照",
         "VRC 地图馆已经上线了《温馨宿舍重建》的 360° 全景预览，大家在 VRChat 里拍到的镜前合照、改模日常或者推荐的氛围地图都欢迎发在这个板块~",
         "VRChat,跑图,镜前合照"
+      );
+    }
+  }
+  db.prepare("UPDATE users SET bio = '梧桐游研社创始人 / 独立游戏制作人，专注 VRChat 世界与 2D/3D 独立游戏创作。' WHERE username = 'admin' AND bio LIKE '%独立游戏与 2D/3D%'").run();
+
+  const grpCount = db.prepare("SELECT COUNT(*) AS c FROM chat_groups").get().c;
+  if (grpCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    const lin = db.prepare("SELECT id FROM users WHERE username = 'detective_lin'").get();
+    const momo = db.prepare("SELECT id FROM users WHERE username = 'arcade_momo'").get();
+    if (admin && lin && momo) {
+      const gId = db.prepare("INSERT INTO chat_groups (name, description, owner_id) VALUES (?, ?, ?)").run(
+        "梧桐 VRC 跑图大厅",
+        "日常约跑图、分享世界链接与改模互助",
+        admin.id
+      ).lastInsertRowid;
+      const insM = db.prepare("INSERT OR IGNORE INTO chat_group_members (group_id, user_id, role) VALUES (?, ?, ?)");
+      insM.run(gId, admin.id, "owner");
+      insM.run(gId, lin.id, "member");
+      insM.run(gId, momo.id, "member");
+      const insGm = db.prepare("INSERT INTO chat_group_messages (group_id, sender_id, content, msg_type) VALUES (?, ?, ?, 'text')");
+      insGm.run(gId, admin.id, "欢迎来到梧桐 VRC 跑图大厅！大家可以在这里约跑图、发图或者戳一戳~");
+      insGm.run(gId, lin.id, "今晚有人一起去温馨宿舍重建挂机听雨吗？");
+    }
+  }
+
+  const frCount = db.prepare("SELECT COUNT(*) AS c FROM friend_requests").get().c;
+  if (frCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    const lin = db.prepare("SELECT id FROM users WHERE username = 'detective_lin'").get();
+    if (admin && lin) {
+      db.prepare("INSERT INTO friend_requests (from_user_id, to_user_id, message, vrc_id_snapshot, status) VALUES (?, ?, ?, ?, 'accepted')").run(
+        lin.id, admin.id, "一起跑图加个 VRC 好友~", "Lin_Baker"
       );
     }
   }

@@ -1,0 +1,361 @@
+import { renderRichContent, mountStickerPopover, formatPreviewText } from "./stickers.js";
+import { svgIcon } from "./icons.js";
+
+export async function renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType = "dm", targetId = null }) {
+  if (!state.user) return navigate("/login");
+  if (window.__wtChatPoll) {
+    clearInterval(window.__wtChatPoll);
+    window.__wtChatPoll = null;
+  }
+
+  let activeSideTab = targetType === "group" ? "groups" : targetType === "friends" ? "friends" : "dm";
+  let replyTo = null;
+
+  const [convData, grpData, frData] = await Promise.all([
+    api("/api/messages/conversations"),
+    api("/api/groups"),
+    api("/api/friends"),
+  ]);
+
+  state.unreadMessages = convData.total_unread || 0;
+  state.pendingFriendRequests = (frData.incoming || []).length;
+
+  let curType = targetType === "group" ? "group" : "dm";
+  let curId = targetId;
+  if (curType === "dm" && !curId) {
+    curId = convData.conversations[0]?.username || convData.suggestedUsers[0]?.username || "";
+  }
+  if (curType === "group" && !curId) {
+    curId = grpData.groups[0]?.id || "";
+  }
+
+  let threadData = null;
+  if (curType === "dm" && curId) {
+    threadData = await api(`/api/messages/${curId}`).catch(() => null);
+  } else if (curType === "group" && curId) {
+    threadData = await api(`/api/groups/${curId}/messages`).catch(() => null);
+  }
+
+  function renderMessagesList(messages) {
+    if (!messages || !messages.length) {
+      return `<p style="color:var(--ink-muted);font-size:13px;margin:auto;">打个招呼或戳一戳吧~</p>`;
+    }
+    return messages
+      .map((m) => {
+        if (m.msg_type === "nudge") {
+          return `<div class="dm-nudge">${svgIcon("hand", 12)} ${esc(m.content)}</div>`;
+        }
+        const isMine = m.sender_id === state.user.id;
+        const senderName = m.nickname || (isMine ? state.user.nickname : threadData?.partner?.nickname || "社员");
+        return `
+          <div class="dm-bubble ${isMine ? "mine" : ""}">
+            ${curType === "group" && !isMine ? `<div style="font-size:11.5px;font-weight:700;color:var(--accent);margin-bottom:3px;">${esc(senderName)}</div>` : ""}
+            ${m.reply_preview ? `<div class="dm-quote">${esc(m.reply_preview)}</div>` : ""}
+            <div>${renderRichContent(m.content, "text")}</div>
+            ${m.image_url ? `<img src="${esc(m.image_url)}" data-lightbox="${esc(m.image_url)}" style="max-height:170px;border-radius:6px;margin-top:6px;cursor:pointer;" />` : ""}
+            <div class="bubble-actions" style="justify-content:space-between;">
+              <span>${esc(m.created_at)}</span>
+              <span style="display:flex;gap:8px;">
+                <button type="button" data-quote-id="${m.id}" data-quote-name="${esc(senderName)}" data-quote-text="${esc(formatPreviewText(m.content || (m.image_url ? "[图片]" : "")))}">引用</button>
+                ${!isMine ? `<button type="button" data-nudge-nick="${esc(senderName)}">戳一戳</button>` : ""}
+              </span>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function openCreateGroupModal() {
+    const root = document.getElementById("modal-root");
+    root.innerHTML = `
+      <div class="modal-backdrop" id="cg-bg">
+        <div class="modal-box" style="max-width:460px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;">新建群组</h3>
+            <button class="btn btn-sm btn-outline" id="cg-close">${svgIcon("close", 14)}</button>
+          </div>
+          <form id="cg-form" style="display:flex;flex-direction:column;gap:10px;">
+            <input class="input-field" name="name" minlength="2" maxlength="24" placeholder="群名称（如：周末跑图小分队）" required />
+            <input class="input-field" name="description" maxlength="120" placeholder="群简介（可选）" />
+            <div style="font-size:12.5px;color:var(--ink-soft);">邀请社员加入（可选）：</div>
+            <div style="max-height:140px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+              ${(convData.suggestedUsers || []).map((u) => `
+                <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+                  <input type="checkbox" name="invites" value="${esc(u.username)}" />
+                  ${avatarHtml(u, 22)} <span>${esc(u.nickname)} (@${esc(u.username)})</span>
+                </label>`).join("")}
+            </div>
+            <button class="btn btn-primary" type="submit">创建群组</button>
+          </form>
+        </div>
+      </div>
+    `;
+    document.getElementById("cg-close").onclick = () => (root.innerHTML = "");
+    document.getElementById("cg-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const invite_usernames = fd.getAll("invites");
+      try {
+        const res = await api("/api/groups", {
+          method: "POST",
+          body: JSON.stringify({ name: fd.get("name"), description: fd.get("description"), invite_usernames }),
+        });
+        root.innerHTML = "";
+        toast(`群组「${res.group.name}」已创建！`);
+        navigate(`/messages/group/${res.group.id}`);
+      } catch (err) { toast(err.message); }
+    };
+  }
+
+  function draw() {
+    document.getElementById("main-content").innerHTML = `
+      <div class="container section-block">
+        <div class="panel dm-layout">
+          <div style="border-right:1px solid var(--border);padding-right:14px;display:flex;flex-direction:column;">
+            <div class="tab-pills" style="margin-bottom:10px;">
+              <button class="tab-pill ${activeSideTab === "dm" ? "active" : ""}" data-stab="dm">私聊${convData.total_unread ? ` (${convData.total_unread})` : ""}</button>
+              <button class="tab-pill ${activeSideTab === "groups" ? "active" : ""}" data-stab="groups">群聊 (${grpData.groups.length})</button>
+              <button class="tab-pill ${activeSideTab === "friends" ? "active" : ""}" data-stab="friends">好友${frData.incoming.length ? ` (${frData.incoming.length})` : ""}</button>
+            </div>
+
+            ${activeSideTab === "dm" ? `
+              <select class="input-field" id="dm-new-peer" style="margin-bottom:10px;font-size:12.5px;">
+                <option value="">+ 选择社员发起私信...</option>
+                ${(convData.suggestedUsers || []).map((u) => `<option value="${esc(u.username)}">${esc(u.nickname)} (@${esc(u.username)})</option>`).join("")}
+              </select>
+              <div style="overflow-y:auto;flex:1;">
+                ${(convData.conversations || []).map((c) => `
+                  <div class="dm-conv-item ${curType === "dm" && c.username === curId ? "active" : ""}" data-dm-peer="${esc(c.username)}">
+                    ${avatarHtml(c, 36)}
+                    <div style="flex:1;min-width:0;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <strong style="font-size:13.5px;">${esc(c.nickname)}</strong>
+                        ${c.unread_count > 0 ? `<span class="unread-dot">${c.unread_count}</span>` : ""}
+                      </div>
+                      <div style="font-size:12px;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(formatPreviewText(c.last_content))}</div>
+                    </div>
+                  </div>`).join("") || `<p style="font-size:12.5px;color:var(--ink-muted);">暂无私信会话</p>`}
+              </div>
+            ` : activeSideTab === "groups" ? `
+              <button class="btn btn-sm btn-primary" id="btn-new-group" style="width:100%;margin-bottom:10px;">${svgIcon("plus", 14)} 新建群组</button>
+              <div style="overflow-y:auto;flex:1;">
+                ${(grpData.groups || []).map((g) => `
+                  <div class="dm-conv-item ${curType === "group" && Number(curId) === g.id ? "active" : ""}" data-grp-id="${g.id}">
+                    <span style="width:36px;height:36px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${svgIcon("users", 18)}</span>
+                    <div style="flex:1;min-width:0;">
+                      <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <strong style="font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(g.name)}</strong>
+                        <span style="font-size:11px;color:var(--ink-muted);">${g.members_count}人</span>
+                      </div>
+                      <div style="font-size:12px;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(formatPreviewText(g.last_message || g.description || "点击进入群聊"))}</div>
+                    </div>
+                  </div>`).join("")}
+              </div>
+            ` : `
+              <div style="overflow-y:auto;flex:1;">
+                ${frData.incoming.length ? `<div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">新的 VRC 好友申请</div>` : ""}
+                ${frData.incoming.map((r) => `
+                  <div style="padding:8px;border:1px solid var(--border);border-radius:6px;margin-bottom:8px;background:var(--blush);">
+                    <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+                      ${avatarHtml(r, 24)} <strong style="font-size:13px;">${esc(r.nickname)}</strong>
+                      ${r.vrc_name ? `<span class="board-tag">${esc(r.vrc_name)}</span>` : ""}
+                    </div>
+                    <div style="font-size:12px;color:var(--ink-soft);margin-bottom:6px;">${esc(r.message)}</div>
+                    <div style="display:flex;gap:6px;">
+                      <button class="btn btn-sm btn-primary" data-fr-acc="${r.id}">同意</button>
+                      <button class="btn btn-sm btn-outline" data-fr-rej="${r.id}">拒绝</button>
+                    </div>
+                  </div>`).join("")}
+                <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:6px 0;">我的 VRC 好友 (${frData.friends.length})</div>
+                ${frData.friends.map((f) => `
+                  <div class="dm-conv-item" data-dm-peer="${esc(f.username)}">
+                    ${avatarHtml(f, 32)}
+                    <div style="flex:1;min-width:0;">
+                      <div style="display:flex;align-items:center;gap:5px;">
+                        <strong style="font-size:13px;">${esc(f.nickname)}</strong>
+                        ${f.is_online ? `<span class="online-dot" title="在线"></span>` : ""}
+                      </div>
+                      <div style="font-size:11.5px;color:var(--ink-muted);">${esc(f.vrc_name || "未填VRC ID")}</div>
+                    </div>
+                  </div>`).join("") || `<p style="font-size:12px;color:var(--ink-muted);">去社员主页点击「申请加 VRC 好友」吧~</p>`}
+              </div>
+            `}
+          </div>
+
+          <div style="display:flex;flex-direction:column;min-width:0;">
+            ${curType === "dm" && threadData ? `
+              <div class="panel-head" style="padding-bottom:10px;border-bottom:1px solid var(--border);">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span id="chat-head-av">${avatarHtml(threadData.partner, 34)}</span>
+                  <div>
+                    <a href="/user/${esc(threadData.partner.username)}" data-nav style="font-weight:700;">${esc(threadData.partner.nickname)}</a>
+                    ${threadData.partner.is_online ? `<span class="online-pill" style="padding:1px 7px;font-size:11px;margin-left:6px;"><span class="online-dot"></span>在线</span>` : `<span style="font-size:11.5px;color:var(--ink-muted);margin-left:6px;">离线</span>`}
+                    ${threadData.partner.vrc_name ? `<div style="font-size:11.5px;color:var(--ink-muted);">VRC: ${esc(threadData.partner.vrc_name)}</div>` : ""}
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline" id="btn-nudge">${svgIcon("hand", 14)} 戳一戳</button>
+              </div>
+              <div class="dm-thread" id="dm-thread">${renderMessagesList(threadData.messages)}</div>
+              <div id="quote-bar-wrap"></div>
+              <form id="chat-send-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input class="input-field" id="chat-input" name="content" placeholder="发消息给 ${esc(threadData.partner.nickname)}..." style="flex:1;min-width:180px;" />
+                <button type="button" class="btn btn-sm btn-outline" id="btn-chat-stk">${svgIcon("smile", 14)}</button>
+                <label class="upload-chip">${svgIcon("image", 14)} <input type="file" id="chat-img-in" accept="image/*" style="display:none;" /></label>
+                <button class="btn btn-sm btn-primary" type="submit">${svgIcon("send", 14)} 发送</button>
+              </form>
+            ` : curType === "group" && threadData ? `
+              <div class="panel-head" style="padding-bottom:10px;border-bottom:1px solid var(--border);">
+                <div>
+                  <strong style="font-size:15.5px;">${esc(threadData.group.name)}</strong>
+                  <span style="font-size:12px;color:var(--ink-muted);margin-left:6px;">${threadData.members.length} 名成员</span>
+                  <div style="font-size:12px;color:var(--ink-soft);">${esc(threadData.group.description)}</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${threadData.is_member ? `
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-nudge">${svgIcon("hand", 14)} 戳一戳</button>
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-grp-invite">邀请进群</button>
+                    ${threadData.group.owner_id === state.user.id ? `<button type="button" class="btn btn-sm btn-outline" id="btn-grp-rename">改群名</button>` : ""}
+                  ` : `<button type="button" class="btn btn-sm btn-primary" id="btn-grp-join">加入群聊</button>`}
+                </div>
+              </div>
+              ${threadData.is_member ? `
+                <div class="dm-thread" id="dm-thread">${renderMessagesList(threadData.messages)}</div>
+                <div id="quote-bar-wrap"></div>
+                <form id="chat-send-form" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <input class="input-field" id="chat-input" name="content" placeholder="在「${esc(threadData.group.name)}」发言..." style="flex:1;min-width:180px;" />
+                  <button type="button" class="btn btn-sm btn-outline" id="btn-chat-stk">${svgIcon("smile", 14)}</button>
+                  <label class="upload-chip">${svgIcon("image", 14)} <input type="file" id="chat-img-in" accept="image/*" style="display:none;" /></label>
+                  <button class="btn btn-sm btn-primary" type="submit">${svgIcon("send", 14)} 发送</button>
+                </form>
+              ` : `<p style="color:var(--ink-muted);margin:auto;">加入群聊后即可查看群消息与发言~</p>`}
+            ` : `<p style="color:var(--ink-muted);margin:auto;">请在左侧选择私聊、群聊或好友</p>`}
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-stab]").forEach((b) => (b.onclick = () => { activeSideTab = b.dataset.stab; draw(); }));
+    const newPeer = document.getElementById("dm-new-peer");
+    if (newPeer) newPeer.onchange = (e) => { if (e.target.value) navigate(`/messages/${e.target.value}`); };
+    document.querySelectorAll("[data-dm-peer]").forEach((el) => (el.onclick = () => navigate(`/messages/${el.dataset.dmPeer}`)));
+    document.querySelectorAll("[data-grp-id]").forEach((el) => (el.onclick = () => navigate(`/messages/group/${el.dataset.grpId}`)));
+    const newGrpBtn = document.getElementById("btn-new-group");
+    if (newGrpBtn) newGrpBtn.onclick = openCreateGroupModal;
+
+    document.querySelectorAll("[data-fr-acc]").forEach((b) => (b.onclick = async () => {
+      await api(`/api/friends/requests/${b.dataset.frAcc}/respond`, { method: "POST", body: JSON.stringify({ action: "accept" }) });
+      toast("已同意好友申请！");
+      renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType: "friends" });
+    }));
+    document.querySelectorAll("[data-fr-rej]").forEach((b) => (b.onclick = async () => {
+      await api(`/api/friends/requests/${b.dataset.frRej}/respond`, { method: "POST", body: JSON.stringify({ action: "reject" }) });
+      toast("已拒绝");
+      renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType: "friends" });
+    }));
+
+    const threadEl = document.getElementById("dm-thread");
+    if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
+
+    function bindMessageActions() {
+      document.querySelectorAll("[data-quote-id]").forEach((b) => {
+        b.onclick = () => {
+          replyTo = { id: Number(b.dataset.quoteId), name: b.dataset.quoteName, text: b.dataset.quoteText };
+          document.getElementById("quote-bar-wrap").innerHTML = `
+            <div class="quote-bar">
+              <span>引用 <strong>${esc(replyTo.name)}</strong>：${esc(replyTo.text)}</span>
+              <button type="button" class="btn btn-sm btn-outline" id="btn-cancel-quote" style="padding:1px 6px;">×</button>
+            </div>`;
+          document.getElementById("btn-cancel-quote").onclick = () => {
+            replyTo = null;
+            document.getElementById("quote-bar-wrap").innerHTML = "";
+          };
+          document.getElementById("chat-input")?.focus();
+        };
+      });
+      document.querySelectorAll("[data-nudge-nick]").forEach((b) => {
+        b.onclick = () => sendNudge(b.dataset.nudgeNick);
+      });
+    }
+
+    async function sendNudge(targetNick = "") {
+      try {
+        const url = curType === "group" ? `/api/groups/${curId}/messages` : `/api/messages/${curId}`;
+        await api(url, { method: "POST", body: JSON.stringify({ msg_type: "nudge", target_nickname: targetNick || undefined }) });
+        document.getElementById("chat-head-av")?.classList.add("nudge-anim");
+        await refreshThread();
+      } catch (err) { toast(err.message); }
+    }
+
+    async function refreshThread() {
+      if (curType === "dm" && curId) {
+        threadData = await api(`/api/messages/${curId}`);
+      } else if (curType === "group" && curId) {
+        threadData = await api(`/api/groups/${curId}/messages`);
+      }
+      const el = document.getElementById("dm-thread");
+      if (el && threadData) {
+        el.innerHTML = renderMessagesList(threadData.messages);
+        el.scrollTop = el.scrollHeight;
+        bindMessageActions();
+      }
+    }
+
+    bindMessageActions();
+    const nudgeBtn = document.getElementById("btn-nudge");
+    if (nudgeBtn) nudgeBtn.onclick = () => sendNudge("");
+
+    const joinBtn = document.getElementById("btn-grp-join");
+    if (joinBtn) joinBtn.onclick = async () => {
+      await api(`/api/groups/${curId}/join`, { method: "POST" });
+      toast("已加入群聊！");
+      navigate(`/messages/group/${curId}`);
+    };
+    const invBtn = document.getElementById("btn-grp-invite");
+    if (invBtn) invBtn.onclick = async () => {
+      const uname = prompt("输入要邀请的社员用户名（如 arcade_momo）：");
+      if (!uname) return;
+      try {
+        const r = await api(`/api/groups/${curId}/invite`, { method: "POST", body: JSON.stringify({ username: uname }) });
+        toast(`已邀请 ${r.nickname} 加入群聊`);
+      } catch (err) { toast(err.message); }
+    };
+    const renBtn = document.getElementById("btn-grp-rename");
+    if (renBtn) renBtn.onclick = async () => {
+      const name = prompt("输入新的群名称：", threadData.group.name);
+      if (!name) return;
+      await api(`/api/groups/${curId}`, { method: "PATCH", body: JSON.stringify({ name }) });
+      toast("群名称已更新");
+      navigate(`/messages/group/${curId}`);
+    };
+
+    const form = document.getElementById("chat-send-form");
+    if (form) {
+      const inp = document.getElementById("chat-input");
+      mountStickerPopover(document.getElementById("btn-chat-stk"), inp);
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const file = document.getElementById("chat-img-in").files[0];
+        const image_url = file ? await uploadImageFile(file) : "";
+        const content = inp.value;
+        const url = curType === "group" ? `/api/groups/${curId}/messages` : `/api/messages/${curId}`;
+        await api(url, {
+          method: "POST",
+          body: JSON.stringify({ content, image_url, reply_to_id: replyTo?.id || 0 }),
+        });
+        inp.value = "";
+        document.getElementById("chat-img-in").value = "";
+        replyTo = null;
+        document.getElementById("quote-bar-wrap").innerHTML = "";
+        await refreshThread();
+      };
+    }
+
+    window.__wtChatPoll = setInterval(() => {
+      if (!document.hidden && document.getElementById("dm-thread")) {
+        refreshThread().catch(() => {});
+      }
+    }, 4000);
+  }
+
+  draw();
+}

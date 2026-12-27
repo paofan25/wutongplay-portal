@@ -72,7 +72,51 @@ const MIME = {
   ".ogg": "video/ogg",
 };
 
-const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_device, last_login_at, created_at`;
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, last_login_at, created_at`;
+
+const onlineSessions = new Map();
+const nudgeCooldowns = new Map();
+
+function prunePresence() {
+  const cutoff = Date.now() - 75000;
+  for (const [k, v] of onlineSessions.entries()) {
+    if (v.lastSeen < cutoff) onlineSessions.delete(k);
+  }
+}
+
+function recordPresence(req, user, clientId = "") {
+  prunePresence();
+  const key = user
+    ? `u:${user.id}`
+    : `g:${clientId || crypto.createHash("sha256").update(`${req.socket?.remoteAddress || ""}:${req.headers["user-agent"] || ""}`).digest("hex").slice(0, 16)}`;
+  onlineSessions.set(key, {
+    lastSeen: Date.now(),
+    user: user
+      ? { id: user.id, username: user.username, nickname: user.nickname, avatar_url: user.avatar_url, avatar_frame: user.avatar_frame, vrc_name: user.vrc_name, vrc_status: user.vrc_status }
+      : null,
+  });
+}
+
+function getPresenceSnapshot() {
+  prunePresence();
+  const membersMap = new Map();
+  let guestCount = 0;
+  for (const v of onlineSessions.values()) {
+    if (v.user) membersMap.set(v.user.id, v.user);
+    else guestCount += 1;
+  }
+  const onlineMembers = [...membersMap.values()];
+  return {
+    onlineTotal: Math.max(1, onlineMembers.length + guestCount),
+    onlineMembersCount: onlineMembers.length,
+    onlineMembers,
+  };
+}
+
+function isUserOnline(userId) {
+  prunePresence();
+  return onlineSessions.has(`u:${userId}`);
+}
 
 function readSiteConfig() {
   try {
@@ -152,7 +196,7 @@ function getSessionUser(req) {
               u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
               u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points,
               u.charm, u.profile_views, u.gender, u.birthday, u.guild_name, u.partner_name,
-              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_device, u.last_login_at, u.created_at
+              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_device, u.banner_url, u.vrc_profile_url, u.last_login_at, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`
@@ -415,7 +459,15 @@ const server = http.createServer(async (req, res) => {
     res._debounceCloudSync = pathname === "/api/playtime/heartbeat";
 
     if (pathname === "/healthz" && method === "GET") {
-      return sendJson(res, 200, { ok: true, storage: getCloudStatus(), mailer: getMailerProvider() });
+      return sendJson(res, 200, { ok: true, storage: getCloudStatus(), mailer: getMailerProvider(), presence: getPresenceSnapshot() });
+    }
+
+    if (pathname === "/api/presence/ping" && method === "POST") {
+      res._needsCloudSync = false;
+      const body = await readBody(req).catch(() => ({}));
+      const user = getSessionUser(req);
+      recordPresence(req, user, String(body.cid || "").slice(0, 40));
+      return sendJson(res, 200, getPresenceSnapshot());
     }
 
     if (pathname === "/robots.txt" && method === "GET") {
@@ -515,6 +567,8 @@ const server = http.createServer(async (req, res) => {
         themesCatalog: THEME_CATALOG,
         titlesCatalog: TITLE_CATALOG,
         unreadMessages: user ? db.prepare("SELECT COUNT(*) AS c FROM direct_messages WHERE receiver_id = ? AND is_read = 0").get(user.id).c : 0,
+        pendingFriendRequests: user ? db.prepare("SELECT COUNT(*) AS c FROM friend_requests WHERE to_user_id = ? AND status = 'pending'").get(user.id).c : 0,
+        presence: getPresenceSnapshot(),
         miniRankings: {
           points: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, points FROM users WHERE status = 'active' ORDER BY points DESC LIMIT 5").all(),
           playtime: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, playtime_seconds FROM users WHERE status = 'active' ORDER BY playtime_seconds DESC LIMIT 5").all(),
@@ -543,13 +597,21 @@ const server = http.createServer(async (req, res) => {
       const exists = db.prepare("SELECT id FROM users WHERE username = ? OR email = ?").get(username, email);
       if (exists) return sendJson(res, 409, { error: "用户名或邮箱已被注册" });
 
+      const vrc_name = String(body.vrc_name || "").trim().slice(0, 40);
+      const rawVrcUrl = String(body.vrc_profile_url || "").trim().slice(0, 200);
+      const vrc_profile_url = rawVrcUrl.startsWith("https://vrchat.com/") ? rawVrcUrl : "";
+      const vrc_rank = ["Visitor", "New User", "User", "Known User", "Trusted User"].includes(body.vrc_rank) ? body.vrc_rank : "User";
+      const vrc_status = ["Join Me", "Active", "Ask Me", "Do Not Disturb"].includes(body.vrc_status) ? body.vrc_status : "Join Me";
+      const vrc_device = String(body.vrc_device || "PCVR").trim().slice(0, 24);
+      const bio = String(body.bio || "热爱 VRChat 与独立游戏的探索者").trim().slice(0, 200);
+
       const rolePick = CHIBI_ROLES[Math.floor(Math.random() * CHIBI_ROLES.length)];
       const info = db
         .prepare(
-          `INSERT INTO users (username, email, password_hash, nickname, avatar_url, avatar_frame, last_login_at)
-           VALUES (?, ?, ?, ?, ?, 'starlight', datetime('now'))`
+          `INSERT INTO users (username, email, password_hash, nickname, avatar_url, avatar_frame, vrc_name, vrc_profile_url, vrc_rank, vrc_status, vrc_device, bio, last_login_at)
+           VALUES (?, ?, ?, ?, ?, 'starlight', ?, ?, ?, ?, ?, ?, datetime('now'))`
         )
-        .run(username, email, hashPassword(password), nickname, rolePick.url);
+        .run(username, email, hashPassword(password), nickname, rolePick.url, vrc_name, vrc_profile_url, vrc_rank, vrc_status, vrc_device, bio);
 
       const token = crypto.randomBytes(32).toString("hex");
       db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, datetime('now', '+30 days'))").run(
@@ -704,6 +766,21 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       if (elapsed < 3600) gift_cooldown_sec = 3600 - elapsed;
     }
   }
+  const friends_count = db.prepare("SELECT COUNT(*) AS c FROM friend_requests WHERE status = 'accepted' AND (from_user_id = ? OR to_user_id = ?)").get(targetId, targetId).c;
+  let friend_status = "none";
+  let pending_request_id = 0;
+  if (viewerId && viewerId !== targetId) {
+    const fr = db.prepare(
+      "SELECT id, from_user_id, to_user_id, status FROM friend_requests WHERE (from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?) ORDER BY id DESC LIMIT 1"
+    ).get(viewerId, targetId, targetId, viewerId);
+    if (fr) {
+      if (fr.status === "accepted") friend_status = "friends";
+      else if (fr.status === "pending") {
+        friend_status = fr.from_user_id === viewerId ? "pending_sent" : "pending_received";
+        if (fr.to_user_id === viewerId) pending_request_id = fr.id;
+      }
+    }
+  }
 
   const gameStats = db.prepare(
     `SELECT game_id, game_title, SUM(duration_sec) AS total_sec, COUNT(*) AS matches,
@@ -768,6 +845,10 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       is_following,
       is_mutual,
       gift_cooldown_sec,
+      friend_status,
+      pending_request_id,
+      friends_count,
+      is_online: isUserOnline(targetId),
     },
     gameStats,
     recentMatches,
@@ -811,6 +892,10 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const vrc_rank = ["Visitor", "New User", "User", "Known User", "Trusted User"].includes(body.vrc_rank) ? body.vrc_rank : (user.vrc_rank || "User");
       const vrc_status = ["Join Me", "Active", "Ask Me", "Do Not Disturb"].includes(body.vrc_status) ? body.vrc_status : (user.vrc_status || "Join Me");
       const vrc_device = String(body.vrc_device ?? user.vrc_device ?? "PCVR").trim().slice(0, 24);
+      const rawBanner = body.banner_url !== undefined ? String(body.banner_url).trim() : (user.banner_url || "");
+      const banner_url = rawBanner === "" ? "" : (isSafeMediaUrl(rawBanner) ? rawBanner : (user.banner_url || ""));
+      const rawVrcUrl = body.vrc_profile_url !== undefined ? String(body.vrc_profile_url).trim().slice(0, 200) : (user.vrc_profile_url || "");
+      const vrc_profile_url = rawVrcUrl.startsWith("https://vrchat.com/") ? rawVrcUrl : (rawVrcUrl === "" ? "" : (user.vrc_profile_url || ""));
       const email = body.email !== undefined ? String(body.email).trim().toLowerCase().slice(0, 120) : user.email;
       if (!email.includes("@") || email.length < 5) return sendJson(res, 400, { error: "请输入有效邮箱地址" });
       const emailDup = db.prepare("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?").get(email, user.id);
@@ -820,8 +905,8 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         `UPDATE users SET nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
          avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ?,
          gender = ?, birthday = ?, guild_name = ?, partner_name = ?, email = ?,
-         vrc_name = ?, vrc_rank = ?, vrc_status = ?, vrc_device = ? WHERE id = ?`
-      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, user.id);
+         vrc_name = ?, vrc_rank = ?, vrc_status = ?, vrc_device = ?, banner_url = ?, vrc_profile_url = ? WHERE id = ?`
+      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, user.id);
 
       const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
       return sendJson(res, 200, { user: updated });
@@ -938,7 +1023,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
     if (dmMatch && method === "GET") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录" });
-      const partner = db.prepare("SELECT id, username, nickname, avatar_url, avatar_frame, equipped_title FROM users WHERE username = ?").get(dmMatch[1]);
+      const partner = db.prepare("SELECT id, username, nickname, avatar_url, avatar_frame, equipped_title, vrc_name, vrc_status FROM users WHERE username = ?").get(dmMatch[1]);
       if (!partner) return sendJson(res, 404, { error: "用户不存在" });
       db.prepare("UPDATE direct_messages SET is_read = 1 WHERE sender_id = ? AND receiver_id = ? AND is_read = 0").run(partner.id, user.id);
       const messages = db.prepare(
@@ -946,21 +1031,272 @@ function buildUserProfilePayload(targetId, viewerId = null) {
          WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
          ORDER BY id ASC LIMIT 80`
       ).all(user.id, partner.id, partner.id, user.id);
-      return sendJson(res, 200, { partner, messages });
+      return sendJson(res, 200, { partner: { ...partner, is_online: isUserOnline(partner.id) }, messages });
     }
 
     if (dmMatch && method === "POST") {
       const user = getSessionUser(req);
       if (!requireActivePoster(user, res)) return;
-      const partner = db.prepare("SELECT id, username FROM users WHERE username = ?").get(dmMatch[1]);
+      const partner = db.prepare("SELECT id, username, nickname FROM users WHERE username = ?").get(dmMatch[1]);
       if (!partner) return sendJson(res, 404, { error: "用户不存在" });
       if (partner.id === user.id) return sendJson(res, 400, { error: "不能给自己发私信" });
       const body = await readBody(req);
-      const content = String(body.content || "").trim().slice(0, 600);
+      const msg_type = body.msg_type === "nudge" ? "nudge" : "text";
+      let content = String(body.content || "").trim().slice(0, 600);
       const image_url = isSafeMediaUrl(body.image_url) ? body.image_url : "";
-      if (!content && !image_url) return sendJson(res, 400, { error: "私信内容不能为空" });
-      const info = db.prepare("INSERT INTO direct_messages (sender_id, receiver_id, content, image_url) VALUES (?, ?, ?, ?)").run(user.id, partner.id, content, image_url);
+      let reply_to_id = Number(body.reply_to_id || 0) || 0;
+      let reply_preview = "";
+
+      if (msg_type === "nudge") {
+        const nk = `dm:${user.id}:${partner.id}`;
+        const lastN = nudgeCooldowns.get(nk) || 0;
+        if (Date.now() - lastN < 5000) return sendJson(res, 429, { error: "戳得太快啦，5 秒后再戳~" });
+        nudgeCooldowns.set(nk, Date.now());
+        content = content || `${user.nickname} 戳了戳 ${partner.nickname}`;
+      } else if (!content && !image_url) {
+        return sendJson(res, 400, { error: "私信内容不能为空" });
+      }
+
+      if (reply_to_id > 0) {
+        const ref = db.prepare(
+          `SELECT d.content, d.image_url, u.nickname FROM direct_messages d JOIN users u ON u.id = d.sender_id
+           WHERE d.id = ? AND ((d.sender_id = ? AND d.receiver_id = ?) OR (d.sender_id = ? AND d.receiver_id = ?))`
+        ).get(reply_to_id, user.id, partner.id, partner.id, user.id);
+        if (ref) {
+          const short = (ref.content || (ref.image_url ? "[图片]" : "")).replace(/\s+/g, " ").slice(0, 48);
+          reply_preview = `${ref.nickname}：${short}`;
+        } else {
+          reply_to_id = 0;
+        }
+      }
+
+      const info = db.prepare(
+        "INSERT INTO direct_messages (sender_id, receiver_id, content, image_url, msg_type, reply_to_id, reply_preview) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).run(user.id, partner.id, content, image_url, msg_type, reply_to_id, reply_preview);
       const message = db.prepare("SELECT * FROM direct_messages WHERE id = ?").get(info.lastInsertRowid);
+      return sendJson(res, 201, { message });
+    }
+
+    // 2.6 VRC Friends & Requests
+    if (pathname === "/api/friends" && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const accepted = db.prepare(
+        `SELECT fr.id, fr.created_at, u.id AS uid, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_profile_url
+         FROM friend_requests fr
+         JOIN users u ON u.id = CASE WHEN fr.from_user_id = ? THEN fr.to_user_id ELSE fr.from_user_id END
+         WHERE fr.status = 'accepted' AND (fr.from_user_id = ? OR fr.to_user_id = ?)
+         ORDER BY fr.id DESC`
+      ).all(user.id, user.id, user.id).map((r) => ({ ...r, is_online: isUserOnline(r.uid) }));
+      const incoming = db.prepare(
+        `SELECT fr.id, fr.message, fr.vrc_id_snapshot, fr.created_at, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.vrc_name, u.vrc_rank
+         FROM friend_requests fr JOIN users u ON u.id = fr.from_user_id
+         WHERE fr.to_user_id = ? AND fr.status = 'pending' ORDER BY fr.id DESC`
+      ).all(user.id);
+      const outgoing = db.prepare(
+        `SELECT fr.id, fr.message, fr.created_at, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.vrc_name
+         FROM friend_requests fr JOIN users u ON u.id = fr.to_user_id
+         WHERE fr.from_user_id = ? AND fr.status = 'pending' ORDER BY fr.id DESC`
+      ).all(user.id);
+      return sendJson(res, 200, { friends: accepted, incoming, outgoing });
+    }
+
+    if (pathname === "/api/friends/request" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const body = await readBody(req);
+      const target = db.prepare("SELECT id, username FROM users WHERE username = ?").get(String(body.to_username || "").trim());
+      if (!target) return sendJson(res, 404, { error: "目标用户不存在" });
+      if (target.id === user.id) return sendJson(res, 400, { error: "不能加自己为好友" });
+      const existing = db.prepare(
+        "SELECT id, status FROM friend_requests WHERE ((from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?)) AND status IN ('pending', 'accepted')"
+      ).get(user.id, target.id, target.id, user.id);
+      if (existing) {
+        return sendJson(res, 409, { error: existing.status === "accepted" ? "你们已经是好友了" : "已有待处理的好友申请" });
+      }
+      const message = String(body.message || `我是 ${user.nickname}，想加你为 VRC 好友~`).trim().slice(0, 120);
+      const info = db.prepare(
+        "INSERT INTO friend_requests (from_user_id, to_user_id, message, vrc_id_snapshot, status) VALUES (?, ?, ?, ?, 'pending')"
+      ).run(user.id, target.id, message, user.vrc_name || user.nickname);
+      return sendJson(res, 201, { id: info.lastInsertRowid });
+    }
+
+    const frRespMatch = pathname.match(/^\/api\/friends\/requests\/(\d+)\/respond$/);
+    if (frRespMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const reqRow = db.prepare("SELECT * FROM friend_requests WHERE id = ? AND to_user_id = ? AND status = 'pending'").get(Number(frRespMatch[1]), user.id);
+      if (!reqRow) return sendJson(res, 404, { error: "好友申请不存在或已处理" });
+      const body = await readBody(req);
+      const nextStatus = body.action === "accept" ? "accepted" : "rejected";
+      db.prepare("UPDATE friend_requests SET status = ? WHERE id = ?").run(nextStatus, reqRow.id);
+      return sendJson(res, 200, { ok: true, status: nextStatus });
+    }
+
+    const frDelMatch = pathname.match(/^\/api\/friends\/([^/]+)$/);
+    if (frDelMatch && method === "DELETE") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const target = db.prepare("SELECT id FROM users WHERE username = ?").get(frDelMatch[1]);
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      db.prepare(
+        "DELETE FROM friend_requests WHERE status = 'accepted' AND ((from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?))"
+      ).run(user.id, target.id, target.id, user.id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 2.7 Group Chat
+    if (pathname === "/api/groups" && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const groups = db.prepare(
+        `SELECT g.*, u.nickname AS owner_name,
+                (SELECT COUNT(*) FROM chat_group_members m WHERE m.group_id = g.id) AS members_count,
+                (SELECT 1 FROM chat_group_members m2 WHERE m2.group_id = g.id AND m2.user_id = ?) AS is_member,
+                (SELECT content FROM chat_group_messages gm WHERE gm.group_id = g.id ORDER BY gm.id DESC LIMIT 1) AS last_message,
+                (SELECT created_at FROM chat_group_messages gm2 WHERE gm2.group_id = g.id ORDER BY gm2.id DESC LIMIT 1) AS last_at
+         FROM chat_groups g JOIN users u ON u.id = g.owner_id
+         ORDER BY COALESCE(last_at, g.created_at) DESC`
+      ).all(user.id);
+      return sendJson(res, 200, { groups });
+    }
+
+    if (pathname === "/api/groups" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const body = await readBody(req);
+      const name = String(body.name || "").trim().slice(0, 24);
+      const description = String(body.description || "").trim().slice(0, 120);
+      if (name.length < 2) return sendJson(res, 400, { error: "群名称至少 2 个字" });
+      const info = db.prepare("INSERT INTO chat_groups (name, description, owner_id) VALUES (?, ?, ?)").run(name, description, user.id);
+      const gid = Number(info.lastInsertRowid);
+      db.prepare("INSERT INTO chat_group_members (group_id, user_id, role) VALUES (?, ?, 'owner')").run(gid, user.id);
+      const invites = Array.isArray(body.invite_usernames) ? body.invite_usernames : [];
+      for (const uname of invites.slice(0, 20)) {
+        const u = db.prepare("SELECT id FROM users WHERE username = ?").get(String(uname || "").trim());
+        if (u && u.id !== user.id) db.prepare("INSERT OR IGNORE INTO chat_group_members (group_id, user_id, role) VALUES (?, ?, 'member')").run(gid, u.id);
+      }
+      db.prepare("INSERT INTO chat_group_messages (group_id, sender_id, content, msg_type) VALUES (?, ?, ?, 'text')").run(
+        gid, user.id, `${user.nickname} 创建了群组「${name}」`
+      );
+      const group = db.prepare("SELECT * FROM chat_groups WHERE id = ?").get(gid);
+      return sendJson(res, 201, { group });
+    }
+
+    const grpMatch = pathname.match(/^\/api\/groups\/(\d+)$/);
+    if (grpMatch && method === "PATCH") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const gid = Number(grpMatch[1]);
+      const g = db.prepare("SELECT * FROM chat_groups WHERE id = ?").get(gid);
+      if (!g) return sendJson(res, 404, { error: "群组不存在" });
+      if (g.owner_id !== user.id && user.role !== "admin") return sendJson(res, 403, { error: "仅群主或管理员可修改群资料" });
+      const body = await readBody(req);
+      const name = String(body.name ?? g.name).trim().slice(0, 24);
+      const description = String(body.description ?? g.description).trim().slice(0, 120);
+      if (name.length < 2) return sendJson(res, 400, { error: "群名称至少 2 个字" });
+      db.prepare("UPDATE chat_groups SET name = ?, description = ? WHERE id = ?").run(name, description, gid);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const grpJoinMatch = pathname.match(/^\/api\/groups\/(\d+)\/join$/);
+    if (grpJoinMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const gid = Number(grpJoinMatch[1]);
+      if (!db.prepare("SELECT 1 FROM chat_groups WHERE id = ?").get(gid)) return sendJson(res, 404, { error: "群组不存在" });
+      db.prepare("INSERT OR IGNORE INTO chat_group_members (group_id, user_id, role) VALUES (?, ?, 'member')").run(gid, user.id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const grpLeaveMatch = pathname.match(/^\/api\/groups\/(\d+)\/leave$/);
+    if (grpLeaveMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const gid = Number(grpLeaveMatch[1]);
+      db.prepare("DELETE FROM chat_group_members WHERE group_id = ? AND user_id = ?").run(gid, user.id);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const grpInviteMatch = pathname.match(/^\/api\/groups\/(\d+)\/invite$/);
+    if (grpInviteMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const gid = Number(grpInviteMatch[1]);
+      if (!db.prepare("SELECT 1 FROM chat_group_members WHERE group_id = ? AND user_id = ?").get(gid, user.id)) {
+        return sendJson(res, 403, { error: "请先加入群组" });
+      }
+      const body = await readBody(req);
+      const target = db.prepare("SELECT id, nickname FROM users WHERE username = ?").get(String(body.username || "").trim());
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      db.prepare("INSERT OR IGNORE INTO chat_group_members (group_id, user_id, role) VALUES (?, ?, 'member')").run(gid, target.id);
+      return sendJson(res, 200, { ok: true, nickname: target.nickname });
+    }
+
+    const grpMsgMatch = pathname.match(/^\/api\/groups\/(\d+)\/messages$/);
+    if (grpMsgMatch && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const gid = Number(grpMsgMatch[1]);
+      const group = db.prepare("SELECT * FROM chat_groups WHERE id = ?").get(gid);
+      if (!group) return sendJson(res, 404, { error: "群组不存在" });
+      const is_member = Boolean(db.prepare("SELECT 1 FROM chat_group_members WHERE group_id = ? AND user_id = ?").get(gid, user.id));
+      const members = db.prepare(
+        `SELECT u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.vrc_name, m.role
+         FROM chat_group_members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? ORDER BY m.joined_at ASC`
+      ).all(gid).map((m) => ({ ...m, is_online: isUserOnline(m.id) }));
+      const messages = is_member
+        ? db.prepare(
+            `SELECT gm.*, u.username, u.nickname, u.avatar_url, u.avatar_frame
+             FROM chat_group_messages gm JOIN users u ON u.id = gm.sender_id
+             WHERE gm.group_id = ? ORDER BY gm.id ASC LIMIT 80`
+          ).all(gid)
+        : [];
+      return sendJson(res, 200, { group, is_member, members, messages });
+    }
+
+    if (grpMsgMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const gid = Number(grpMsgMatch[1]);
+      if (!db.prepare("SELECT 1 FROM chat_group_members WHERE group_id = ? AND user_id = ?").get(gid, user.id)) {
+        return sendJson(res, 403, { error: "请先加入该群组后再发言" });
+      }
+      const body = await readBody(req);
+      const msg_type = body.msg_type === "nudge" ? "nudge" : "text";
+      let content = String(body.content || "").trim().slice(0, 600);
+      const image_url = isSafeMediaUrl(body.image_url) ? body.image_url : "";
+      let reply_to_id = Number(body.reply_to_id || 0) || 0;
+      let reply_preview = "";
+
+      if (msg_type === "nudge") {
+        const nk = `grp:${user.id}:${gid}`;
+        const lastN = nudgeCooldowns.get(nk) || 0;
+        if (Date.now() - lastN < 5000) return sendJson(res, 429, { error: "戳得太快啦，5 秒后再戳~" });
+        nudgeCooldowns.set(nk, Date.now());
+        const targetNick = String(body.target_nickname || "大家").trim().slice(0, 24);
+        content = `${user.nickname} 戳了戳 ${targetNick}`;
+      } else if (!content && !image_url) {
+        return sendJson(res, 400, { error: "群消息不能为空" });
+      }
+
+      if (reply_to_id > 0) {
+        const ref = db.prepare(
+          `SELECT gm.content, gm.image_url, u.nickname FROM chat_group_messages gm JOIN users u ON u.id = gm.sender_id
+           WHERE gm.id = ? AND gm.group_id = ?`
+        ).get(reply_to_id, gid);
+        if (ref) {
+          const short = (ref.content || (ref.image_url ? "[图片]" : "")).replace(/\s+/g, " ").slice(0, 48);
+          reply_preview = `${ref.nickname}：${short}`;
+        } else {
+          reply_to_id = 0;
+        }
+      }
+
+      const info = db.prepare(
+        "INSERT INTO chat_group_messages (group_id, sender_id, content, image_url, msg_type, reply_to_id, reply_preview) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).run(gid, user.id, content, image_url, msg_type, reply_to_id, reply_preview);
+      const message = db.prepare("SELECT * FROM chat_group_messages WHERE id = ?").get(info.lastInsertRowid);
       return sendJson(res, 201, { message });
     }
 
