@@ -203,3 +203,62 @@ export async function parseVrcInput(input) {
     };
   }
 }
+
+const vrcLiveCache = new Map();
+
+export async function fetchLiveVrcUserStatus(vrcProfileUrl) {
+  const ent = extractVrcEntity(vrcProfileUrl);
+  if (!ent || ent.type !== "user" || !process.env.VRCHAT_AUTH_COOKIE) {
+    return { liveApi: false };
+  }
+  const cached = vrcLiveCache.get(ent.id);
+  if (cached && Date.now() - cached.ts < 60000) {
+    return cached.data;
+  }
+  try {
+    const res = await fetch(`https://api.vrchat.cloud/api/1/users/${encodeURIComponent(ent.id)}`, {
+      headers: {
+        "User-Agent": "WutongPlayPortal/1.0 (+https://wutongplay.top)",
+        Cookie: process.env.VRCHAT_AUTH_COOKIE,
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return { liveApi: false };
+    const u = await res.json();
+    const statusMap = {
+      "join me": "Join Me",
+      active: "Active",
+      "ask me": "Ask Me",
+      busy: "Do Not Disturb",
+    };
+    const statusLabel = statusMap[String(u.status || "").toLowerCase()] || "Active";
+    let worldName = "";
+    let worldUrl = "";
+    if (u.worldId && String(u.worldId).startsWith("wrld_")) {
+      worldUrl = `https://vrchat.com/home/world/${u.worldId}`;
+      try {
+        const wRes = await fetch(`https://api.vrchat.cloud/api/1/worlds/${encodeURIComponent(u.worldId)}`, {
+          headers: { "User-Agent": "WutongPlayPortal/1.0 (+https://wutongplay.top)" },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (wRes.ok) {
+          const w = await wRes.json();
+          worldName = w.name || "";
+        }
+      } catch {}
+    }
+    const data = {
+      liveApi: true,
+      state: u.state || "offline",
+      statusLabel,
+      statusDescription: u.statusDescription || "",
+      platformLabel: u.last_platform === "android" ? "Quest" : "PCVR",
+      worldName,
+      worldUrl,
+    };
+    vrcLiveCache.set(ent.id, { ts: Date.now(), data });
+    return data;
+  } catch {
+    return { liveApi: false };
+  }
+}

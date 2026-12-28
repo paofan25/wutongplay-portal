@@ -593,6 +593,8 @@ ensureColumn("support_tickets", "admin_note", "TEXT DEFAULT ''");
 ensureColumn("recharge_orders", "afdian_trade_no", "TEXT DEFAULT ''");
 ensureColumn("users", "nudge_emoji", "TEXT DEFAULT '🐾'");
 ensureColumn("users", "nudge_action", "TEXT DEFAULT '戳了戳'");
+ensureColumn("users", "vrc_status_desc", "TEXT DEFAULT ''");
+ensureColumn("users", "vrc_current_world", "TEXT DEFAULT ''");
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");

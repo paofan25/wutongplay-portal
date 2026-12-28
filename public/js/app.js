@@ -36,6 +36,7 @@ const state = {
   pendingFriendRequests: 0,
   followCounts: { followers_count: 0, following_count: 0 },
   presence: { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
+  vrcMembers: [],
   miniRankings: { points: [], playtime: [], charm: [] },
   games: [],
 };
@@ -705,6 +706,31 @@ async function renderHome() {
                     </div>
                     <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-soft);">${u.points} 分</span>
                   </div>`).join("")}
+              </div>
+            </div>
+
+            <div class="panel" id="home-vrc-status-panel">
+              <div class="panel-head">
+                <h3 class="panel-title">VRC 实时状态</h3>
+                <a href="/vrc" data-nav class="panel-more">地图馆 ${svgIcon("arrowRight", 13)}</a>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${(state.vrcMembers || []).length ? (state.vrcMembers || []).slice(0, 6).map((m) => {
+                  const dotMap = { "Join Me": "#2BB8E8", "Active": "#2E8B6E", "Ask Me": "#D9822B", "Do Not Disturb": "#C94040" };
+                  const dc = dotMap[m.vrc_status] || "#2BB8E8";
+                  const sub = m.vrc_current_world || m.vrc_status_desc || m.vrc_name || "VRChat";
+                  return `
+                    <a href="/user/${esc(m.username)}" data-nav class="mini-rank-row" style="text-decoration:none;">
+                      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+                        ${avatarHtml(m, 26)}
+                        <div style="min-width:0;flex:1;">
+                          <div style="font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.nickname)}</div>
+                          <div style="font-size:11px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sub)}</div>
+                        </div>
+                      </div>
+                      <span class="board-tag" style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;flex-shrink:0;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(m.vrc_status === "Do Not Disturb" ? "勿扰" : (m.vrc_status || "Join Me"))}</span>
+                    </a>`;
+                }).join("") : `<span style="font-size:12.5px;color:var(--ink-muted);">暂无社员绑定 VRC 名片</span>`}
               </div>
             </div>
 
@@ -1745,19 +1771,19 @@ async function renderProfilePage(publicUsername = null) {
           </div>
 
           <aside class="side-col">
-            ${u.vrc_name ? (() => {
+            ${(u.vrc_name || u.vrc_profile_url || isSelf) ? (() => {
               const rankMap = { "Trusted User": "vrc-rank-trusted", "Known User": "vrc-rank-known", "User": "vrc-rank-user", "New User": "vrc-rank-new", "Visitor": "vrc-rank-visitor" };
               const dotMap = { "Join Me": "#2BB8E8", "Active": "#2E8B6E", "Ask Me": "#D9822B", "Do Not Disturb": "#C94040" };
               const rc = rankMap[u.vrc_rank] || "vrc-rank-user";
               const dc = dotMap[u.vrc_status] || "#2BB8E8";
               return `
-              <div class="panel">
+              <div class="panel" id="vrc-live-box">
                 <div class="panel-head">
-                  <h3 class="panel-title">VRChat 名片</h3>
-                  <button type="button" class="btn btn-sm btn-outline" id="btn-copy-vrc" style="padding:2px 8px;font-size:11.5px;">${svgIcon("copy", 12)} 复制 ID</button>
+                  <h3 class="panel-title">VRChat 实时状态</h3>
+                  ${u.vrc_name ? `<button type="button" class="btn btn-sm btn-outline" id="btn-copy-vrc" style="padding:2px 8px;font-size:11.5px;">${svgIcon("copy", 12)} 复制 ID</button>` : ""}
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;">
-                  <span style="font-weight:700;font-size:14.5px;">${esc(u.vrc_name)}</span>
+                  <span style="font-weight:700;font-size:14.5px;">${esc(u.vrc_name || "未绑定 VRC 昵称")}</span>
                   ${u.is_online ? `<span class="online-dot" title="当前在线"></span>` : ""}
                 </div>
                 <div class="vrc-card-strip">
@@ -1765,7 +1791,25 @@ async function renderProfilePage(publicUsername = null) {
                   <span class="board-tag" style="display:inline-flex;align-items:center;gap:5px;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(u.vrc_status || "Join Me")}</span>
                   <span class="board-tag">${esc(u.vrc_device || "PCVR")}</span>
                 </div>
-                <a href="${esc(u.vrc_profile_url || `https://vrchat.com/home/search/${encodeURIComponent(u.vrc_name)}`)}" target="_blank" class="btn btn-sm btn-secondary" style="width:100%;margin-top:10px;">${svgIcon("external", 13)} 去 VRChat 加好友</a>
+                <div id="vrc-live-extra" style="font-size:12px;color:var(--ink-soft);margin-top:6px;">
+                  ${u.vrc_status_desc ? `<div>签名状态：${esc(u.vrc_status_desc)}</div>` : ""}
+                  ${u.vrc_current_world ? `<div>所在世界：${esc(u.vrc_current_world)}</div>` : ""}
+                </div>
+                ${isSelf ? `
+                  <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+                    <div style="font-size:11.5px;color:var(--ink-muted);margin-bottom:6px;">一键切换 VRC 状态：</div>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;">
+                      ${[["Join Me", "Join Me"], ["Active", "Active"], ["Ask Me", "Ask Me"], ["Do Not Disturb", "勿扰"]].map(([val, lbl]) => `
+                        <button type="button" class="btn btn-sm ${(u.vrc_status || "Join Me") === val ? "btn-primary" : "btn-outline"}" data-q-vrcst="${val}" style="padding:2px 8px;font-size:11.5px;">${lbl}</button>
+                      `).join("")}
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                      <input class="input-field" id="q-vrc-world" value="${esc(u.vrc_current_world || "")}" placeholder="当前世界名或 wrld_ 链接" style="font-size:12px;padding:4px 8px;" />
+                      <button type="button" class="btn btn-sm btn-outline" id="q-vrc-save" style="flex-shrink:0;">更新</button>
+                    </div>
+                  </div>
+                ` : ""}
+                ${(u.vrc_profile_url || u.vrc_name) ? `<a href="${esc(u.vrc_profile_url || `https://vrchat.com/home/search/${encodeURIComponent(u.vrc_name)}`)}" target="_blank" class="btn btn-sm btn-secondary" style="width:100%;margin-top:10px;">${svgIcon("external", 13)} 去 VRChat 加好友</a>` : ""}
               </div>`;
             })() : ""}
 
@@ -1802,6 +1846,36 @@ async function renderProfilePage(publicUsername = null) {
 
     const goDress = document.getElementById("btn-go-dressup");
     if (goDress) goDress.onclick = () => { activeTab = "settings"; drawProfile(); };
+    document.querySelectorAll("[data-q-vrcst]").forEach((b) => {
+      b.onclick = async () => {
+        const res = await api("/api/auth/vrc-status", { method: "PATCH", body: JSON.stringify({ vrc_status: b.dataset.qVrcst }) });
+        u.vrc_status = res.user.vrc_status;
+        if (state.user) state.user.vrc_status = res.user.vrc_status;
+        toast(`VRC 状态已切换为 ${res.user.vrc_status}`);
+        drawProfile();
+      };
+    });
+    const qVrcSave = document.getElementById("q-vrc-save");
+    if (qVrcSave) {
+      qVrcSave.onclick = async () => {
+        const worldVal = document.getElementById("q-vrc-world")?.value || "";
+        const res = await api("/api/auth/vrc-status", { method: "PATCH", body: JSON.stringify({ vrc_current_world: worldVal }) });
+        u.vrc_current_world = res.user.vrc_current_world;
+        if (state.user) state.user.vrc_current_world = res.user.vrc_current_world;
+        toast("VRC 所在世界已更新");
+        drawProfile();
+      };
+    }
+    api(`/api/vrc/live-status?username=${encodeURIComponent(u.username)}`).then((live) => {
+      const extra = document.getElementById("vrc-live-extra");
+      if (!extra || !live?.ok) return;
+      const lines = [];
+      if (live.vrc_status_desc) lines.push(`<div>签名状态：${esc(live.vrc_status_desc)}</div>`);
+      if (live.vrc_current_world) {
+        lines.push(`<div>所在世界：${live.vrc_world_url ? `<a href="${esc(live.vrc_world_url)}" target="_blank" style="color:var(--accent);">${esc(live.vrc_current_world)}</a>` : esc(live.vrc_current_world)}</div>`);
+      }
+      if (lines.length) extra.innerHTML = lines.join("");
+    }).catch(() => {});
     document.querySelectorAll("[data-jump-ptab]").forEach((b) => {
       b.onclick = () => { activeTab = b.dataset.jumpPtab; drawProfile(); };
     });
@@ -2446,6 +2520,23 @@ function connectEventStream() {
         badge.style.display = tot > 0 ? "inline-block" : "none";
       }
     });
+    es.addEventListener("vrc_status_update", (ev) => {
+      try {
+        const d = JSON.parse(ev.data);
+        const idx = (state.vrcMembers || []).findIndex((m) => m.username === d.username);
+        if (idx >= 0) state.vrcMembers[idx] = { ...state.vrcMembers[idx], ...d, is_online: true };
+        window.dispatchEvent(new CustomEvent("wt:vrc_status_update", { detail: d }));
+      } catch {}
+    });
+      if (!state.user) return;
+      state.unreadNotifications = (state.unreadNotifications || 0) + 1;
+      const badge = document.getElementById("notif-bell-badge");
+      const tot = state.unreadNotifications + (state.unreadMessages || 0) + (state.pendingFriendRequests || 0);
+      if (badge) {
+        badge.textContent = String(tot);
+        badge.style.display = tot > 0 ? "inline-block" : "none";
+      }
+    });
   } catch {}
 }
 
@@ -2475,6 +2566,7 @@ async function init() {
     pendingFriendRequests: boot.pendingFriendRequests || 0,
     followCounts: boot.followCounts || { followers_count: 0, following_count: 0 },
     presence: boot.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
+    vrcMembers: boot.vrcMembers || [],
     miniRankings: boot.miniRankings || { points: [], playtime: [], charm: [] },
     games: gamesRes.games,
   });

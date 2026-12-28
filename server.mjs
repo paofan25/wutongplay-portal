@@ -13,7 +13,7 @@ import {
   uploadMediaToCloud,
 } from "./src/cloud_sync.mjs";
 import { getMailerProvider, sendResetCodeEmail } from "./src/mailer.mjs";
-import { parseVrcInput, isAllowedVrcImgUrl } from "./src/vrc_parser.mjs";
+import { parseVrcInput, isAllowedVrcImgUrl, fetchLiveVrcUserStatus } from "./src/vrc_parser.mjs";
 import {
   getAfdianConfig,
   getAfdianStatus,
@@ -87,7 +87,7 @@ const MIME = {
   ".ogg": "video/ogg",
 };
 
-const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, nudge_emoji, nudge_action, last_login_at, created_at`;
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, nudge_emoji, nudge_action, last_login_at, created_at`;
 
 function isVipUser(u) {
   const today = new Date().toISOString().slice(0, 10);
@@ -270,7 +270,7 @@ function getSessionUser(req) {
               u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
               u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points,
               u.charm, u.profile_views, u.gender, u.birthday, u.guild_name, u.partner_name,
-              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.nudge_emoji, u.nudge_action, u.last_login_at, u.created_at
+              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_status_desc, u.vrc_current_world, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.nudge_emoji, u.nudge_action, u.last_login_at, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`
@@ -739,6 +739,11 @@ function fulfillOrderFromAfdian(afdianOrder) {
           following_count: db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id = ?").get(user.id).c,
         } : { followers_count: 0, following_count: 0 },
         presence: getPresenceSnapshot(),
+        vrcMembers: db.prepare(
+          `SELECT id, username, nickname, avatar_url, avatar_frame, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device
+           FROM users WHERE status = 'active' AND (vrc_name != '' OR vrc_profile_url != '')
+           ORDER BY last_login_at DESC LIMIT 8`
+        ).all().map((m) => ({ ...m, is_online: isUserOnline(m.id) })),
         miniRankings: {
           points: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, points FROM users WHERE status = 'active' ORDER BY points DESC LIMIT 5").all(),
           playtime: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, playtime_seconds FROM users WHERE status = 'active' ORDER BY playtime_seconds DESC LIMIT 5").all(),
@@ -1060,6 +1065,70 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "未登录" });
       return sendJson(res, 200, buildUserProfilePayload(user.id, user.id));
+    }
+
+    if (pathname === "/api/vrc/live-status" && method === "GET") {
+      res._needsCloudSync = false;
+      const uname = String(urlObj.searchParams.get("username") || "").trim();
+      const u = uname ? db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE username = ?`).get(uname) : null;
+      if (!u) return sendJson(res, 404, { error: "用户不存在" });
+      const live = await fetchLiveVrcUserStatus(u.vrc_profile_url).catch(() => ({ liveApi: false }));
+      let worldName = live.worldName || u.vrc_current_world || "";
+      let worldUrl = live.worldUrl || "";
+      if (!live.worldName && /wrld_[0-9a-f-]{36}/i.test(u.vrc_current_world || "")) {
+        const w = await parseVrcInput(u.vrc_current_world).catch(() => null);
+        if (w?.ok && w.name) {
+          worldName = w.name;
+          worldUrl = w.web_url || "";
+        }
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        is_online: isUserOnline(u.id),
+        vrc_name: u.vrc_name || "",
+        vrc_rank: u.vrc_rank || "User",
+        vrc_status: live.statusLabel || u.vrc_status || "Join Me",
+        vrc_status_desc: live.statusDescription || u.vrc_status_desc || "",
+        vrc_device: live.platformLabel || u.vrc_device || "PCVR",
+        vrc_current_world: worldName,
+        vrc_world_url: worldUrl,
+        live_source: live.liveApi ? "vrchat_api" : "portal_live",
+        state: live.state || (isUserOnline(u.id) ? "online" : "offline"),
+      });
+    }
+
+    if (pathname === "/api/auth/vrc-status" && method === "PATCH") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      res._debounceCloudSync = true;
+      const body = await readBody(req);
+      const vrc_status = ["Join Me", "Active", "Ask Me", "Do Not Disturb"].includes(body.vrc_status)
+        ? body.vrc_status
+        : (user.vrc_status || "Join Me");
+      const vrc_status_desc = body.vrc_status_desc !== undefined
+        ? String(body.vrc_status_desc).trim().slice(0, 60)
+        : (user.vrc_status_desc || "");
+      const vrc_current_world = body.vrc_current_world !== undefined
+        ? String(body.vrc_current_world).trim().slice(0, 120)
+        : (user.vrc_current_world || "");
+      const vrc_device = body.vrc_device !== undefined
+        ? String(body.vrc_device).trim().slice(0, 24)
+        : (user.vrc_device || "PCVR");
+      db.prepare(
+        "UPDATE users SET vrc_status = ?, vrc_status_desc = ?, vrc_current_world = ?, vrc_device = ? WHERE id = ?"
+      ).run(vrc_status, vrc_status_desc, vrc_current_world, vrc_device, user.id);
+      const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
+      broadcastEvent("vrc_status_update", {
+        username: updated.username,
+        nickname: updated.nickname,
+        avatar_url: updated.avatar_url,
+        vrc_name: updated.vrc_name,
+        vrc_status: updated.vrc_status,
+        vrc_status_desc: updated.vrc_status_desc,
+        vrc_current_world: updated.vrc_current_world,
+        vrc_device: updated.vrc_device,
+      });
+      return sendJson(res, 200, { ok: true, user: updated });
     }
 
     if (pathname === "/api/auth/profile" && method === "PATCH") {
