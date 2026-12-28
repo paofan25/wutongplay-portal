@@ -87,7 +87,7 @@ const MIME = {
   ".ogg": "video/ogg",
 };
 
-const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, last_login_at, created_at`;
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, nudge_emoji, nudge_action, last_login_at, created_at`;
 
 function isVipUser(u) {
   const today = new Date().toISOString().slice(0, 10);
@@ -124,6 +124,18 @@ function grantVipDays(userId, days) {
 
 const onlineSessions = new Map();
 const nudgeCooldowns = new Map();
+const sseClients = new Set();
+
+function broadcastEvent(eventName, payload) {
+  const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const clientRes of sseClients) {
+    try {
+      clientRes.write(frame);
+    } catch {
+      sseClients.delete(clientRes);
+    }
+  }
+}
 
 function prunePresence() {
   const cutoff = Date.now() - 75000;
@@ -244,7 +256,7 @@ function getSessionUser(req) {
               u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
               u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points,
               u.charm, u.profile_views, u.gender, u.birthday, u.guild_name, u.partner_name,
-              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.last_login_at, u.created_at
+              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.nudge_emoji, u.nudge_action, u.last_login_at, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`
@@ -561,6 +573,31 @@ function fulfillOrderFromAfdian(afdianOrder) {
 
     if (pathname === "/healthz" && method === "GET") {
       return sendJson(res, 200, { ok: true, storage: getCloudStatus(), mailer: getMailerProvider(), presence: getPresenceSnapshot(), afdian: getAfdianStatus(readSiteConfig()) });
+    }
+
+    if (pathname === "/api/events/stream" && method === "GET") {
+      res._needsCloudSync = false;
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      });
+      res.write(": connected\n\n");
+      sseClients.add(res);
+      const keepalive = setInterval(() => {
+        try {
+          res.write(": ping\n\n");
+        } catch {
+          clearInterval(keepalive);
+          sseClients.delete(res);
+        }
+      }, 25000);
+      req.on("close", () => {
+        clearInterval(keepalive);
+        sseClients.delete(res);
+      });
+      return;
     }
 
     if (pathname === "/api/presence/ping" && method === "POST") {
@@ -1036,6 +1073,8 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const banner_url = rawBanner === "" ? "" : (isSafeMediaUrl(rawBanner) ? rawBanner : (user.banner_url || ""));
       const rawVrcUrl = body.vrc_profile_url !== undefined ? String(body.vrc_profile_url).trim().slice(0, 200) : (user.vrc_profile_url || "");
       const vrc_profile_url = rawVrcUrl.startsWith("https://vrchat.com/") ? rawVrcUrl : (rawVrcUrl === "" ? "" : (user.vrc_profile_url || ""));
+      const nudge_emoji = body.nudge_emoji !== undefined ? String(body.nudge_emoji).trim().slice(0, 32) : (user.nudge_emoji || "🐾");
+      const nudge_action = body.nudge_action !== undefined ? String(body.nudge_action).trim().slice(0, 20) : (user.nudge_action || "戳了戳");
       const email = body.email !== undefined ? String(body.email).trim().toLowerCase().slice(0, 120) : user.email;
       if (!email.includes("@") || email.length < 5) return sendJson(res, 400, { error: "请输入有效邮箱地址" });
       const emailDup = db.prepare("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?").get(email, user.id);
@@ -1045,8 +1084,8 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         `UPDATE users SET nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
          avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ?,
          gender = ?, birthday = ?, guild_name = ?, partner_name = ?, email = ?,
-         vrc_name = ?, vrc_rank = ?, vrc_status = ?, vrc_device = ?, banner_url = ?, vrc_profile_url = ? WHERE id = ?`
-      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, user.id);
+         vrc_name = ?, vrc_rank = ?, vrc_status = ?, vrc_device = ?, banner_url = ?, vrc_profile_url = ?, nudge_emoji = ?, nudge_action = ? WHERE id = ?`
+      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, nudge_emoji || "🐾", nudge_action || "戳了戳", user.id);
 
       const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
       return sendJson(res, 200, { user: updated });
@@ -1210,7 +1249,12 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         const lastN = nudgeCooldowns.get(nk) || 0;
         if (Date.now() - lastN < 5000) return sendJson(res, 429, { error: "戳得太快啦，5 秒后再戳~" });
         nudgeCooldowns.set(nk, Date.now());
-        content = content || `${user.nickname} 戳了戳 ${partner.nickname}`;
+        const nudgeEmoji = String(body.nudge_emoji || user.nudge_emoji || "🐾").trim().slice(0, 32);
+        const nudgeAction = String(body.nudge_action || user.nudge_action || "戳了戳").trim().slice(0, 20);
+        if (body.save_default) {
+          db.prepare("UPDATE users SET nudge_emoji = ?, nudge_action = ? WHERE id = ?").run(nudgeEmoji, nudgeAction, user.id);
+        }
+        content = content || `${nudgeEmoji} ${user.nickname} ${nudgeAction} ${partner.nickname}`.trim();
       } else if (!content && !image_url) {
         return sendJson(res, 400, { error: "私信内容不能为空" });
       }
@@ -1441,7 +1485,12 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         if (Date.now() - lastN < 5000) return sendJson(res, 429, { error: "戳得太快啦，5 秒后再戳~" });
         nudgeCooldowns.set(nk, Date.now());
         const targetNick = String(body.target_nickname || "大家").trim().slice(0, 24);
-        content = `${user.nickname} 戳了戳 ${targetNick}`;
+        const nudgeEmoji = String(body.nudge_emoji || user.nudge_emoji || "🐾").trim().slice(0, 32);
+        const nudgeAction = String(body.nudge_action || user.nudge_action || "戳了戳").trim().slice(0, 20);
+        if (body.save_default) {
+          db.prepare("UPDATE users SET nudge_emoji = ?, nudge_action = ? WHERE id = ?").run(nudgeEmoji, nudgeAction, user.id);
+        }
+        content = `${nudgeEmoji} ${user.nickname} ${nudgeAction} ${targetNick}`.trim();
       } else if (!content && !image_url) {
         return sendJson(res, 400, { error: "群消息不能为空" });
       }
@@ -1663,7 +1712,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
       const orderSql = sort === "hot"
         ? "ORDER BY p.is_pinned DESC, (p.likes_count * 3 + p.replies_count * 2 + p.views) DESC"
-        : "ORDER BY p.is_pinned DESC, p.created_at DESC";
+        : "ORDER BY p.id DESC";
 
       const posts = db
         .prepare(
@@ -1701,7 +1750,14 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         .run(board_slug, user.id, game_slug, title, content, content_format, tags, JSON.stringify(images));
       db.prepare("UPDATE users SET points = points + 10 WHERE id = ?").run(user.id);
       grantBadge(user.id, "poster_1");
-      const post = db.prepare("SELECT * FROM forum_posts WHERE id = ?").get(info.lastInsertRowid);
+      const post = db
+        .prepare(
+          `SELECT p.*, u.username, u.nickname AS author_name, u.avatar_emoji, u.avatar_bg, u.avatar_url, u.avatar_frame, u.equipped_title, b.name AS board_name
+           FROM forum_posts p JOIN users u ON u.id = p.author_id JOIN forum_boards b ON b.slug = p.board_slug
+           WHERE p.id = ?`
+        )
+        .get(info.lastInsertRowid);
+      broadcastEvent("new_post", post);
       return sendJson(res, 201, { post });
     }
 

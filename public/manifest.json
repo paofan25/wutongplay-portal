@@ -1,0 +1,17 @@
+{
+  "name": "梧桐游研社",
+  "short_name": "梧桐游研社",
+  "description": "同好论坛 · 印迹动态 · VRChat 地图与自研 3D/2D 作品分享",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#D95B7A",
+  "icons": [
+    {
+      "src": "/assets/kawaii/roles/role_1.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

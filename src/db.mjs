@@ -591,6 +591,8 @@ ensureColumn("game_reviews", "image_url", "TEXT DEFAULT ''");
 ensureColumn("support_tickets", "status", "TEXT DEFAULT 'open'");
 ensureColumn("support_tickets", "admin_note", "TEXT DEFAULT ''");
 ensureColumn("recharge_orders", "afdian_trade_no", "TEXT DEFAULT ''");
+ensureColumn("users", "nudge_emoji", "TEXT DEFAULT '🐾'");
+ensureColumn("users", "nudge_action", "TEXT DEFAULT '戳了戳'");
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");

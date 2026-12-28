@@ -49,7 +49,7 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
     return messages
       .map((m) => {
         if (m.msg_type === "nudge") {
-          return `<div class="dm-nudge">${svgIcon("hand", 12)} ${esc(m.content)}</div>`;
+          return `<div class="dm-nudge">${renderRichContent(m.content, "text")}</div>`;
         }
         const isMine = m.sender_id === state.user.id;
         const senderName = m.nickname || (isMine ? state.user.nickname : threadData?.partner?.nickname || "社员");
@@ -206,7 +206,10 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
                     ${threadData.partner.vrc_name ? `<div style="font-size:11.5px;color:var(--ink-muted);">VRC: ${esc(threadData.partner.vrc_name)}</div>` : ""}
                   </div>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline" id="btn-nudge">${svgIcon("hand", 14)} 戳一戳</button>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <button type="button" class="btn btn-sm btn-outline" id="btn-nudge">${svgIcon("hand", 14)} 戳一戳</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btn-nudge-cfg" title="自定义戳一戳表情与动作">自定义</button>
+                </div>
               </div>
               <div class="dm-thread" id="dm-thread">${renderMessagesList(threadData.messages)}</div>
               <div id="quote-bar-wrap"></div>
@@ -225,7 +228,10 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   ${threadData.is_member ? `
-                    <button type="button" class="btn btn-sm btn-outline" id="btn-nudge">${svgIcon("hand", 14)} 戳一戳</button>
+                    <div style="display:flex;gap:6px;align-items:center;">
+                  <button type="button" class="btn btn-sm btn-outline" id="btn-nudge">${svgIcon("hand", 14)} 戳一戳</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btn-nudge-cfg" title="自定义戳一戳表情与动作">自定义</button>
+                </div>
                     <button type="button" class="btn btn-sm btn-outline" id="btn-grp-invite">邀请进群</button>
                     ${threadData.group.owner_id === state.user.id ? `<button type="button" class="btn btn-sm btn-outline" id="btn-grp-rename">改群名</button>` : ""}
                   ` : `<button type="button" class="btn btn-sm btn-primary" id="btn-grp-join">加入群聊</button>`}
@@ -306,13 +312,66 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
       });
     }
 
-    async function sendNudge(targetNick = "") {
+    async function sendNudge(targetNick = "", customOpts = null) {
       try {
         const url = curType === "group" ? `/api/groups/${curId}/messages` : `/api/messages/${curId}`;
-        await api(url, { method: "POST", body: JSON.stringify({ msg_type: "nudge", target_nickname: targetNick || undefined }) });
+        await api(url, {
+          method: "POST",
+          body: JSON.stringify({
+            msg_type: "nudge",
+            target_nickname: targetNick || undefined,
+            ...(customOpts || {}),
+          }),
+        });
         document.getElementById("chat-head-av")?.classList.add("nudge-anim");
-        await refreshThread();
+        await refreshThread(true);
       } catch (err) { toast(err.message); }
+    }
+
+    function openNudgeCustomModal() {
+      const root = document.getElementById("modal-root");
+      const emojis = ["🐾", "👉", "🐱", "💢", "💐", "🧋", "✨", "❄️", "⚡", "💖"];
+      const verbs = ["戳了戳", "拍了拍", "揉了揉猫耳", "递了杯奶茶", "敲了敲脑袋"];
+      let pickedEmoji = state.user?.nudge_emoji || "🐾";
+      let pickedAction = state.user?.nudge_action || "戳了戳";
+      root.innerHTML = `
+        <div class="modal-backdrop" id="nc-bg">
+          <div class="modal-box" style="max-width:440px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <h3 style="margin:0;">自定义戳一戳表情与动作</h3>
+              <button class="btn btn-sm btn-outline" id="nc-close">${svgIcon("close", 14)}</button>
+            </div>
+            <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:6px;">选择表情（或输入任意 Emoji）：</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              ${emojis.map((em) => `<button type="button" class="btn btn-sm ${pickedEmoji === em ? "btn-primary" : "btn-outline"}" data-nc-em="${em}">${em}</button>`).join("")}
+            </div>
+            <input class="input-field" id="nc-emoji-in" value="${esc(pickedEmoji)}" placeholder="也可输入任意 Emoji 或 [sticker:id]" style="margin-bottom:10px;" />
+            <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:6px;">选择动作（或自定义）：</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+              ${verbs.map((v) => `<button type="button" class="btn btn-sm ${pickedAction === v ? "btn-primary" : "btn-outline"}" data-nc-act="${esc(v)}">${esc(v)}</button>`).join("")}
+            </div>
+            <input class="input-field" id="nc-act-in" value="${esc(pickedAction)}" placeholder="如：揉了揉猫耳" style="margin-bottom:12px;" />
+            <button type="button" class="btn btn-primary" id="nc-send-save" style="width:100%;">立即戳一下并设为默认</button>
+          </div>
+        </div>
+      `;
+      document.getElementById("nc-close").onclick = () => (root.innerHTML = "");
+      root.querySelectorAll("[data-nc-em]").forEach((b) => {
+        b.onclick = () => { document.getElementById("nc-emoji-in").value = b.dataset.ncEm; };
+      });
+      root.querySelectorAll("[data-nc-act]").forEach((b) => {
+        b.onclick = () => { document.getElementById("nc-act-in").value = b.dataset.ncAct; };
+      });
+      document.getElementById("nc-send-save").onclick = async () => {
+        const nudge_emoji = document.getElementById("nc-emoji-in").value.trim() || "🐾";
+        const nudge_action = document.getElementById("nc-act-in").value.trim() || "戳了戳";
+        if (state.user) {
+          state.user.nudge_emoji = nudge_emoji;
+          state.user.nudge_action = nudge_action;
+        }
+        root.innerHTML = "";
+        await sendNudge("", { nudge_emoji, nudge_action, save_default: true });
+      };
     }
 
     async function refreshThread(forceScroll = false) {
@@ -339,6 +398,8 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
     if (threadEl) hydrateVrcCards(threadEl);
     const nudgeBtn = document.getElementById("btn-nudge");
     if (nudgeBtn) nudgeBtn.onclick = () => sendNudge("");
+    const nudgeCfgBtn = document.getElementById("btn-nudge-cfg");
+    if (nudgeCfgBtn) nudgeCfgBtn.onclick = openNudgeCustomModal;
 
     const joinBtn = document.getElementById("btn-grp-join");
     if (joinBtn) joinBtn.onclick = async () => {

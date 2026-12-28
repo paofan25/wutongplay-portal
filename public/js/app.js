@@ -70,6 +70,19 @@ function navigate(path) {
   }
   if ((window.location.pathname + window.location.search) !== path) history.pushState({}, "", path);
   renderRoute();
+
+  if (typeof EventSource !== "undefined" && !window.__wtSse) {
+    try {
+      const es = new EventSource("/api/events/stream");
+      window.__wtSse = es;
+      es.addEventListener("new_post", (ev) => {
+        try {
+          const post = JSON.parse(ev.data);
+          window.dispatchEvent(new CustomEvent("wt:new_post", { detail: post }));
+        } catch {}
+      });
+    } catch {}
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -539,15 +552,16 @@ async function renderHome() {
                   : ""
               }
 
-              <div>
+              <div id="home-posts-list">
                 ${sortedPosts
                   .slice(0, 14)
                   .map(
                     (p) => `
-                  <div class="post-row" data-open-post="${p.id}">
+                  <div class="post-row ${p._justArrived ? "post-row-fresh" : ""}" data-open-post="${p.id}">
                     ${avatarHtml(p, 38)}
                     <div class="post-row-body">
                       <div class="post-row-title">
+                        ${p._justArrived ? `<span class="live-new-tag">刚刚</span>` : ""}
                         ${p.is_pinned ? `<span class="pin-tag">置顶</span>` : ""}
                         <span>${esc(p.title)}</span>
                         <span class="board-tag">${esc(p.board_name)}</span>
@@ -819,10 +833,30 @@ async function renderHome() {
             images,
           }),
         });
-        toast("发帖成功！积分 +10");
-        navigate(`/forum/${res.post.id}`);
+        if (!allPosts.some((x) => x.id === res.post.id)) {
+          allPosts.unshift({ ...res.post, _justArrived: true });
+        }
+        showComposer = false;
+        toast("发布成功！已实时推送到最前面，积分 +10");
+        drawHome();
       };
     }
+
+    if (window.__wtHomePostListener) {
+      window.removeEventListener("wt:new_post", window.__wtHomePostListener);
+    }
+    window.__wtHomePostListener = (ev) => {
+      const post = ev.detail;
+      if (!post || !document.getElementById("home-posts-list")) return;
+      if (allPosts.some((x) => x.id === post.id)) return;
+      allPosts.unshift({ ...post, _justArrived: true });
+      if (!showComposer) {
+        drawHome();
+      } else {
+        toast(`新帖推送：《${post.title}》`);
+      }
+    };
+    window.addEventListener("wt:new_post", window.__wtHomePostListener);
 
     mountStickerPopover(document.getElementById("btn-quick-fp-stk"), document.getElementById("quick-fp-input"));
     document.getElementById("quick-fp-form").onsubmit = async (e) => {
@@ -2408,6 +2442,19 @@ async function init() {
     games: gamesRes.games,
   });
   renderRoute();
+
+  if (typeof EventSource !== "undefined" && !window.__wtSse) {
+    try {
+      const es = new EventSource("/api/events/stream");
+      window.__wtSse = es;
+      es.addEventListener("new_post", (ev) => {
+        try {
+          const post = JSON.parse(ev.data);
+          window.dispatchEvent(new CustomEvent("wt:new_post", { detail: post }));
+        } catch {}
+      });
+    } catch {}
+  }
 
   let cid = localStorage.getItem("wt_cid");
   if (!cid) {
