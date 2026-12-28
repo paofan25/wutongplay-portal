@@ -1212,6 +1212,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
   const rank_points = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND points > ?").get(user.points).c;
   const rank_playtime = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND playtime_seconds > ?").get(user.playtime_seconds || 0).c;
   const rank_charm = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND charm > ?").get(user.charm || 0).c;
+  const rank_xiangqi = 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND COALESCE(xiangqi_elo, 1200) > ?").get(user.xiangqi_elo ?? 1200).c;
   const followers_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE following_id = ?").get(targetId).c;
   const following_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id = ?").get(targetId).c;
   const is_following = viewerId && viewerId !== targetId
@@ -1323,6 +1324,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       rank_points,
       rank_playtime,
       rank_charm,
+      rank_xiangqi,
       followers_count,
       following_count,
       is_following,

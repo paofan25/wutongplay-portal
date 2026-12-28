@@ -3017,14 +3017,15 @@ async function exportProfileCardPng(u, badges = []) {
   ctx.fillStyle = grad;
   ctx.fillRect(28, 28, 664, 200);
 
-  if (u.banner_url) {
+  const coverSrc = u.swipe_cover_url || u.banner_url || "";
+  if (coverSrc) {
     try {
       const bImg = await new Promise((resolve, reject) => {
         const i = new Image();
         i.crossOrigin = "anonymous";
         i.onload = () => resolve(i);
         i.onerror = reject;
-        i.src = u.banner_url;
+        i.src = coverSrc;
       });
       ctx.drawImage(bImg, 28, 28, 664, 200);
     } catch {}
@@ -3070,39 +3071,58 @@ async function exportProfileCardPng(u, badges = []) {
     ctx.fillText(`VRChat: ${u.vrc_name} (${u.vrc_status || "Join Me"} · ${u.vrc_rank || "User"})`, 66, 412);
   }
 
+  ctx.fillStyle = "#B44663";
+  ctx.font = "bold 22px sans-serif";
+  const headline = String(u.swipe_headline || u.signature || "热爱 VRChat 与独立游戏的探索者");
+  ctx.fillText(`“${headline.slice(0, 26)}”`, 66, 462);
+
   ctx.fillStyle = "#4A4348";
-  ctx.font = "22px sans-serif";
-  const bioText = String(u.signature || u.bio || "热爱 VRChat 与独立游戏的探索者");
-  let y = 468;
-  for (let i = 0; i < bioText.length && y < 640; i += 24) {
-    ctx.fillText(bioText.slice(i, i + 24), 66, y);
-    y += 34;
+  ctx.font = "20px sans-serif";
+  const bioText = String(u.bio || u.signature || "");
+  let y = 504;
+  for (let i = 0; i < bioText.length && y < 620; i += 26) {
+    ctx.fillText(bioText.slice(i, i + 26), 66, y);
+    y += 30;
   }
 
+  ctx.fillStyle = "#6F6259";
+  ctx.font = "bold 18px sans-serif";
+  ctx.fillText(`全站排行：积分 #${u.rank_points || "-"} · 魅力 #${u.rank_charm || "-"} · 时长 #${u.rank_playtime || "-"} · 象棋 #${u.rank_xiangqi || "-"}`, 66, 650);
+
   ctx.fillStyle = "#FAF7F2";
-  ctx.fillRect(60, 670, 600, 110);
+  ctx.fillRect(60, 676, 600, 110);
   ctx.strokeStyle = "#E8E0D7";
-  ctx.strokeRect(60, 670, 600, 110);
+  ctx.strokeRect(60, 676, 600, 110);
+  const fanGrad = ctx.createLinearGradient(80, 696, 200, 736);
+  fanGrad.addColorStop(0, "#ff3d8b");
+  fanGrad.addColorStop(0.5, "#f59e0b");
+  fanGrad.addColorStop(1, "#3b82f6");
   const cols = [
-    ["积分", String(u.points || 0)],
-    ["粉丝 / 关注", `${u.followers_count || 0} / ${u.following_count || 0}`],
-    ["魅力", String(u.charm || 0)],
+    ["粉丝", String(u.followers_count || 0), fanGrad],
+    ["好友", String(u.friends_count || 0), "#2C272B"],
+    ["积分", String(u.points || 0), "#D95B7A"],
+    ["魅力", String(u.charm || 0), "#2C272B"],
   ];
-  cols.forEach(([k, v], idx) => {
-    const cx = 160 + idx * 200;
-    ctx.fillStyle = "#D95B7A";
+  cols.forEach(([k, v, col], idx) => {
+    const cx = 135 + idx * 150;
+    ctx.fillStyle = col;
     ctx.font = "bold 28px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(v, cx, 720);
+    ctx.fillText(v, cx, 726);
     ctx.fillStyle = "#7D7278";
     ctx.font = "18px sans-serif";
-    ctx.fillText(k, cx, 755);
+    ctx.fillText(k, cx, 761);
   });
 
   ctx.textAlign = "left";
+  ctx.fillStyle = "#7D7278";
+  ctx.font = "17px sans-serif";
+  const swipeTags = [u.swipe_mbti, u.swipe_looking_for, u.swipe_active_time].filter(Boolean).join(" · ");
+  if (swipeTags) ctx.fillText(`划卡标签：${swipeTags.slice(0, 34)}`, 66, 822);
+
   ctx.fillStyle = "#9C9096";
   ctx.font = "18px monospace";
-  ctx.fillText(`梧桐游研社 · wutongplay.top/user/${u.username}`, 66, 848);
+  ctx.fillText(`梧桐游研社 · wutongplay.top/user/${u.username}`, 66, 864);
 
   const a = document.createElement("a");
   a.download = `wutong_card_${u.username}.png`;
@@ -3120,16 +3140,43 @@ async function openUserMiniCard(username) {
     const u = data.user;
     let badges = [];
     try { badges = JSON.parse(u.badges_json || "[]"); } catch {}
-    const coverStyle = u.banner_url ? `style="background-image:url('${esc(u.banner_url)}')"` : "";
-    const coverClass = `mini-card-cover ${u.banner_url ? "" : `theme-${esc(u.profile_theme || "twilight_city")}`}`;
+    const coverImg = u.swipe_cover_url || u.banner_url || "";
+    const coverStyle = coverImg ? `style="background-image:url('${esc(coverImg)}');cursor:pointer;"` : "";
+    const coverClass = `mini-card-cover ${coverImg ? "" : `theme-${esc(u.profile_theme || "twilight_city")}`}`;
     const isSelf = state.user && state.user.username === u.username;
+
+    const mcPhotos = [];
+    const addPhoto = (src) => { if (src && !mcPhotos.includes(src) && mcPhotos.length < 4) mcPhotos.push(src); };
+    addPhoto(u.swipe_cover_url);
+    addPhoto(u.banner_url);
+    for (const fp of (data.footprints || [])) {
+      try { JSON.parse(fp.images_json || "[]").forEach(addPhoto); } catch {}
+    }
+    for (const po of (data.posts || [])) {
+      try { JSON.parse(po.images_json || "[]").forEach(addPhoto); } catch {}
+    }
+
+    const swipeTags = [
+      u.swipe_mbti ? `MBTI · ${u.swipe_mbti}` : "",
+      u.swipe_active_time || "",
+      ...(String(u.swipe_looking_for || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean)),
+      ...(String(u.favorite_tags || "").split(/[,，/\s]+/).filter(Boolean).slice(0, 3)),
+    ].filter(Boolean).slice(0, 6);
+
+    const cardUrl = `${window.location.origin}/user/${u.username}?card=1`;
+    const ranks = [
+      { label: `🏆 积分 #${u.rank_points || "-"}`, n: u.rank_points || 999 },
+      { label: `🌸 魅力 #${u.rank_charm || "-"}`, n: u.rank_charm || 999 },
+      { label: `⏱ 时长 #${u.rank_playtime || "-"}`, n: u.rank_playtime || 999 },
+      { label: `♟ 象棋 #${u.rank_xiangqi || "-"}`, n: u.rank_xiangqi || 999 },
+    ];
 
     root.innerHTML = `
       <div class="modal-backdrop" id="mc-bg">
         <div class="mini-card-box">
-          <div class="${coverClass}" ${coverStyle}>
-            <div class="profile-card-cover-badges">
-              <span class="profile-cover-pill">Lv.${u.level || 1}</span>
+          <div class="${coverClass}" ${coverStyle} ${coverImg ? `data-lightbox="${esc(coverImg)}"` : ""}>
+            <div class="profile-card-cover-badges" onclick="event.stopPropagation()">
+              <span class="profile-cover-pill">Lv.${u.level || 1}${u.is_online ? " · 在线" : ""}</span>
               ${u.vrc_name ? `<span class="profile-cover-pill">${esc(u.vrc_status || "Join Me")}</span>` : ""}
               <button type="button" class="profile-cover-pill" id="mc-close" style="border:none;cursor:pointer;">×</button>
             </div>
@@ -3137,26 +3184,65 @@ async function openUserMiniCard(username) {
           <div style="padding:0 18px 18px;">
             <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px;">
               <div class="profile-card-avatar" style="margin-top:-36px;">${avatarHtml(u, 70)}</div>
-              <div style="font-size:12px;color:var(--ink-muted);">关注 <strong>${u.following_count || 0}</strong> · 粉丝 <strong>${u.followers_count || 0}</strong></div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="title-chip">${esc(u.equipped_title || "社员")}</span>
+                ${u.is_vip ? `<span class="vip-badge">VIP</span>` : ""}
+              </div>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <strong style="font-size:18px;color:var(--ink);">${esc(u.nickname)}</strong>
-              ${u.is_vip ? `<span class="vip-badge">VIP</span>` : ""}
-              <span class="title-chip">${esc(u.equipped_title || "社员")}</span>
+              <span style="font-size:12px;color:var(--ink-muted);">@${esc(u.username)} · UID ${u.uid_code || 100000 + u.id}</span>
             </div>
-            <div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">@${esc(u.username)} · UID ${u.uid_code || 100000 + u.id}</div>
-            ${u.vrc_name ? `<div style="font-size:12px;color:var(--accent);font-weight:700;margin-top:6px;">VRC: ${esc(u.vrc_name)} · ${esc(u.vrc_rank || "User")} · ${esc(u.vrc_device || "PCVR")}</div>` : ""}
-            <p style="font-size:12.5px;color:var(--ink-soft);margin:8px 0 0;line-height:1.5;">${esc(u.signature || u.bio)}</p>
-            <div class="mini-card-stats">
+            ${u.vrc_name ? `<div style="font-size:12px;color:var(--accent);font-weight:700;margin-top:4px;">VRC: ${esc(u.vrc_name)} · ${esc(u.vrc_rank || "User")} · ${esc(u.vrc_device || "PCVR")}</div>` : ""}
+
+            <div class="mc-social-bar">
+              <div><div class="mc-fans-shimmer">${u.followers_count || 0}</div><div class="mc-social-lbl">粉丝</div></div>
+              <div><div style="font-family:var(--font-mono);font-weight:800;font-size:16px;color:var(--ink);">${u.friends_count || 0}</div><div class="mc-social-lbl">好友</div></div>
+              <div><div style="font-family:var(--font-mono);font-weight:800;font-size:16px;color:var(--ink);">${u.following_count || 0}</div><div class="mc-social-lbl">关注</div></div>
+            </div>
+
+            <div class="mc-rank-strip">
+              ${ranks.map((r) => `<span class="mc-rank-pill ${r.n <= 3 ? "top" : ""}">${r.label}</span>`).join("")}
+            </div>
+
+            <div class="mc-swipe-box">
+              <div class="mc-swipe-quote">${esc(u.swipe_headline || u.signature || "这个人很神秘，还没有写划卡破冰语~")}</div>
+              ${u.bio ? `<div style="font-size:12.5px;color:var(--ink-soft);line-height:1.5;">${esc(u.bio)}</div>` : ""}
+              ${swipeTags.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;">${swipeTags.map((t) => `<span class="erp-rank-tag">${esc(t)}</span>`).join("")}</div>` : ""}
+            </div>
+
+            ${mcPhotos.length ? `
+              <div class="mc-photo-strip">
+                ${mcPhotos.map((src) => `<img src="${esc(src)}" data-lightbox="${esc(src)}" alt="用户照片" loading="lazy" />`).join("")}
+              </div>
+            ` : ""}
+
+            <div class="mini-card-stats" style="grid-template-columns:repeat(4,1fr);">
               <div><div style="font-family:var(--font-mono);font-weight:800;color:var(--accent);">${u.points || 0}</div><div style="font-size:11px;color:var(--ink-muted);">积分</div></div>
               <div><div style="font-family:var(--font-mono);font-weight:800;color:var(--ink);">${u.charm || 0}</div><div style="font-size:11px;color:var(--ink-muted);">魅力</div></div>
               <div><div style="font-family:var(--font-mono);font-weight:800;color:var(--ink);">${formatPlaytime(u.playtime_seconds)}</div><div style="font-size:11px;color:var(--ink-muted);">时长</div></div>
+              <div><div style="font-family:var(--font-mono);font-weight:800;color:var(--ink);">${u.xiangqi_elo ?? 1200}</div><div style="font-size:11px;color:var(--ink-muted);">象棋</div></div>
             </div>
+
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <a href="/user/${esc(u.username)}" data-nav id="mc-go-profile" class="btn btn-sm btn-primary" style="flex:1;justify-content:center;">进入主页</a>
               ${!isSelf ? `<a href="/messages/${esc(u.username)}" data-nav id="mc-go-dm" class="btn btn-sm btn-outline">私信</a>` : ""}
-              <button type="button" class="btn btn-sm btn-outline" id="mc-save-png">保存名片图</button>
-              <button type="button" class="btn btn-sm btn-outline" id="mc-copy-link">复制链接</button>
+            </div>
+
+            <div class="mc-share-panel">
+              <div style="font-size:11.5px;color:var(--ink-muted);margin-bottom:6px;font-weight:700;">多种分享形式：</div>
+              <div class="mc-share-grid">
+                <button type="button" class="btn btn-sm btn-outline" id="mc-save-png">🖼 保存名片图</button>
+                <button type="button" class="btn btn-sm btn-outline" id="mc-copy-link">🔗 复制链接</button>
+                <button type="button" class="btn btn-sm btn-outline" id="mc-copy-text">📋 复制名片文案</button>
+                <button type="button" class="btn btn-sm btn-outline" id="mc-toggle-qr">📱 扫码分享</button>
+                <button type="button" class="btn btn-sm btn-outline" id="mc-copy-embed">🧩 嵌入代码</button>
+                ${navigator.share ? `<button type="button" class="btn btn-sm btn-secondary" id="mc-native-share">📤 系统分享</button>` : ""}
+              </div>
+              <div class="mc-qr-box" id="mc-qr-box" style="display:none;">
+                <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(cardUrl)}" alt="名片二维码" style="width:140px;height:140px;border-radius:8px;border:1px solid var(--border);" />
+                <div style="font-size:11.5px;color:var(--ink-muted);margin-top:6px;">微信 / QQ / 手机浏览器扫码直达名片</div>
+              </div>
             </div>
           </div>
         </div>
@@ -3169,9 +3255,29 @@ async function openUserMiniCard(username) {
     if (dmEl) dmEl.onclick = () => (root.innerHTML = "");
     document.getElementById("mc-save-png").onclick = () => exportProfileCardPng(u, badges);
     document.getElementById("mc-copy-link").onclick = () => {
-      navigator.clipboard?.writeText(`${window.location.origin}/user/${u.username}?card=1`);
+      navigator.clipboard?.writeText(cardUrl);
       toast("名片分享链接已复制！");
     };
+    document.getElementById("mc-copy-text").onclick = () => {
+      const shareTxt = `【梧桐游研社 · 社员名片】\n${u.nickname} (@${u.username})\n粉丝 ${u.followers_count || 0} · 好友 ${u.friends_count || 0} · 积分榜 #${u.rank_points || "-"}\n${u.vrc_name ? `VRC: ${u.vrc_name}\n` : ""}破冰语：${u.swipe_headline || u.signature || "欢迎来找我玩~"}\n名片直达：${cardUrl}`;
+      navigator.clipboard?.writeText(shareTxt);
+      toast("QQ/群聊名片文案已复制！");
+    };
+    document.getElementById("mc-toggle-qr").onclick = () => {
+      const qr = document.getElementById("mc-qr-box");
+      if (qr) qr.style.display = qr.style.display === "none" ? "block" : "none";
+    };
+    document.getElementById("mc-copy-embed").onclick = () => {
+      const code = `<a href="${cardUrl}" target="_blank">【梧桐游研社】${u.nickname} 的个人名片（粉丝 ${u.followers_count || 0} · 积分 #${u.rank_points || "-"}）</a>`;
+      navigator.clipboard?.writeText(code);
+      toast("HTML 嵌入代码已复制！");
+    };
+    const nativeBtn = document.getElementById("mc-native-share");
+    if (nativeBtn) {
+      nativeBtn.onclick = () => {
+        navigator.share({ title: `${u.nickname} 的梧桐游研社名片`, text: u.swipe_headline || u.signature || "来看看我的社员名片~", url: cardUrl }).catch(() => {});
+      };
+    }
   } catch (err) {
     root.innerHTML = "";
     toast(err?.message || "加载名片失败");
