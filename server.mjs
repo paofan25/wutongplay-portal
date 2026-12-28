@@ -2601,7 +2601,7 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
                         u.points, u.playtime_seconds, u.charm, u.wins_count, u.matches_count, u.badges_json, u.guild_name,
                         (SELECT COUNT(*) FROM forum_posts p WHERE p.author_id = u.id) AS posts_count,
                         (SELECT COUNT(*) FROM footprints f WHERE f.user_id = u.id) AS footprints_count,
-                        (SELECT COUNT(*) FROM user_follows uf WHERE uf.target_user_id = u.id) AS followers_count`;
+                        (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = u.id) AS followers_count`;
       const attachOnline = (rows) => rows.map((u) => ({ ...u, is_online: isUserOnline(u.id) }));
       const pointsBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.points DESC LIMIT 20`).all());
       const playtimeBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.playtime_seconds DESC LIMIT 20`).all());
