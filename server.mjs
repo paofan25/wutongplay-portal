@@ -3380,9 +3380,9 @@ function evaluateUserTasks(user) {
       if (!user) return sendJson(res, 200, { ok: true, isGuest: true, pointsDelta: 0, eloDelta: 0 });
       const body = await readBody(req);
       const isWin = body.result === "win";
-      const depth = Number(body.depth || 2);
-      const pointsDelta = isWin ? 15 : 6;
-      const eloDelta = isWin ? (depth >= 2 ? 12 : 6) : -5;
+      const level = Math.max(1, Math.min(5, Number(body.level || body.depth || 3)));
+      const pointsDelta = isWin ? [10, 12, 15, 18, 22][level - 1] : [5, 6, 7, 8, 10][level - 1];
+      const eloDelta = isWin ? [6, 9, 12, 16, 20][level - 1] : -5;
       if (isWin) {
         db.prepare("UPDATE users SET xiangqi_elo = COALESCE(xiangqi_elo, 1200) + ?, wins_count = wins_count + 1, matches_count = matches_count + 1 WHERE id = ?").run(eloDelta, user.id);
       } else {
@@ -3392,7 +3392,7 @@ function evaluateUserTasks(user) {
       const row = db.prepare("SELECT COALESCE(xiangqi_elo, 1200) AS e FROM users WHERE id = ?").get(user.id);
       const newElo = row?.e || 1200;
       db.prepare("INSERT INTO game_play_sessions (user_id, game_id, game_title, duration_sec, score, result, detail_text) VALUES (?, 'xiangqi', '相弈象棋人机', 90, ?, ?, ?)").run(
-        user.id, newElo, isWin ? "win" : "lose", `AI难度${depth}`
+        user.id, newElo, isWin ? "win" : "lose", `AI难度${level}档`
       );
       return sendJson(res, 200, { ok: true, pointsDelta, eloDelta, newElo, newPoints: ptsRes.points, tier: getXiangqiTier(newElo) });
     }

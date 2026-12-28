@@ -4,6 +4,23 @@ const PIECE_LABEL = {
 };
 const PIECE_VAL = { k: 10000, r: 900, c: 450, n: 400, b: 200, a: 200, p: 100 };
 
+const AI_LEVELS = [
+  { level: 1, name: "萌新入门", short: "1·入门", elo: 800, depth: 1, noise: 180, usePositional: false, maxNodes: 6000 },
+  { level: 2, name: "业余初级", short: "2·初级", elo: 1050, depth: 1, noise: 45, usePositional: false, maxNodes: 8000 },
+  { level: 3, name: "业余进阶", short: "3·进阶", elo: 1300, depth: 2, noise: 12, usePositional: false, maxNodes: 14000 },
+  { level: 4, name: "棋社高手", short: "4·高手", elo: 1550, depth: 2, noise: 2, usePositional: true, maxNodes: 18000 },
+  { level: 5, name: "特级大师", short: "5·大师", elo: 1800, depth: 3, noise: 0, usePositional: true, maxNodes: 24000 },
+];
+
+function safeEsc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function createInitialBoard() {
   return [
     ["r", "n", "b", "a", "k", "a", "b", "n", "r"],
@@ -168,17 +185,22 @@ function formatNotation(board, fromR, fromC, toR, toC) {
   return `${name}${colFrom}${dir}${isLinear ? delta : colTo}`;
 }
 
-function evalBoard(board, aiSide) {
+function evalBoard(board, aiSide, usePositional = false) {
   let score = 0;
   for (let r = 0; r < 10; r++) {
     for (let c = 0; c < 9; c++) {
       const p = board[r][c];
       if (!p) continue;
       const s = pieceSide(p);
-      let v = PIECE_VAL[p.toLowerCase()] || 0;
-      if (p.toLowerCase() === "p") {
+      const t = p.toLowerCase();
+      let v = PIECE_VAL[t] || 0;
+      if (t === "p") {
         const crossed = s === "red" ? r <= 4 : r >= 5;
         if (crossed) v += 60;
+        if (usePositional && c >= 2 && c <= 6 && ((s === "red" && r <= 3) || (s === "black" && r >= 6))) v += 35;
+      } else if (usePositional) {
+        if ((t === "c" || t === "n") && c >= 2 && c <= 6) v += 18;
+        if (t === "r" && ((s === "red" && r <= 4) || (s === "black" && r >= 5))) v += 24;
       }
       score += s === aiSide ? v : -v;
     }
@@ -186,26 +208,39 @@ function evalBoard(board, aiSide) {
   return score;
 }
 
-function pickAiMove(board, aiSide, depth = 2) {
+function pickAiMove(board, aiSide, levelOrCfg = 3) {
+  const cfg = typeof levelOrCfg === "object"
+    ? levelOrCfg
+    : (AI_LEVELS.find((x) => x.level === Number(levelOrCfg)) || AI_LEVELS[2]);
+  const depth = cfg.depth || 2;
+  const noise = cfg.noise || 0;
+  const usePos = Boolean(cfg.usePositional);
+  const maxNodes = cfg.maxNodes || 16000;
+  let nodes = 0;
   const opp = aiSide === "red" ? "black" : "red";
+
   function allMoves(b, side) {
     const list = [];
     for (let r = 0; r < 10; r++) {
       for (let c = 0; c < 9; c++) {
-        if (pieceSide(b[r][c]) === side) {
+        const p = b[r][c];
+        if (pieceSide(p) === side) {
           for (const [nr, nc] of getLegalMoves(b, r, c)) {
-            list.push({ fromR: r, fromC: c, toR: nr, toC: nc, cap: Boolean(b[nr][nc]) });
+            const vic = b[nr][nc];
+            const mvv = vic ? ((PIECE_VAL[vic.toLowerCase()] || 0) - (PIECE_VAL[p.toLowerCase()] || 0) * 0.1) : 0;
+            list.push({ fromR: r, fromC: c, toR: nr, toC: nc, cap: Boolean(vic), mvv });
           }
         }
       }
     }
-    list.sort((a, b2) => Number(b2.cap) - Number(a.cap));
+    list.sort((a, b2) => b2.mvv - a.mvv);
     return list;
   }
 
   function alphabeta(b, d, alpha, beta, maximizing) {
+    nodes++;
+    if (d === 0 || nodes >= maxNodes) return evalBoard(b, aiSide, usePos);
     const side = maximizing ? aiSide : opp;
-    if (d === 0) return evalBoard(b, aiSide);
     const moves = allMoves(b, side);
     if (!moves.length) return maximizing ? -50000 : 50000;
     if (maximizing) {
@@ -216,7 +251,7 @@ function pickAiMove(board, aiSide, depth = 2) {
         nb[m.fromR][m.fromC] = "";
         best = Math.max(best, alphabeta(nb, d - 1, alpha, beta, false));
         alpha = Math.max(alpha, best);
-        if (beta <= alpha) break;
+        if (beta <= alpha || nodes >= maxNodes) break;
       }
       return best;
     } else {
@@ -227,7 +262,7 @@ function pickAiMove(board, aiSide, depth = 2) {
         nb[m.fromR][m.fromC] = "";
         best = Math.min(best, alphabeta(nb, d - 1, alpha, beta, true));
         beta = Math.min(beta, best);
-        if (beta <= alpha) break;
+        if (beta <= alpha || nodes >= maxNodes) break;
       }
       return best;
     }
@@ -241,7 +276,7 @@ function pickAiMove(board, aiSide, depth = 2) {
     const nb = cloneBoard(board);
     nb[m.toR][m.toC] = nb[m.fromR][m.fromC];
     nb[m.fromR][m.fromC] = "";
-    const val = alphabeta(nb, Math.max(0, depth - 1), -Infinity, Infinity, false) + (Math.random() * 4);
+    const val = alphabeta(nb, Math.max(0, depth - 1), -Infinity, Infinity, false) + (noise ? Math.random() * noise : 0);
     if (val > bestVal) { bestVal = val; bestMove = m; }
   }
   return bestMove;
@@ -348,13 +383,13 @@ function openXiangqiResultModal({ winnerSide, mySide, pattern, settlement, mode,
         <div class="xq-win-banner ${isPlayer && !isWin ? "lose" : ""}">
           <div style="font-size:11.5px;letter-spacing:0.12em;opacity:0.88;">${mode === "ai" ? "人机对弈结算" : "排位对局结算"}</div>
           <h2 style="margin:4px 0 2px;font-size:26px;">${headline}</h2>
-          <div style="font-size:13px;opacity:0.92;">${esc(subline)}</div>
+          <div style="font-size:13px;opacity:0.92;">${safeEsc(subline)}</div>
         </div>
         <div style="padding:18px 20px;">
           <div class="xq-pattern-stamp">
-            <span class="xq-pattern-badge">${esc(pattern.badge)}</span>
-            <div class="xq-pattern-title">${isPlayer && !isWin ? `败因：${esc(pattern.title)}` : esc(pattern.title)}</div>
-            <div style="font-size:12.5px;color:var(--ink-soft);">${esc(pattern.desc)}</div>
+            <span class="xq-pattern-badge">${safeEsc(pattern.badge)}</span>
+            <div class="xq-pattern-title">${isPlayer && !isWin ? `败因：${safeEsc(pattern.title)}` : safeEsc(pattern.title)}</div>
+            <div style="font-size:12.5px;color:var(--ink-soft);">${safeEsc(pattern.desc)}</div>
           </div>
           ${settleHtml}
           <div style="display:flex;gap:10px;margin-top:16px;">
@@ -513,7 +548,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
   let aiTurn = "red";
   let aiMoves = [];
   let aiHistory = [];
-  let aiDepth = 2;
+  let aiLevel = 3;
   let aiStatus = "playing";
   let aiWinner = "";
   let selectedCell = null;
@@ -633,8 +668,9 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
       movePairs.push({ idx: Math.floor(i / 2) + 1, red: moves[i]?.notation || "", black: moves[i + 1]?.notation || "" });
     }
     const mySide = mode === "ai" ? "red" : mySideInPvp();
+    const aiCfg = AI_LEVELS.find((x) => x.level === aiLevel) || AI_LEVELS[2];
     const topPlayer = mode === "ai"
-      ? { nickname: `AI 棋手 (${aiDepth === 1 ? "入门" : aiDepth === 2 ? "进阶" : "高手"})`, elo: 1200 + aiDepth * 150, ms: 0 }
+      ? { nickname: `AI 棋手 · ${aiCfg.level}级 ${aiCfg.name}`, elo: aiCfg.elo, ms: 0 }
       : (mySide === "black" ? pvpGame?.red : pvpGame?.black);
     const botPlayer = mode === "ai"
       ? { nickname: state.user?.nickname || "我方 (红先)", elo: state.user?.xiangqi_elo || 1200, ms: 0 }
@@ -758,8 +794,9 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
                   </div>
                 </div>
                 ${mode === "ai" ? `
-                  <div style="display:flex;gap:6px;margin-bottom:8px;">
-                    ${[[1, "入门"], [2, "进阶"], [3, "高手"]].map(([d, lbl]) => `<button type="button" class="btn btn-sm ${aiDepth === d ? "btn-primary" : "btn-outline"}" data-xqd="${d}">${lbl}</button>`).join("")}
+                  <div style="font-size:11.5px;color:var(--ink-muted);margin-bottom:4px;">选择人机难度（5档）：</div>
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+                    ${AI_LEVELS.map((lv) => `<button type="button" class="btn btn-sm ${aiLevel === lv.level ? "btn-primary" : "btn-outline"}" data-xqd="${lv.level}" style="padding:3px 8px;font-size:11.5px;">${lv.short}</button>`).join("")}
                   </div>
                 ` : ""}
                 ${mode === "pvp" && pvpGame?.status === "finished" && pvpGame?.settlement ? `
@@ -814,7 +851,12 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
       b.onclick = () => { selectedTc = b.dataset.xqtc; draw(); };
     });
     rootEl.querySelectorAll("[data-xqd]").forEach((b) => {
-      b.onclick = () => { aiDepth = Number(b.dataset.xqd); draw(); };
+      b.onclick = () => {
+        aiLevel = Number(b.dataset.xqd);
+        const lv = AI_LEVELS.find((x) => x.level === aiLevel) || AI_LEVELS[2];
+        toast(`已切换人机难度：${lv.level}级 · ${lv.name}`);
+        draw();
+      };
     });
     const flipBtn = document.getElementById("btn-xq-flip");
     if (flipBtn) flipBtn.onclick = () => { flipped = !flipped; draw(); };
@@ -859,25 +901,53 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
       };
     }
 
+    async function finishAiMatch(winnerSide, pat) {
+      aiStatus = "finished";
+      aiWinner = winnerSide;
+      draw();
+      let aiReward = { isGuest: !state.user, pointsDelta: 0, eloDelta: 0 };
+      try {
+        const resAi = await api("/api/xiangqi/ai-finish", {
+          method: "POST",
+          body: JSON.stringify({ result: winnerSide === "red" ? "win" : "lose", level: aiLevel }),
+        });
+        if (resAi) aiReward = resAi;
+        if (resAi?.ok && !resAi.isGuest && state.user) {
+          state.user.points = resAi.newPoints;
+          state.user.xiangqi_elo = resAi.newElo;
+        }
+      } catch {}
+      openXiangqiResultModal({
+        winnerSide,
+        mySide: "red",
+        pattern: pat,
+        mode: "ai",
+        aiReward,
+        onReview: () => enterReviewMode(aiMoves, winnerSide, pat),
+        onRematch: () => document.getElementById("btn-xq-reset")?.click(),
+      });
+    }
+
+    function maybeShowPvpResult() {
+      if (!pvpGame || pvpGame.status !== "finished" || shownFinishedKey === pvpGame.id) return;
+      shownFinishedKey = pvpGame.id;
+      const pat = detectWinPattern(pvpGame.board, pvpGame.moves?.[pvpGame.moves.length - 1], pvpGame.winner, pvpGame.reason);
+      openXiangqiResultModal({
+        winnerSide: pvpGame.winner,
+        mySide: mySideInPvp(),
+        pattern: pat,
+        settlement: pvpGame.settlement,
+        mode: "pvp",
+        onReview: () => enterReviewMode(pvpGame.moves || [], pvpGame.winner, pat),
+        onRematch: () => { pvpGame = null; draw(); },
+      });
+    }
+
     const aiResignBtn = document.getElementById("btn-xq-ai-resign");
     if (aiResignBtn) {
-      aiResignBtn.onclick = async () => {
+      aiResignBtn.onclick = () => {
         if (aiStatus !== "playing") return;
-        aiStatus = "finished";
-        aiWinner = "black";
-        const pat = { title: "认输判负", badge: "投子认负", desc: "你选择了认输，总结经验再来一局！" };
-        let aiReward = { isGuest: !state.user, pointsDelta: 0, eloDelta: 0 };
-        try {
-          const r = await api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "lose", depth: aiDepth }) });
-          aiReward = r;
-          if (r?.ok && !r.isGuest && state.user) { state.user.points = r.newPoints; state.user.xiangqi_elo = r.newElo; }
-        } catch {}
-        draw();
-        openXiangqiResultModal({
-          winnerSide: "black", mySide: "red", pattern: pat, mode: "ai", aiReward,
-          onReview: () => enterReviewMode(aiMoves, "black", pat),
-          onRematch: () => document.getElementById("btn-xq-reset")?.click(),
-        });
+        finishAiMatch("black", { title: "认输判负", badge: "投子认负", desc: "你选择了认输，总结经验再来一局！" });
       };
     }
 
@@ -993,6 +1063,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
         const res = await api(`/api/xiangqi/game/${pvpGame.id}/resign`, { method: "POST", body: JSON.stringify({ cid: getCid() }) });
         pvpGame = res.game;
         draw();
+        maybeShowPvpResult();
       };
     }
     const chatForm = document.getElementById("xq-chat-form");
@@ -1038,36 +1109,17 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
             aiBoard = nb;
             aiMoves.push({ side: "red", fromR: fr, fromC: fc, toR: r, toC: c, notation });
             if (checkmate) {
-              aiStatus = "finished";
-              aiWinner = "red";
               const pat = detectWinPattern(nb, { fromR: fr, fromC: fc, toR: r, toC: c }, "red");
-              api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "win", depth: aiDepth }) }).then((resAi) => {
-                if (resAi?.ok && !resAi.isGuest && state.user) { state.user.points = resAi.newPoints; state.user.xiangqi_elo = resAi.newElo; }
-                openXiangqiResultModal({
-                  winnerSide: "red", mySide: "red", pattern: pat, mode: "ai", aiReward: resAi,
-                  onReview: () => enterReviewMode(aiMoves, "red", pat),
-                  onRematch: () => document.getElementById("btn-xq-reset")?.click(),
-                });
-              }).catch(() => {});
-              draw();
+              finishAiMatch("red", pat);
               return;
             }
             aiTurn = "black";
             draw();
             setTimeout(() => {
-              const aiM = pickAiMove(aiBoard, "black", aiDepth);
+              const aiM = pickAiMove(aiBoard, "black", aiLevel);
               if (!aiM) {
-                aiStatus = "finished";
-                aiWinner = "red";
                 const pat = detectWinPattern(aiBoard, aiMoves[aiMoves.length - 1], "red");
-                api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "win", depth: aiDepth }) }).then((resAi) => {
-                  openXiangqiResultModal({
-                    winnerSide: "red", mySide: "red", pattern: pat, mode: "ai", aiReward: resAi,
-                    onReview: () => enterReviewMode(aiMoves, "red", pat),
-                    onRematch: () => document.getElementById("btn-xq-reset")?.click(),
-                  });
-                }).catch(() => {});
-                draw();
+                finishAiMatch("red", pat);
                 return;
               }
               const aiNot = formatNotation(aiBoard, aiM.fromR, aiM.fromC, aiM.toR, aiM.toC);
@@ -1078,19 +1130,12 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
               aiBoard = nb2;
               aiMoves.push({ side: "black", fromR: aiM.fromR, fromC: aiM.fromC, toR: aiM.toR, toC: aiM.toC, notation: aiNot });
               if (!hasAnyLegalMove(aiBoard, "red")) {
-                aiStatus = "finished";
-                aiWinner = "black";
                 const pat = detectWinPattern(aiBoard, aiMoves[aiMoves.length - 1], "black");
-                api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "lose", depth: aiDepth }) }).then((resAi) => {
-                  if (resAi?.ok && !resAi.isGuest && state.user) { state.user.points = resAi.newPoints; state.user.xiangqi_elo = resAi.newElo; }
-                  openXiangqiResultModal({
-                    winnerSide: "black", mySide: "red", pattern: pat, mode: "ai", aiReward: resAi,
-                    onReview: () => enterReviewMode(aiMoves, "black", pat),
-                    onRematch: () => document.getElementById("btn-xq-reset")?.click(),
-                  });
-                }).catch(() => {});
-              } else aiTurn = "red";
-              draw();
+                finishAiMatch("black", pat);
+              } else {
+                aiTurn = "red";
+                draw();
+              }
             }, 220);
           } else {
             const winPattern = checkmate ? detectWinPattern(nb, { fromR: fr, fromC: fc, toR: r, toC: c }, turn).title : "";
@@ -1100,6 +1145,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
             });
             pvpGame = res.game;
             draw();
+            maybeShowPvpResult();
           }
           return;
         }
