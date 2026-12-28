@@ -1675,3 +1675,45 @@ button, input, select, textarea { font-family: inherit; }
 }
 .bk-fp-reply-row { font-size: 12.5px; margin-bottom: 6px; color: var(--ink-soft); }
 .bk-fp-reply-row:last-of-type { margin-bottom: 0; }
+
+/* Creator Pricing & Direct Payment */
+.price-badge-paid {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #FEF3C7;
+  color: #9A5B13;
+  border: 1px solid #F3D58D;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+}
+.gc-qr-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.gc-qr-box {
+  width: 88px;
+  height: 88px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 8px;
+  background: #FFFFFF;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.gc-qr-box.dragover { border-color: var(--accent); background: var(--blush); }
+.gc-qr-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gc-pay-modal { max-width: 460px; padding: 0; overflow: hidden; border-radius: 14px; }

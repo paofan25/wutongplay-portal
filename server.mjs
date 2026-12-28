@@ -1960,7 +1960,7 @@ async function resolveMemberVrcLive(u) {
       const likedSet = user
         ? new Set(db.prepare("SELECT game_id FROM user_game_likes WHERE user_id = ?").all(user.id).map((r) => r.game_id))
         : new Set();
-      return sendJson(res, 200, { games: rows.map((r) => ({ ...r, likedByMe: likedSet.has(r.id) })) });
+      return sendJson(res, 200, { ok: true, games: rows.map((r) => ({ ...r, likedByMe: likedSet.has(r.id) })) });
     }
 
     if (pathname === "/api/community-games" && method === "POST") {
@@ -1979,17 +1979,26 @@ async function resolveMemberVrcLive(u) {
       const download_url = (isSafeMediaUrl(rawDl) || isSafeExternalUrl(rawDl)) ? rawDl : "";
       const is_html_sandbox = body.is_html_sandbox ? 1 : 0;
       const file_size_mb = Math.max(0, Number(body.file_size_mb || 0));
+      const price_cny = Math.max(0, Math.min(9999, Number((Number(body.price_cny || 0) || 0).toFixed(2))));
+      const rawPayUrl = String(body.pay_url || "").trim();
+      const pay_url = isSafeExternalUrl(rawPayUrl) ? rawPayUrl : "";
+      const rawPayQr = String(body.pay_qr_url || "").trim();
+      const pay_qr_url = isSafeMediaUrl(rawPayQr) ? rawPayQr : "";
+      const pay_note = String(body.pay_note || "").trim().slice(0, 120);
 
       if (title.length < 2 || summary.length < 4) {
         return sendJson(res, 400, { error: "游戏名称至少 2 个字，简介至少 4 个字" });
       }
-      if (!play_url && !download_url) {
-        return sendJson(res, 400, { error: "请上传游戏文件或填写试玩/下载链接" });
+      if (price_cny > 0 && !pay_url && !pay_qr_url) {
+        return sendJson(res, 400, { error: "设置标价后，请填写收款链接或上传收款二维码" });
+      }
+      if (!play_url && !download_url && !pay_url && !pay_qr_url) {
+        return sendJson(res, 400, { error: "请上传游戏文件、填写试玩/下载链接或设置购买收款方式" });
       }
       const info = db.prepare(
-        `INSERT INTO user_games (author_id, title, dimension, summary, tags, cover_url, play_url, download_url, file_size_mb, is_html_sandbox)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(user.id, title, dimension, summary, tags, cover_url, play_url, download_url, file_size_mb, is_html_sandbox);
+        `INSERT INTO user_games (author_id, title, dimension, summary, tags, cover_url, play_url, download_url, file_size_mb, is_html_sandbox, price_cny, pay_url, pay_qr_url, pay_note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(user.id, title, dimension, summary, tags, cover_url, play_url, download_url, file_size_mb, is_html_sandbox, price_cny, pay_url, pay_qr_url, pay_note);
       const ptsRes = addPointsCapped(user.id, 25);
       const game = db.prepare(
         `SELECT g.*, u.username, u.nickname AS author_name, u.avatar_url AS author_avatar, u.avatar_frame AS author_frame

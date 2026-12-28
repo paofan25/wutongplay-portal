@@ -487,6 +487,8 @@ function openUploadGameModal(onCreated) {
   let fileSizeMb = 0;
   let selectedDim = "2D";
   let buildMode = "upload";
+  let pricingMode = "free";
+  let payQrUrl = "";
   const dims = ["2D", "3D", "网页小游戏", "VRC 世界", "视觉小说"];
   const quickTags = ["像素", "解谜", "肉鸽", "剧情", "动作", "恐怖", "休闲", "实验"];
 
@@ -577,6 +579,38 @@ function openUploadGameModal(onCreated) {
                   <input class="input-field" name="download_url" id="ug-dl-url" placeholder="网盘 / GitHub / itch.io 下载链接（可选）" />
                 </div>
               </div>
+
+              <div class="gc-up-sec">
+                <div class="gc-up-sec-head">
+                  <span><span class="gc-up-num">04 /</span> <span class="gc-up-sec-title">定价与收款（可选）</span></span>
+                  <span class="gc-up-counter">款项直达创作者本人，站点不抽成</span>
+                </div>
+                <div class="gc-mode-tabs">
+                  <button type="button" class="gc-mode-tab active" data-pmode="free">免费分享 / 随心赞助</button>
+                  <button type="button" class="gc-mode-tab" data-pmode="paid">自定义标价 (¥)</button>
+                </div>
+                <div id="ug-paid-row" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <input type="number" step="0.01" min="0" max="9999" id="ug-price-in" class="input-field" placeholder="价格如 6 或 12.9" style="max-width:140px;" />
+                  <div class="gc-tag-chips">
+                    ${[3, 6, 12, 18, 30].map((p) => `<button type="button" class="gc-tag-chip" data-qprice="${p}">¥${p}</button>`).join("")}
+                  </div>
+                </div>
+                <input class="input-field" id="ug-pay-url" placeholder="收款 / 购买 / 赞助链接（可选，如爱发电、面包多、itch.io）" />
+                <div class="gc-qr-row">
+                  <div class="gc-qr-box" id="ug-qr-drop">
+                    <span id="ug-qr-empty">点击或拖入<br/>收款二维码</span>
+                    <img id="ug-qr-prev" style="display:none;" alt="收款二维码" />
+                    <input type="file" id="ug-qr-file" accept="image/*" style="display:none;" />
+                  </div>
+                  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+                    <div style="font-size:12px;color:var(--ink-soft);">支持微信 / 支付宝收款码或赞赏码（免费作品也可留赞助码，标价作品需填链接或二维码）</div>
+                    <div>
+                      <button type="button" class="btn btn-sm btn-outline" id="ug-qr-clear" style="display:none;padding:2px 8px;font-size:11px;color:var(--danger);">移除二维码</button>
+                    </div>
+                  </div>
+                </div>
+                <input class="input-field" id="ug-pay-note" maxlength="120" placeholder="收款/交付说明（可选，如：付款后私信作者发提取码 / 感谢投喂~）" />
+              </div>
             </div>
 
             <div class="gc-up-preview-pane">
@@ -620,6 +654,9 @@ function openUploadGameModal(onCreated) {
   const tagsIn = document.getElementById("ug-tags-in");
   const playIn = document.getElementById("ug-play-url");
   const dlIn = document.getElementById("ug-dl-url");
+  const priceIn = document.getElementById("ug-price-in");
+  const payUrlIn = document.getElementById("ug-pay-url");
+  const payNoteIn = document.getElementById("ug-pay-note");
 
   function syncPreview() {
     const tVal = titleIn.value.trim();
@@ -627,6 +664,9 @@ function openUploadGameModal(onCreated) {
     const tagList = tagsIn.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean);
     const hasPlay = Boolean(uploadedPlayUrl || playIn.value.trim());
     const hasDl = Boolean(uploadedDlUrl || dlIn.value.trim());
+    const priceVal = pricingMode === "paid" ? Math.max(0, Math.min(9999, Number((Number(priceIn.value || 0) || 0).toFixed(2)))) : 0;
+    const payUrlVal = payUrlIn.value.trim();
+    const hasPaySrc = Boolean(payUrlVal || payQrUrl);
 
     document.getElementById("ug-title-cnt").textContent = `${titleIn.value.length} / 40`;
     document.getElementById("ug-sum-cnt").textContent = `${sumIn.value.length} / 400`;
@@ -634,12 +674,17 @@ function openUploadGameModal(onCreated) {
     document.getElementById("ug-chk-title").classList.toggle("ok", tVal.length >= 2);
     document.getElementById("ug-chk-sum").classList.toggle("ok", sVal.length >= 4);
     document.getElementById("ug-chk-cover").classList.toggle("ok", Boolean(coverUrl));
-    document.getElementById("ug-chk-src").classList.toggle("ok", hasPlay || hasDl);
+    document.getElementById("ug-chk-src").classList.toggle("ok", hasPlay || hasDl || hasPaySrc);
 
-    const ready = tVal.length >= 2 && sVal.length >= 4 && (hasPlay || hasDl);
+    const paidMissingPay = priceVal > 0 && !hasPaySrc;
+    const ready = tVal.length >= 2 && sVal.length >= 4 && (hasPlay || hasDl || hasPaySrc) && !paidMissingPay;
     const hintEl = document.getElementById("ug-footer-hint");
-    hintEl.textContent = ready ? "READY TO PUBLISH · 已满足发布条件" : "请完善作品名称、简介与试玩/下载源";
-    hintEl.style.color = ready ? "var(--mint)" : "var(--ink-muted)";
+    hintEl.textContent = paidMissingPay
+      ? "标价作品请补充收款链接或收款二维码"
+      : ready
+      ? "READY TO PUBLISH · 已满足发布条件"
+      : "请完善作品名称、简介与试玩/下载/收款方式";
+    hintEl.style.color = paidMissingPay ? "var(--danger)" : ready ? "var(--mint)" : "var(--ink-muted)";
 
     const previewCard = renderCommunityGameCard({
       id: 0,
@@ -650,6 +695,10 @@ function openUploadGameModal(onCreated) {
       cover_url: coverUrl || "/assets/kawaii/roles/role_1.png",
       play_url: hasPlay ? "#preview" : "",
       download_url: hasDl ? "#preview" : "",
+      price_cny: priceVal,
+      pay_url: payUrlVal,
+      pay_qr_url: payQrUrl,
+      pay_note: payNoteIn.value.trim(),
       username: state.user?.username || "creator",
       author_name: state.user?.nickname || "社员创作者",
       author_avatar: state.user?.avatar_url || "",
@@ -694,7 +743,54 @@ function openUploadGameModal(onCreated) {
     };
   });
 
-  [titleIn, sumIn, tagsIn, playIn, dlIn].forEach((el) => (el.oninput = syncPreview));
+  [titleIn, sumIn, tagsIn, playIn, dlIn, priceIn, payUrlIn, payNoteIn].forEach((el) => (el.oninput = syncPreview));
+
+  document.querySelectorAll("[data-pmode]").forEach((b) => {
+    b.onclick = () => {
+      pricingMode = b.dataset.pmode;
+      document.querySelectorAll("[data-pmode]").forEach((x) => x.classList.toggle("active", x === b));
+      document.getElementById("ug-paid-row").style.display = pricingMode === "paid" ? "flex" : "none";
+      syncPreview();
+    };
+  });
+  document.querySelectorAll("[data-qprice]").forEach((b) => {
+    b.onclick = () => {
+      priceIn.value = b.dataset.qprice;
+      syncPreview();
+    };
+  });
+
+  const qrDrop = document.getElementById("ug-qr-drop");
+  const qrFile = document.getElementById("ug-qr-file");
+  const handleQrFile = async (f) => {
+    if (!f) return;
+    try {
+      payQrUrl = await uploadImageFile(f, { maxWidth: 640, maxHeight: 640, quality: 0.88 });
+      document.getElementById("ug-qr-prev").src = payQrUrl;
+      document.getElementById("ug-qr-prev").style.display = "block";
+      document.getElementById("ug-qr-empty").style.display = "none";
+      document.getElementById("ug-qr-clear").style.display = "inline-block";
+      toast("收款二维码已上传");
+      syncPreview();
+    } catch (err) { toast("二维码上传失败：" + err.message); }
+  };
+  qrDrop.onclick = () => qrFile.click();
+  qrDrop.ondragover = (e) => { e.preventDefault(); qrDrop.classList.add("dragover"); };
+  qrDrop.ondragleave = () => qrDrop.classList.remove("dragover");
+  qrDrop.ondrop = (e) => {
+    e.preventDefault();
+    qrDrop.classList.remove("dragover");
+    handleQrFile(e.dataTransfer?.files?.[0]);
+  };
+  qrFile.onchange = (e) => { handleQrFile(e.target.files?.[0]); e.target.value = ""; };
+  document.getElementById("ug-qr-clear").onclick = () => {
+    payQrUrl = "";
+    qrFile.value = "";
+    document.getElementById("ug-qr-prev").style.display = "none";
+    document.getElementById("ug-qr-empty").style.display = "block";
+    document.getElementById("ug-qr-clear").style.display = "none";
+    syncPreview();
+  };
 
   const coverDrop = document.getElementById("ug-cover-drop");
   const coverFile = document.getElementById("ug-cover-file");
@@ -812,6 +908,10 @@ function openUploadGameModal(onCreated) {
           download_url,
           is_html_sandbox: isHtmlSandbox,
           file_size_mb: fileSizeMb,
+          price_cny: pricingMode === "paid" ? Math.max(0, Math.min(9999, Number((Number(priceIn.value || 0) || 0).toFixed(2)))) : 0,
+          pay_url: payUrlIn.value.trim(),
+          pay_qr_url: payQrUrl,
+          pay_note: payNoteIn.value.trim(),
         }),
       });
       if (state.user && res.points !== undefined) state.user.points = res.points;
@@ -852,6 +952,45 @@ function openCommunityGamePlayerModal(game) {
   `;
   document.getElementById("cgp-close").onclick = () => (root.innerHTML = "");
   document.getElementById("cgp-bg").onclick = (e) => { if (e.target.id === "cgp-bg") root.innerHTML = ""; };
+}
+
+function openCommunityGamePayModal(game) {
+  const root = document.getElementById("modal-root");
+  const price = Number(game.price_cny || 0);
+  root.innerHTML = `
+    <div class="modal-backdrop" id="cgpay-bg">
+      <div class="modal-box gc-pay-modal">
+        <div class="gc-up-header" style="padding:14px 20px;">
+          <div>
+            <div class="gc-up-kicker">CREATOR DIRECT · 创作者直连收款</div>
+            <h3 class="gc-up-title" style="font-size:16px;">${esc(game.title)}</h3>
+          </div>
+          <button type="button" class="gc-up-close" id="cgpay-close">${svgIcon("close", 14)}</button>
+        </div>
+        <div style="padding:20px;display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center;">
+          <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-soft);">
+            ${avatarHtml({ avatar_url: game.author_avatar, avatar_frame: game.author_frame }, 24)}
+            <strong>${esc(game.author_name)}</strong>
+            ${price > 0 ? `<span class="price-badge-paid">标价 ¥${price}</span>` : `<span class="free-badge">免费作品 · 随心赞助</span>`}
+          </div>
+          ${game.pay_qr_url ? `
+            <div>
+              <img src="${esc(game.pay_qr_url)}" data-lightbox="${esc(game.pay_qr_url)}" alt="收款二维码" style="width:220px;height:220px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#FFF;padding:6px;cursor:pointer;" />
+              <div style="font-size:11.5px;color:var(--ink-muted);margin-top:6px;">长按或扫码直接支付给创作者（点击可放大）</div>
+            </div>
+          ` : ""}
+          ${game.pay_url ? `<a href="${esc(game.pay_url)}" target="_blank" rel="noopener" class="btn btn-primary" style="width:100%;">前往创作者收款 / 购买页 ↗</a>` : ""}
+          ${game.pay_note ? `<div style="width:100%;padding:10px 12px;background:var(--paper);border:1px solid var(--border);border-radius:8px;font-size:12.5px;color:var(--ink-soft);text-align:left;">${esc(game.pay_note)}</div>` : ""}
+          <div style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--border);font-size:11.5px;color:var(--ink-muted);">
+            <span>款项直达创作者本人，站点不抽成</span>
+            <a href="/messages/${esc(game.username)}" data-nav class="btn btn-sm btn-outline" onclick="document.getElementById('modal-root').innerHTML=''">私信作者</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById("cgpay-close").onclick = () => (root.innerHTML = "");
+  document.getElementById("cgpay-bg").onclick = (e) => { if (e.target.id === "cgpay-bg") root.innerHTML = ""; };
 }
 
 function vrcStatusColor(colorKey, label = "") {
@@ -1882,6 +2021,8 @@ function renderGameCard(g) {
 
 function renderCommunityGameCard(cg) {
   const firstTag = String(cg.tags || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean)[0] || cg.genre || "";
+  const price = Number(cg.price_cny || 0);
+  const hasPay = Boolean(cg.pay_url || cg.pay_qr_url);
   return `
     <div class="game-card">
       <div class="game-cover-wrap" ${cg.play_url ? `data-cg-play="${cg.id}" style="cursor:pointer;"` : ""}>
@@ -1890,7 +2031,10 @@ function renderCommunityGameCard(cg) {
         <span class="game-badge-right">玩家自研</span>
       </div>
       <div class="game-body" style="padding:10px;">
-        <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(cg.title)}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(cg.title)}</div>
+          ${price > 0 ? `<span class="price-badge-paid" style="flex-shrink:0;">¥${price}</span>` : `<span class="free-badge" style="flex-shrink:0;">免费</span>`}
+        </div>
         <div style="font-size:11.5px;color:var(--ink-muted);display:flex;align-items:center;gap:4px;margin:2px 0 4px;">
           <span data-user-card="${esc(cg.username)}" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">${avatarHtml({ avatar_url: cg.author_avatar, avatar_frame: cg.author_frame }, 16)} ${esc(cg.author_name)}</span>
         </div>
@@ -1898,6 +2042,7 @@ function renderCommunityGameCard(cg) {
         <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;">
           ${cg.play_url ? `<button type="button" class="btn btn-sm btn-primary" data-cg-play="${cg.id}" style="flex:1;padding:3px 6px;font-size:11.5px;">在线试玩</button>` : ""}
           ${cg.download_url ? `<a href="${esc(cg.download_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline" style="flex:1;padding:3px 6px;font-size:11.5px;text-align:center;">下载</a>` : ""}
+          ${hasPay ? `<button type="button" class="btn btn-sm ${price > 0 && !cg.play_url ? "btn-primary" : "btn-secondary"}" data-cg-pay="${cg.id}" style="padding:3px 7px;font-size:11.5px;">${price > 0 ? `¥${price} 购买` : "赞助"}</button>` : ""}
           <button type="button" class="btn btn-sm ${cg.likedByMe ? "btn-primary" : "btn-outline"}" data-cg-like="${cg.id}" style="padding:3px 7px;font-size:11.5px;">♥ ${cg.likes_count || 0}</button>
           ${state.user && (state.user.id === cg.author_id || state.user.role === "admin") ? `<button type="button" class="btn btn-sm btn-outline" data-cg-del="${cg.id}" style="padding:3px 6px;font-size:11px;">删</button>` : ""}
         </div>
@@ -1912,6 +2057,12 @@ function bindCommunityGameActions(containerEl, onChanged) {
     el.onclick = () => {
       const g = (state.communityGames || []).find((x) => x.id === Number(el.dataset.cgPlay));
       if (g) openCommunityGamePlayerModal(g);
+    };
+  });
+  containerEl.querySelectorAll("[data-cg-pay]").forEach((el) => {
+    el.onclick = () => {
+      const g = (state.communityGames || []).find((x) => x.id === Number(el.dataset.cgPay));
+      if (g) openCommunityGamePayModal(g);
     };
   });
   containerEl.querySelectorAll("[data-cg-like]").forEach((el) => {
@@ -2017,7 +2168,8 @@ function renderGamesPage() {
     const q = query.trim().toLowerCase();
 
     const filteredCommunity = communityList.filter((cg) => {
-      const colOk = activeCol === "" || activeCol === "__community__" || (activeCol === "__free__" && (cg.play_url || cg.download_url));
+      const isFreeCg = Boolean(cg.play_url) || (Boolean(cg.download_url) && Number(cg.price_cny || 0) === 0);
+      const colOk = activeCol === "" || activeCol === "__community__" || (activeCol === "__free__" && isFreeCg);
       if (!colOk) return false;
       if (!q) return true;
       return [cg.title, cg.summary, cg.author_name, cg.genre, cg.dimension].some((v) => String(v || "").toLowerCase().includes(q));
@@ -2105,8 +2257,8 @@ function renderGamesPage() {
   drawResults();
 
   api("/api/community-games").then((res) => {
-    if (!document.getElementById("games-page-root") || !res?.ok) return;
-    state.communityGames = res.games || [];
+    if (!document.getElementById("games-page-root") || !Array.isArray(res?.games)) return;
+    state.communityGames = res.games;
     drawResults();
   }).catch(() => {});
 

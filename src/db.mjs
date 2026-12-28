@@ -143,6 +143,10 @@ db.exec(`
     download_url TEXT DEFAULT '',
     file_size_mb REAL DEFAULT 0,
     is_html_sandbox INTEGER DEFAULT 0,
+    price_cny REAL DEFAULT 0,
+    pay_url TEXT DEFAULT '',
+    pay_qr_url TEXT DEFAULT '',
+    pay_note TEXT DEFAULT '',
     plays_count INTEGER DEFAULT 0,
     likes_count INTEGER DEFAULT 0,
     status TEXT DEFAULT 'published',
@@ -610,6 +614,10 @@ ensureColumn("direct_messages", "reply_to_id", "INTEGER DEFAULT 0");
 ensureColumn("direct_messages", "reply_preview", "TEXT DEFAULT ''");
 ensureColumn("users", "vip_until", "TEXT DEFAULT ''");
 ensureColumn("users", "invite_code", "TEXT DEFAULT ''");
+ensureColumn("user_games", "price_cny", "REAL DEFAULT 0");
+ensureColumn("user_games", "pay_url", "TEXT DEFAULT ''");
+ensureColumn("user_games", "pay_qr_url", "TEXT DEFAULT ''");
+ensureColumn("user_games", "pay_note", "TEXT DEFAULT ''");
 ensureColumn("users", "invited_by", "INTEGER DEFAULT 0");
 
 ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");
