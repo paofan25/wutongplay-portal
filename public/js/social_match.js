@@ -1,4 +1,4 @@
-export async function renderDiscoverPage({ state, api, toast, esc, avatarHtml, navigate, mountStickerPopover }) {
+export async function renderDiscoverPage({ state, api, toast, esc, avatarHtml, navigate, mountStickerPopover, uploadImageFile, renderHeader }) {
   const reqTab = new URLSearchParams(window.location.search).get("tab");
   let activeTab = reqTab === "random" ? "random" : "swipe";
   let cards = [];
@@ -13,14 +13,109 @@ export async function renderDiscoverPage({ state, api, toast, esc, avatarHtml, n
           <h1 style="margin:0;font-size:20px;">偶遇广场 · 划卡交友 &amp; 随机对话</h1>
           <div style="font-size:12.5px;color:var(--ink-muted);margin-top:2px;">右滑喜欢即刻关注，双方互滑直接成为好友；或开启匿名随机对话</div>
         </div>
-        <div class="tab-pills">
+        <div class="tab-pills" style="align-items:center;">
+          ${state.user ? `<button type="button" class="btn btn-sm btn-outline" id="btn-open-swipe-cfg">我的划卡设置 (+积分)</button>` : ""}
           <button type="button" class="tab-pill ${activeTab === "swipe" ? "active" : ""}" data-dtab="swipe">划卡交友</button>
           <button type="button" class="tab-pill ${activeTab === "random" ? "active" : ""}" data-dtab="random">随机对话</button>
         </div>
       </div>
+      ${state.user && (!state.user.swipe_headline || !state.user.swipe_looking_for) ? `
+        <div class="prof-reward-banner" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span style="font-size:13px;">设置你的划卡名片（封面照 + 一句话破冰 + 同好标签），立领 <strong>+40~180 积分</strong> 并优先展示给在线社员！</span>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-banner-swipe-cfg">立即设置</button>
+        </div>
+      ` : ""}
       <div id="discover-body"></div>
     </div>
   `;
+
+  function openSwipeSettingsModal() {
+    if (!state.user) return navigate("/login");
+    const u = state.user;
+    let coverUrl = u.swipe_cover_url || "";
+    const root = document.getElementById("modal-root");
+    root.innerHTML = `
+      <div class="modal-backdrop" id="swcfg-bg">
+        <div class="modal-box" style="max-width:520px;max-height:90vh;overflow-y:auto;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;font-size:17px;">我的划卡名片设置（完善领 +40~180 积分）</h3>
+            <button type="button" class="btn btn-sm btn-outline" id="swcfg-close">✕</button>
+          </div>
+          <form id="swcfg-form" style="display:flex;flex-direction:column;gap:10px;">
+            <label style="font-size:12.5px;display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="swcfg-enabled" ${Number(u.swipe_enabled ?? 1) ? "checked" : ""} /> 允许出现在「偶遇划卡」广场
+            </label>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <label class="upload-chip" id="swcfg-cover-lbl"><span>上传划卡封面照</span><input type="file" id="swcfg-cover-file" accept="image/*" style="display:none;" /></label>
+              <img id="swcfg-cover-prev" src="${esc(coverUrl)}" style="height:40px;border-radius:6px;border:1px solid var(--border);display:${coverUrl ? "inline-block" : "none"};" />
+            </div>
+            <label style="font-size:12.5px;">一句话破冰 <input class="input-field" name="swipe_headline" value="${esc(u.swipe_headline || "")}" placeholder="如：周末常在 VRC 听歌发呆，欢迎贴贴~" /></label>
+            <div>
+              <div style="font-size:12.5px;margin-bottom:4px;">想认识的同好：</div>
+              <div class="gc-tag-chips" id="swcfg-chips" style="margin-bottom:6px;">
+                ${["跑图搭子", "改模交流", "镜前贴贴", "象棋切磋", "独立游戏同好", "语音闲聊", "扩列交友"].map((t) => {
+                  const active = String(u.swipe_looking_for || "").split(/[,，]/).map((x) => x.trim()).includes(t);
+                  return `<button type="button" class="gc-tag-chip ${active ? "active" : ""}" data-swtag="${esc(t)}">${esc(t)}</button>`;
+                }).join("")}
+              </div>
+              <input class="input-field" name="swipe_looking_for" id="swcfg-looking-in" value="${esc(u.swipe_looking_for || "")}" placeholder="逗号分隔" />
+            </div>
+            <div class="grid-2" style="gap:8px;">
+              <label style="font-size:12.5px;">常活跃时段
+                <select class="input-field" name="swipe_active_time">
+                  ${["", "白天党", "晚间 20-24点", "熬夜党", "周末出没"].map((t) => `<option value="${esc(t)}" ${(u.swipe_active_time || "") === t ? "selected" : ""}>${t || "不限时段"}</option>`).join("")}
+                </select>
+              </label>
+              <label style="font-size:12.5px;">MBTI / 性格 <input class="input-field" name="swipe_mbti" value="${esc(u.swipe_mbti || "")}" placeholder="如 INFP" /></label>
+            </div>
+            <button type="submit" class="btn btn-primary">保存划卡设置并领积分</button>
+          </form>
+        </div>
+      </div>
+    `;
+    document.getElementById("swcfg-close").onclick = () => (root.innerHTML = "");
+    document.getElementById("swcfg-bg").onclick = (e) => { if (e.target.id === "swcfg-bg") root.innerHTML = ""; };
+    root.querySelectorAll("[data-swtag]").forEach((b) => {
+      b.onclick = () => {
+        const inp = document.getElementById("swcfg-looking-in");
+        const cur = inp.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+        const idx = cur.indexOf(b.dataset.swtag);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(b.dataset.swtag);
+        inp.value = cur.join(", ");
+        b.classList.toggle("active", idx < 0);
+      };
+    });
+    document.getElementById("swcfg-cover-file").onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f || !uploadImageFile) return;
+      try {
+        coverUrl = await uploadImageFile(f, { maxWidth: 1080, maxHeight: 720, quality: 0.86 });
+        const prev = document.getElementById("swcfg-cover-prev");
+        prev.src = coverUrl;
+        prev.style.display = "inline-block";
+        toast("封面已上传，点击保存生效");
+      } catch (err) { toast(err.message); }
+    };
+    document.getElementById("swcfg-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = {
+        ...Object.fromEntries(new FormData(e.target)),
+        swipe_cover_url: coverUrl,
+        swipe_enabled: document.getElementById("swcfg-enabled").checked ? 1 : 0,
+      };
+      const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(payload) });
+      state.user = res.user;
+      if (res.profileCompletion) state.profileCompletion = res.profileCompletion;
+      root.innerHTML = "";
+      toast(res.totalRewardAdded > 0 ? `划卡名片已保存！获得 +${res.totalRewardAdded} 积分！` : "划卡名片已保存！");
+      if (renderHeader) renderHeader();
+      renderDiscoverPage({ state, api, toast, esc, avatarHtml, navigate, mountStickerPopover, uploadImageFile, renderHeader });
+    };
+  }
+
+  document.getElementById("btn-open-swipe-cfg")?.addEventListener("click", openSwipeSettingsModal);
+  document.getElementById("btn-banner-swipe-cfg")?.addEventListener("click", openSwipeSettingsModal);
 
   document.querySelectorAll("[data-dtab]").forEach((b) => {
     b.onclick = () => {
@@ -101,7 +196,9 @@ export async function renderDiscoverPage({ state, api, toast, esc, avatarHtml, n
       return;
     }
 
-    const tags = String(top.favorite_tags || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean).slice(0, 4);
+    const coverImg = top.swipe_cover_url || top.banner_url || "";
+    const lookTags = String(top.swipe_looking_for || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean).slice(0, 4);
+    const tags = lookTags.length ? lookTags : String(top.favorite_tags || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean).slice(0, 4);
     body.innerHTML = `
       <div class="swipe-stage">
         <div class="swipe-deck">
@@ -109,7 +206,7 @@ export async function renderDiscoverPage({ state, api, toast, esc, avatarHtml, n
           <div class="swipe-card" id="swipe-top-card">
             <div class="swipe-stamp swipe-stamp-like" id="swipe-lbl-like">LIKE</div>
             <div class="swipe-stamp swipe-stamp-pass" id="swipe-lbl-pass">PASS</div>
-            <div class="swipe-card-banner" style="${top.banner_url ? `background-image:url('${esc(top.banner_url)}');` : ""}">
+            <div class="swipe-card-banner" style="${coverImg ? `background-image:url('${esc(coverImg)}');` : ""}">
               <div class="swipe-card-avatar">${avatarHtml(top, 76)}</div>
             </div>
             <div class="swipe-card-info">
@@ -119,8 +216,10 @@ export async function renderDiscoverPage({ state, api, toast, esc, avatarHtml, n
                 <span class="title-chip">${esc(top.equipped_title || "社员")}</span>
               </div>
               <div style="font-size:12px;color:var(--ink-muted);margin-top:3px;">@${esc(top.username)}${top.vrc_name ? ` · VRC: ${esc(top.vrc_name)}` : ""} · 粉丝 ${top.followers_count || 0}</div>
-              <p style="font-size:13.5px;color:var(--ink-soft);margin:10px 0;line-height:1.6;">${esc(top.signature || top.bio || "这个人很神秘，还没写简介~")}</p>
-              <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
+              ${top.swipe_headline ? `<div class="swipe-headline-box">${esc(top.swipe_headline)}</div>` : `<p style="font-size:13.5px;color:var(--ink-soft);margin:10px 0;line-height:1.6;">${esc(top.signature || top.bio || "这个人很神秘，还没写简介~")}</p>`}
+              <div class="swipe-meta-row">
+                ${top.swipe_active_time ? `<span class="board-tag">${esc(top.swipe_active_time)}</span>` : ""}
+                ${top.swipe_mbti ? `<span class="board-tag">${esc(top.swipe_mbti)}</span>` : ""}
                 ${tags.map((t) => `<span class="board-tag">${esc(t)}</span>`).join("")}
               </div>
             </div>

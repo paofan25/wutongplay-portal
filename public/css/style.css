@@ -1866,3 +1866,32 @@ button, input, select, textarea { font-family: inherit; }
 .xq-q-mistake { background: #FFEDD5; color: #9A3412; }
 .xq-q-blunder { background: #FEE2E2; color: #991B1B; }
 .xq-q-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; margin-right: 4px; }
+
+/* Profile Completion Rewards & Swipe Card Settings */
+.prof-reward-banner {
+  background: linear-gradient(135deg, #FFF7F9, #FFFBEB);
+  border: 1px solid #F3D58D;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+}
+.prof-reward-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.prof-reward-chip {
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #FFFFFF;
+  color: var(--ink-soft);
+}
+.prof-reward-chip.done { background: var(--mint-soft); border-color: var(--mint); color: #1D6E55; font-weight: 700; }
+.swipe-headline-box {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--ink);
+}
+.swipe-meta-row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }

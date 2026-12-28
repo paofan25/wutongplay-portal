@@ -1038,6 +1038,7 @@ async function renderHome() {
                 <span style="margin:0 4px;color:var(--ink-muted);">·</span>
                 <a href="/profile?tab=followers" data-nav style="color:var(--ink-soft);font-weight:600;">粉丝 ${state.followCounts?.followers_count || 0}</a>
               </div>
+              ${state.profileCompletion && state.profileCompletion.pct < 100 ? `<a href="/profile?tab=settings" data-nav style="display:inline-block;margin-top:4px;font-size:11.5px;color:var(--accent);font-weight:700;">完善主页/划卡领积分 (${state.profileCompletion.pct}% · 还差 +${state.profileCompletion.maxPoints - state.profileCompletion.earnedPoints}点) →</a>` : ""}
             </div>
           </div>
         </div>
@@ -1106,6 +1107,21 @@ async function renderHome() {
         </section>
 
         <div id="home-xiangqi-widget" style="margin-bottom:16px;"></div>
+
+        ${isSelf && state.profileCompletion && state.profileCompletion.pct < 100 ? `
+          <div class="prof-reward-banner">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:14px;color:var(--ink);">完善主页与划卡资料 · 领最高 +${state.profileCompletion.maxPoints} 社员积分</strong>
+                <span style="font-size:12px;color:var(--ink-muted);margin-left:8px;">已完成 ${state.profileCompletion.doneCount}/${state.profileCompletion.totalCount} (${state.profileCompletion.pct}%)</span>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-jump-edit-reward">立即编辑领积分</button>
+            </div>
+            <div class="prof-reward-pills">
+              ${(state.profileCompletion.items || []).map((it) => `<span class="prof-reward-chip ${it.claimed ? "done" : ""}">${it.claimed ? "✓ " : ""}${esc(it.title)} (+${it.reward}点)</span>`).join("")}
+            </div>
+          </div>
+        ` : ""}
 
         <div class="forum-main-grid">
           <div class="main-col">
@@ -2913,6 +2929,21 @@ async function renderProfilePage(publicUsername = null) {
           </div>
         </div>
 
+        ${isSelf && state.profileCompletion && state.profileCompletion.pct < 100 ? `
+          <div class="prof-reward-banner">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:14px;color:var(--ink);">完善主页与划卡资料 · 领最高 +${state.profileCompletion.maxPoints} 社员积分</strong>
+                <span style="font-size:12px;color:var(--ink-muted);margin-left:8px;">已完成 ${state.profileCompletion.doneCount}/${state.profileCompletion.totalCount} (${state.profileCompletion.pct}%)</span>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-jump-edit-reward">立即编辑领积分</button>
+            </div>
+            <div class="prof-reward-pills">
+              ${(state.profileCompletion.items || []).map((it) => `<span class="prof-reward-chip ${it.claimed ? "done" : ""}">${it.claimed ? "✓ " : ""}${esc(it.title)} (+${it.reward}点)</span>`).join("")}
+            </div>
+          </div>
+        ` : ""}
+
         <div class="forum-main-grid">
           <div class="main-col">
             <div class="panel">
@@ -3051,6 +3082,10 @@ async function renderProfilePage(publicUsername = null) {
       }
       extra.innerHTML = lines.join("");
     }).catch(() => {});
+    const jumpEditRewardBtn = document.getElementById("btn-jump-edit-reward");
+    if (jumpEditRewardBtn) {
+      jumpEditRewardBtn.onclick = () => { activeTab = "settings"; drawProfile(); };
+    }
     document.querySelectorAll("[data-jump-ptab]").forEach((b) => {
       b.onclick = () => { activeTab = b.dataset.jumpPtab; drawProfile(); };
     });
@@ -3358,7 +3393,38 @@ async function renderProfilePage(publicUsername = null) {
           <label style="font-size:12.5px;">个性签名 <input class="input-field" name="signature" value="${esc(u.signature || "")}" /></label>
           <label style="font-size:12.5px;">兴趣标签 <input class="input-field" name="favorite_tags" value="${esc(u.favorite_tags || "")}" /></label>
           <label style="font-size:12.5px;">个人简介 <textarea class="input-field" name="bio" rows="2">${esc(u.bio || "")}</textarea></label>
-          <button class="btn btn-primary" type="submit" style="align-self:flex-start;">保存档案与装扮</button>
+          <div style="padding:12px;background:var(--paper);border:1px solid var(--border);border-radius:10px;display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <strong style="font-size:13.5px;color:var(--ink);">erp.sex 风格 · 我的划卡名片设置 (+40点)</strong>
+              <label style="font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" id="chk-swipe-enabled" ${Number(u.swipe_enabled ?? 1) ? "checked" : ""} /> 允许出现在「偶遇划卡」广场
+              </label>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <label class="upload-chip" id="lbl-swipe-cover">${svgIcon("image", 14)} <span>上传划卡专属封面照</span> <input type="file" id="custom-swipe-cover-file" accept="image/*" style="display:none;" /></label>
+              ${u.swipe_cover_url ? `<img src="${esc(u.swipe_cover_url)}" style="height:36px;border-radius:6px;border:1px solid var(--border);" />` : `<span style="font-size:11.5px;color:var(--ink-muted);">未传则默认使用头图 Banner</span>`}
+            </div>
+            <label style="font-size:12.5px;">划卡一句话破冰 <input class="input-field" name="swipe_headline" value="${esc(u.swipe_headline || "")}" placeholder="如：周末晚上常在 VRC 听歌发呆，欢迎贴贴或下象棋~" /></label>
+            <div>
+              <div style="font-size:12.5px;margin-bottom:4px;">想认识的同好（点击多选）：</div>
+              <div class="gc-tag-chips" id="prof-looking-chips" style="margin-bottom:6px;">
+                ${["跑图搭子", "改模交流", "镜前贴贴", "象棋切磋", "独立游戏同好", "语音闲聊", "扩列交友"].map((t) => {
+                  const active = String(u.swipe_looking_for || "").split(/[,，]/).map((x) => x.trim()).includes(t);
+                  return `<button type="button" class="gc-tag-chip ${active ? "active" : ""}" data-ltag="${esc(t)}">${esc(t)}</button>`;
+                }).join("")}
+              </div>
+              <input class="input-field" name="swipe_looking_for" id="prof-looking-in" value="${esc(u.swipe_looking_for || "")}" placeholder="或自定义想认识的同好，逗号分隔" />
+            </div>
+            <div class="grid-2" style="gap:10px;">
+              <label style="font-size:12.5px;">常活跃时段
+                <select class="input-field" name="swipe_active_time">
+                  ${["", "白天党", "晚间 20-24点", "熬夜党", "周末出没"].map((t) => `<option value="${esc(t)}" ${(u.swipe_active_time || "") === t ? "selected" : ""}>${t || "不限时段"}</option>`).join("")}
+                </select>
+              </label>
+              <label style="font-size:12.5px;">MBTI / 性格标签 <input class="input-field" name="swipe_mbti" value="${esc(u.swipe_mbti || "")}" placeholder="如 INFP / 社恐但话多" /></label>
+            </div>
+          </div>
+          <button class="btn btn-primary" type="submit" style="align-self:flex-start;">保存档案与装扮（自动领积分）</button>
         </form>
 
         <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
@@ -3427,13 +3493,50 @@ async function renderProfilePage(publicUsername = null) {
           } catch (err) { toast(err.message); }
         };
       }
+      document.querySelectorAll("#prof-looking-chips [data-ltag]").forEach((b) => {
+        b.onclick = () => {
+          const inp = document.getElementById("prof-looking-in");
+          const cur = inp.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+          const idx = cur.indexOf(b.dataset.ltag);
+          if (idx >= 0) cur.splice(idx, 1);
+          else cur.push(b.dataset.ltag);
+          inp.value = cur.join(", ");
+          b.classList.toggle("active", idx < 0);
+        };
+      });
+      const swCoverInp = document.getElementById("custom-swipe-cover-file");
+      if (swCoverInp) {
+        swCoverInp.onchange = async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          const lbl = document.querySelector("#lbl-swipe-cover span");
+          if (lbl) lbl.textContent = "上传中...";
+          try {
+            const url = await uploadImageFile(f, { maxWidth: 1080, maxHeight: 720, quality: 0.86 });
+            const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ swipe_cover_url: url }) });
+            u.swipe_cover_url = res.user.swipe_cover_url;
+            state.user = res.user;
+            if (res.profileCompletion) state.profileCompletion = res.profileCompletion;
+            toast(res.totalRewardAdded > 0 ? `划卡封面已上传！完善档案奖励 +${res.totalRewardAdded} 积分` : "划卡封面已上传！");
+            renderHeader();
+            drawProfile();
+          } catch (err) { toast(err?.message || "上传失败"); }
+          finally { if (lbl) lbl.textContent = "上传划卡专属封面照"; e.target.value = ""; }
+        };
+      }
       document.getElementById("profile-form").onsubmit = async (e) => {
         e.preventDefault();
         try {
-          const payload = { ...Object.fromEntries(new FormData(e.target)), avatar_url: pickedAvatar, banner_url: pickedBanner };
+          const payload = {
+            ...Object.fromEntries(new FormData(e.target)),
+            avatar_url: pickedAvatar,
+            banner_url: pickedBanner,
+            swipe_enabled: document.getElementById("chk-swipe-enabled")?.checked ? 1 : 0,
+          };
           const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(payload) });
           state.user = res.user;
-          toast("档案与装扮已保存！");
+          if (res.profileCompletion) state.profileCompletion = res.profileCompletion;
+          toast(res.totalRewardAdded > 0 ? `档案已保存！完善资料奖励 +${res.totalRewardAdded} 积分！` : "档案与装扮已保存！");
           renderHeader();
           renderProfilePage();
         } catch (err) {
@@ -3640,7 +3743,7 @@ function renderRoute() {
   const p = window.location.pathname;
   if (p === "/") return renderHome();
   if (p === "/footprints") return renderFootprintsPage();
-  if (p === "/discover") return renderDiscoverPage({ state, api, toast, esc, avatarHtml, navigate, mountStickerPopover });
+  if (p === "/discover") return renderDiscoverPage({ state, api, toast, esc, avatarHtml, navigate, mountStickerPopover, uploadImageFile, renderHeader });
   if (p === "/xiangqi") return renderXiangqiPage({ state, api, toast, esc, avatarHtml, navigate });
   if (p === "/vrc") return renderVrcPage();
   if (p === "/arcade" || p === "/play" || p === "/3d") return renderArcadePage();
@@ -3821,6 +3924,7 @@ async function init() {
     pendingFriendRequests: boot.pendingFriendRequests || 0,
     followCounts: boot.followCounts || { followers_count: 0, following_count: 0 },
     presence: boot.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
+    profileCompletion: boot.profileCompletion || null,
     vrcMembers: boot.vrcMembers || [],
     communityGames: boot.communityGames || [],
     miniRankings: boot.miniRankings || { points: [], playtime: [], charm: [] },

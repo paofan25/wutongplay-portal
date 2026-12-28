@@ -630,6 +630,12 @@ ensureColumn("user_games", "pay_qr_url", "TEXT DEFAULT ''");
 ensureColumn("user_games", "pay_note", "TEXT DEFAULT ''");
 ensureColumn("footprints", "visibility", "TEXT DEFAULT 'public'");
 ensureColumn("users", "xiangqi_elo", "INTEGER DEFAULT 1200");
+ensureColumn("users", "swipe_enabled", "INTEGER DEFAULT 1");
+ensureColumn("users", "swipe_cover_url", "TEXT DEFAULT ''");
+ensureColumn("users", "swipe_headline", "TEXT DEFAULT ''");
+ensureColumn("users", "swipe_looking_for", "TEXT DEFAULT ''");
+ensureColumn("users", "swipe_active_time", "TEXT DEFAULT ''");
+ensureColumn("users", "swipe_mbti", "TEXT DEFAULT ''");
 ensureColumn("users", "invited_by", "INTEGER DEFAULT 0");
 
 ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");

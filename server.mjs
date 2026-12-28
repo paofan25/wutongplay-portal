@@ -87,7 +87,7 @@ const MIME = {
   ".ogg": "video/ogg",
 };
 
-const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, COALESCE(xiangqi_elo, 1200) AS xiangqi_elo, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, nudge_emoji, nudge_action, last_login_at, created_at`;
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, COALESCE(xiangqi_elo, 1200) AS xiangqi_elo, COALESCE(swipe_enabled, 1) AS swipe_enabled, swipe_cover_url, swipe_headline, swipe_looking_for, swipe_active_time, swipe_mbti, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, nudge_emoji, nudge_action, last_login_at, created_at`;
 
 function isVipUser(u) {
   const today = new Date().toISOString().slice(0, 10);
@@ -341,7 +341,7 @@ function getSessionUser(req) {
               u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
               u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points,
               u.charm, u.profile_views, u.gender, u.birthday, u.guild_name, u.partner_name,
-              u.playtime_seconds, u.wins_count, u.matches_count, COALESCE(u.xiangqi_elo, 1200) AS xiangqi_elo, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_status_desc, u.vrc_current_world, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.nudge_emoji, u.nudge_action, u.last_login_at, u.created_at
+              u.playtime_seconds, u.wins_count, u.matches_count, COALESCE(u.xiangqi_elo, 1200) AS xiangqi_elo, COALESCE(u.swipe_enabled, 1) AS swipe_enabled, u.swipe_cover_url, u.swipe_headline, u.swipe_looking_for, u.swipe_active_time, u.swipe_mbti, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_status_desc, u.vrc_current_world, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.nudge_emoji, u.nudge_action, u.last_login_at, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`
@@ -861,6 +861,7 @@ function fulfillOrderFromAfdian(afdianOrder) {
           following_count: db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id = ?").get(user.id).c,
         } : { followers_count: 0, following_count: 0 },
         presence: getPresenceSnapshot(),
+        profileCompletion: user ? evaluateAndAwardProfileMilestones(user.id, false) : null,
         vrcMembers: db.prepare(
           `SELECT id, username, nickname, avatar_url, avatar_frame, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device
            FROM users WHERE status = 'active' AND (vrc_name != '' OR vrc_profile_url != '')
@@ -1458,6 +1459,61 @@ async function resolveMemberVrcLive(u) {
       return sendJson(res, 200, { ok: true, user: updated });
     }
 
+function evaluateAndAwardProfileMilestones(userId, doAward = false) {
+  const u = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(userId);
+  if (!u) return { pct: 0, doneCount: 0, totalCount: 5, earnedPoints: 0, maxPoints: 180, items: [], rewardsGranted: [], totalRewardAdded: 0 };
+  const claimedSet = new Set(
+    db.prepare("SELECT task_key FROM user_task_claims WHERE user_id = ? AND period_key = 'profile'").all(userId).map((r) => r.task_key)
+  );
+  const baseDone = {
+    prof_avatar: Boolean(u.avatar_url && !u.avatar_url.endsWith("/role_1.png")),
+    prof_banner: Boolean(u.banner_url || u.swipe_cover_url),
+    prof_bio: Boolean((u.bio || "").trim().length >= 6 || (u.signature || "").trim().length >= 4),
+    prof_vrc: Boolean((u.vrc_name || "").trim() || (u.vrc_profile_url || "").trim()),
+    prof_swipe_card: Boolean((u.swipe_headline || "").trim().length >= 4 && (u.swipe_looking_for || "").trim().length >= 2),
+  };
+  const allFive = Object.values(baseDone).every(Boolean);
+  const defs = [
+    { key: "prof_avatar", title: "自定义头像", reward: 25, done: baseDone.prof_avatar },
+    { key: "prof_banner", title: "头图 / 划卡封面", reward: 30, done: baseDone.prof_banner },
+    { key: "prof_bio", title: "简介与签名", reward: 25, done: baseDone.prof_bio },
+    { key: "prof_vrc", title: "绑定 VRC 信息", reward: 30, done: baseDone.prof_vrc },
+    { key: "prof_swipe_card", title: "设置划卡名片", reward: 40, done: baseDone.prof_swipe_card },
+    { key: "prof_all_done", title: "全满额外大奖", reward: 30, done: allFive },
+  ];
+  const rewardsGranted = [];
+  let totalRewardAdded = 0;
+  if (doAward) {
+    for (const m of defs) {
+      if (m.done && !claimedSet.has(m.key)) {
+        db.prepare("INSERT OR IGNORE INTO user_task_claims (user_id, task_key, period_key, reward_points) VALUES (?, ?, 'profile', ?)").run(userId, m.key, m.reward);
+        const pts = addPointsCapped(userId, m.reward);
+        claimedSet.add(m.key);
+        rewardsGranted.push({ key: m.key, title: m.title, reward: m.reward });
+        totalRewardAdded += pts.added;
+      }
+    }
+  }
+  const doneCount = defs.slice(0, 5).filter((m) => m.done).length;
+  const earnedPoints = defs.filter((m) => claimedSet.has(m.key)).reduce((s, m) => s + m.reward, 0);
+  return {
+    pct: Math.round((doneCount / 5) * 100),
+    doneCount,
+    totalCount: 5,
+    earnedPoints,
+    maxPoints: 180,
+    items: defs.map((m) => ({ ...m, claimed: claimedSet.has(m.key) })),
+    rewardsGranted,
+    totalRewardAdded,
+  };
+}
+
+    if (pathname === "/api/profile/completion" && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 200, { pct: 0, doneCount: 0, totalCount: 5, earnedPoints: 0, maxPoints: 180, items: [] });
+      return sendJson(res, 200, evaluateAndAwardProfileMilestones(user.id, false));
+    }
+
     if (pathname === "/api/auth/profile" && method === "PATCH") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录" });
@@ -1488,6 +1544,13 @@ async function resolveMemberVrcLive(u) {
       const vrc_profile_url = rawVrcUrl.startsWith("https://vrchat.com/") ? rawVrcUrl : (rawVrcUrl === "" ? "" : (user.vrc_profile_url || ""));
       const nudge_emoji = body.nudge_emoji !== undefined ? String(body.nudge_emoji).trim().slice(0, 32) : (user.nudge_emoji || "🐾");
       const nudge_action = body.nudge_action !== undefined ? String(body.nudge_action).trim().slice(0, 20) : (user.nudge_action || "戳了戳");
+      const swipe_enabled = body.swipe_enabled !== undefined ? (body.swipe_enabled ? 1 : 0) : (user.swipe_enabled ?? 1);
+      const rawSwipeCover = body.swipe_cover_url !== undefined ? String(body.swipe_cover_url).trim() : (user.swipe_cover_url || "");
+      const swipe_cover_url = rawSwipeCover === "" ? "" : (isSafeMediaUrl(rawSwipeCover) ? rawSwipeCover : (user.swipe_cover_url || ""));
+      const swipe_headline = String(body.swipe_headline ?? user.swipe_headline ?? "").trim().slice(0, 120);
+      const swipe_looking_for = String(body.swipe_looking_for ?? user.swipe_looking_for ?? "").trim().slice(0, 120);
+      const swipe_active_time = String(body.swipe_active_time ?? user.swipe_active_time ?? "").trim().slice(0, 32);
+      const swipe_mbti = String(body.swipe_mbti ?? user.swipe_mbti ?? "").trim().slice(0, 24);
       const email = body.email !== undefined ? String(body.email).trim().toLowerCase().slice(0, 120) : user.email;
       if (!email.includes("@") || email.length < 5) return sendJson(res, 400, { error: "请输入有效邮箱地址" });
       const emailDup = db.prepare("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?").get(email, user.id);
@@ -1497,11 +1560,18 @@ async function resolveMemberVrcLive(u) {
         `UPDATE users SET nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
          avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ?,
          gender = ?, birthday = ?, guild_name = ?, partner_name = ?, email = ?,
-         vrc_name = ?, vrc_rank = ?, vrc_status = ?, vrc_device = ?, banner_url = ?, vrc_profile_url = ?, nudge_emoji = ?, nudge_action = ? WHERE id = ?`
-      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, nudge_emoji || "🐾", nudge_action || "戳了戳", user.id);
+         vrc_name = ?, vrc_rank = ?, vrc_status = ?, vrc_device = ?, banner_url = ?, vrc_profile_url = ?, nudge_emoji = ?, nudge_action = ?,
+         swipe_enabled = ?, swipe_cover_url = ?, swipe_headline = ?, swipe_looking_for = ?, swipe_active_time = ?, swipe_mbti = ? WHERE id = ?`
+      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, nudge_emoji || "🐾", nudge_action || "戳了戳", swipe_enabled, swipe_cover_url, swipe_headline, swipe_looking_for, swipe_active_time, swipe_mbti, user.id);
 
+      const profileCompletion = evaluateAndAwardProfileMilestones(user.id, true);
       const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
-      return sendJson(res, 200, { user: updated });
+      return sendJson(res, 200, {
+        user: updated,
+        rewardsGranted: profileCompletion.rewardsGranted,
+        totalRewardAdded: profileCompletion.totalRewardAdded,
+        profileCompletion,
+      });
     }
 
     // Public User Profile, Gift (5-tier shop + cooldown), Follow & Guestbook
@@ -3128,11 +3198,13 @@ function evaluateUserTasks(user) {
         ? new Set(db.prepare("SELECT following_id FROM user_follows WHERE follower_id = ?").all(user.id).map((r) => r.following_id))
         : new Set();
       const rows = db.prepare(
-        `SELECT id, username, nickname, avatar_url, avatar_frame, banner_url, bio, signature, equipped_title, vrc_name, vrc_rank, favorite_tags, points
-         FROM users WHERE status = 'active' ORDER BY points DESC, id DESC LIMIT 60`
+        `SELECT id, username, nickname, avatar_url, avatar_frame, banner_url, bio, signature, equipped_title, vrc_name, vrc_rank, favorite_tags, points,
+                COALESCE(swipe_enabled, 1) AS swipe_enabled, swipe_cover_url, swipe_headline, swipe_looking_for, swipe_active_time, swipe_mbti
+         FROM users WHERE status = 'active' AND COALESCE(swipe_enabled, 1) = 1 ORDER BY points DESC, id DESC LIMIT 60`
       ).all();
       const cards = rows
         .filter((u) => (!user || (u.id !== user.id && !swipedSet.has(u.id) && !followSet.has(u.id))))
+        .sort((a, b) => Number(Boolean(b.swipe_headline || b.swipe_cover_url)) - Number(Boolean(a.swipe_headline || a.swipe_cover_url)))
         .slice(0, 20)
         .map((u) => ({
           ...u,
