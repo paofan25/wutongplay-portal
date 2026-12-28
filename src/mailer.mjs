@@ -80,3 +80,59 @@ export async function sendResetCodeEmail(toEmail, nickname, code) {
   console.log(`[MAILER][DEV] Password reset code for ${toEmail}: ${code}`);
   return { ok: true, mode: "console_dev" };
 }
+
+export async function sendFeedbackEmail({ toEmails = [], category = "网站报错", name = "访客", replyEmail = "", message = "", pageUrl = "", screenshotUrl = "", errorLog = "" }) {
+  const recipients = [...new Set((toEmails || []).map((e) => String(e || "").trim()).filter((e) => e.includes("@")))];
+  if (!recipients.length) return { ok: false, error: "no_recipients" };
+  const escH = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const subject = `【梧桐游研社 · 反馈/报错】${category} - 来自 ${name}`;
+  const text = [
+    `分类：${category}`,
+    `提交人：${name}${replyEmail ? ` (${replyEmail})` : ""}`,
+    pageUrl ? `页面：${pageUrl}` : "",
+    `\n内容：\n${message}`,
+    screenshotUrl ? `\n截图：${screenshotUrl}` : "",
+    errorLog ? `\n报错日志：\n${errorLog}` : "",
+  ].filter(Boolean).join("\n");
+  const html = `
+    <div style="font-family:'PingFang SC','Microsoft YaHei',sans-serif;max-width:560px;margin:0 auto;padding:20px;background:#FAF7F2;color:#2C272B;border:1px solid #E8E0D7;border-radius:12px;">
+      <h2 style="margin:0 0 10px;font-size:17px;color:#D95B7A;">梧桐游研社 · 收到新反馈/报错</h2>
+      <div style="font-size:13px;color:#685F66;margin-bottom:12px;">
+        <div><strong>分类：</strong>${escH(category)}</div>
+        <div><strong>提交人：</strong>${escH(name)}${replyEmail ? ` (${escH(replyEmail)})` : ""}</div>
+        ${pageUrl ? `<div><strong>页面：</strong>${escH(pageUrl)}</div>` : ""}
+      </div>
+      <div style="background:#FFFFFF;border:1px solid #E8E0D7;border-radius:8px;padding:14px;font-size:14px;white-space:pre-wrap;margin-bottom:12px;">${escH(message)}</div>
+      ${screenshotUrl ? `<div style="margin-bottom:10px;font-size:13px;"><strong>截图：</strong><a href="${escH(screenshotUrl)}">${escH(screenshotUrl)}</a></div>` : ""}
+      ${errorLog ? `<div style="background:#17171A;color:#F87171;padding:10px;border-radius:6px;font-family:monospace;font-size:12px;white-space:pre-wrap;">${escH(errorLog)}</div>` : ""}
+    </div>
+  `;
+
+  if (RESEND_API_KEY) {
+    const res = await fetch(`${RESEND_API_BASE}/emails`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: MAIL_FROM, to: recipients, subject, html, text }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return { ok: false, error: `Resend HTTP ${res.status}: ${errText}` };
+    }
+    return { ok: true, sentTo: recipients };
+  }
+  if (BREVO_API_KEY) {
+    const emailMatch = MAIL_FROM.match(/<([^>]+)>/);
+    const senderEmail = emailMatch ? emailMatch[1] : "noreply@wutongplay.top";
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": BREVO_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ sender: { name: "梧桐游研社", email: senderEmail }, to: recipients.map((e) => ({ email: e })), subject, htmlContent: html, textContent: text }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return { ok: false, error: `Brevo HTTP ${res.status}: ${errText}` };
+    }
+    return { ok: true, sentTo: recipients };
+  }
+  return { ok: false, error: "mailer_unconfigured" };
+}

@@ -1108,21 +1108,6 @@ async function renderHome() {
 
         <div id="home-xiangqi-widget" style="margin-bottom:16px;"></div>
 
-        ${isSelf && state.profileCompletion && state.profileCompletion.pct < 100 ? `
-          <div class="prof-reward-banner">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-              <div>
-                <strong style="font-size:14px;color:var(--ink);">完善主页与划卡资料 · 领最高 +${state.profileCompletion.maxPoints} 社员积分</strong>
-                <span style="font-size:12px;color:var(--ink-muted);margin-left:8px;">已完成 ${state.profileCompletion.doneCount}/${state.profileCompletion.totalCount} (${state.profileCompletion.pct}%)</span>
-              </div>
-              <button type="button" class="btn btn-sm btn-primary" id="btn-jump-edit-reward">立即编辑领积分</button>
-            </div>
-            <div class="prof-reward-pills">
-              ${(state.profileCompletion.items || []).map((it) => `<span class="prof-reward-chip ${it.claimed ? "done" : ""}">${it.claimed ? "✓ " : ""}${esc(it.title)} (+${it.reward}点)</span>`).join("")}
-            </div>
-          </div>
-        ` : ""}
-
         <div class="forum-main-grid">
           <div class="main-col">
             <div class="panel">

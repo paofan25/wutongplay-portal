@@ -12,7 +12,7 @@ import {
   scheduleCloudSync,
   uploadMediaToCloud,
 } from "./src/cloud_sync.mjs";
-import { getMailerProvider, sendResetCodeEmail } from "./src/mailer.mjs";
+import { getMailerProvider, isMailerConfigured, sendResetCodeEmail, sendFeedbackEmail } from "./src/mailer.mjs";
 import { parseVrcInput, isAllowedVrcImgUrl, fetchLiveVrcUserStatus, clearVrcLiveCache, testVrcAuthCookie, loginVrcServiceAccount } from "./src/vrc_parser.mjs";
 import {
   getAfdianConfig,
@@ -2635,11 +2635,36 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
       if (body.error_log) extras.push(`[报错日志: ${String(body.error_log).slice(0, 400)}]`);
       const fullMsg = extras.length ? `${rawMsg}\n\n${extras.join("\n")}` : rawMsg;
       db.prepare("INSERT INTO support_tickets (name, email, category, message) VALUES (?, ?, ?, ?)").run(name, email, category, fullMsg);
-      const adminRow = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get();
+      const adminRow = db.prepare("SELECT id, email FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get();
       if (adminRow) {
         pushNotification({ userId: adminRow.id, actorId: user?.id || 0, type: "system", title: `收到新反馈：${category}`, body: rawMsg.slice(0, 80), link: "/admin" });
       }
-      return sendJson(res, 201, { ok: true, message: "反馈已收到！站长将在后台第一时间查看处理~" });
+      const cfg = readSiteConfig();
+      const toEmails = [
+        cfg.feedbackEmail,
+        adminRow?.email && !adminRow.email.endsWith("@wutongplay.top") ? adminRow.email : "",
+        rawEmail && rawEmail !== "feedback@wutongplay.top" && !rawEmail.endsWith("@wutongplay.top") ? rawEmail : "",
+      ].filter(Boolean);
+      let emailSent = false;
+      if (isMailerConfigured() && toEmails.length > 0) {
+        try {
+          const mr = await sendFeedbackEmail({
+            toEmails,
+            category,
+            name,
+            replyEmail: rawEmail,
+            message: rawMsg,
+            pageUrl: body.page_url || "",
+            screenshotUrl: body.screenshot_url || "",
+            errorLog: body.error_log || "",
+          });
+          emailSent = Boolean(mr?.ok);
+          if (!mr?.ok) console.warn("[SUPPORT_MAIL]", mr?.error);
+        } catch (err) {
+          console.warn("[SUPPORT_MAIL]", err?.message || err);
+        }
+      }
+      return sendJson(res, 201, { ok: true, emailSent, message: emailSent ? "反馈已收到并已同步发送至邮箱！" : "反馈已收到！站长将在后台第一时间查看处理~" });
     }
 
 function evaluateUserTasks(user) {
