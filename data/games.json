@@ -22,8 +22,8 @@
       "/assets/games/ember-clock-survivor/shot_2.jpg",
       "/assets/games/ember-clock-survivor/shot_3.jpg"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 27.75,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\001_ember-clock-survivor\\dist\\cn_direct\\ember-clock-survivor-win64-cn-portable.zip",
@@ -31,7 +31,8 @@
     "local_webgl_dir": "public/webgl/ember-clock-survivor",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-26T17:35:05+08:00"
+    "updated_at": "2026-12-26T17:35:05+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-002",
@@ -56,8 +57,8 @@
       "/assets/games/sunstone-vault-dash/shot_2.jpg",
       "/assets/games/sunstone-vault-dash/shot_3.jpg"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 27.54,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\002_sunstone-vault-dash\\dist\\cn_direct\\sunstone-vault-dash-win64-cn-portable.zip",
@@ -65,7 +66,8 @@
     "local_webgl_dir": "public/webgl/sunstone-vault-dash",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-26T19:36:20+08:00"
+    "updated_at": "2026-12-26T19:36:20+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-003",
@@ -90,8 +92,8 @@
       "/assets/games/tidelantern-deckrun/shot_2.jpg",
       "/assets/games/tidelantern-deckrun/shot_3.jpg"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 30.3,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\003_tidelantern-deckrun\\dist\\cn_direct\\tidelantern-deckrun-win64-cn-portable.zip",
@@ -99,7 +101,8 @@
     "local_webgl_dir": "public/webgl/tidelantern-deckrun",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-26T21:34:53+08:00"
+    "updated_at": "2026-12-26T21:34:53+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-005",
@@ -124,8 +127,8 @@
       "/assets/games/mosstea-apothecary/shot_2.jpg",
       "/assets/games/mosstea-apothecary/shot_3.jpg"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 31.26,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\005_mosstea-apothecary\\dist\\cn_direct\\mosstea-apothecary-win64-cn-portable.zip",
@@ -133,7 +136,8 @@
     "local_webgl_dir": "public/webgl/mosstea-apothecary",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-27T01:37:39+08:00"
+    "updated_at": "2026-12-27T01:37:39+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-006",
@@ -167,7 +171,8 @@
     "local_webgl_dir": "public/webgl/frostline-relay",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T04:04:49+08:00"
+    "updated_at": "2026-12-27T04:04:49+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-007",
@@ -201,7 +206,8 @@
     "local_webgl_dir": "public/webgl/honeycomb-bastion",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T06:05:14+08:00"
+    "updated_at": "2026-12-27T06:05:14+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-008",
@@ -235,7 +241,8 @@
     "local_webgl_dir": "public/webgl/porcelain-bell-run",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T07:35:38+08:00"
+    "updated_at": "2026-12-27T07:35:38+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-009",
@@ -269,7 +276,8 @@
     "local_webgl_dir": "public/webgl/velvet-rail-deck",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T10:07:23+08:00"
+    "updated_at": "2026-12-27T10:07:23+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-010",
@@ -303,7 +311,8 @@
     "local_webgl_dir": "public/webgl/saltplumb-flip",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T12:05:54+08:00"
+    "updated_at": "2026-12-27T12:05:54+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-011",
@@ -337,7 +346,8 @@
     "local_webgl_dir": "public/webgl/flourbloom-bakery",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T14:20:16+08:00"
+    "updated_at": "2026-12-27T14:20:16+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-012",
@@ -371,7 +381,8 @@
     "local_webgl_dir": "public/webgl/silverplate-hall",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T16:26:20+08:00"
+    "updated_at": "2026-12-27T16:26:20+08:00",
+    "free_trial": true
   },
   {
     "id": "story-01",
@@ -395,7 +406,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75.0,
+    "file_size_mb": 75,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -426,7 +437,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75.0,
+    "file_size_mb": 75,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -457,7 +468,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75.0,
+    "file_size_mb": 75,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -488,7 +499,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75.0,
+    "file_size_mb": 75,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -519,7 +530,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75.0,
+    "file_size_mb": 75,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -550,7 +561,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75.0,
+    "file_size_mb": 75,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -581,7 +592,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75.0,
+    "file_size_mb": 75,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -615,7 +626,7 @@
     ],
     "price_cny": 36,
     "price_usd": 6.99,
-    "file_size_mb": 450.0,
+    "file_size_mb": 450,
     "sha256": "844A7EF7442B4911F0255450D8A31498FC0D43F3F40E52D616395D06AB204B8D",
     "local_zip_path": "",
     "external_download_url": "",
@@ -649,7 +660,7 @@
     ],
     "price_cny": 36,
     "price_usd": 6.99,
-    "file_size_mb": 450.0,
+    "file_size_mb": 450,
     "sha256": "239D62D3445D49D013C1AA63921E798E7EBA30ECE13582AF2802A04232105338",
     "local_zip_path": "",
     "external_download_url": "",
@@ -683,7 +694,7 @@
     ],
     "price_cny": 36,
     "price_usd": 6.99,
-    "file_size_mb": 450.0,
+    "file_size_mb": 450,
     "sha256": "949F4CD3A6D046461B909FA4E8899DAE9F1AA3099D43784A45751BD4A64DFC83",
     "local_zip_path": "",
     "external_download_url": "",
@@ -714,7 +725,7 @@
     ],
     "price_cny": 36,
     "price_usd": 6.99,
-    "file_size_mb": 450.0,
+    "file_size_mb": 450,
     "sha256": "3DAA3B006398449635F484CC5527AA8462CEEA84B8EE2C1563C847D108F81F9A",
     "local_zip_path": "",
     "external_download_url": "",
@@ -748,7 +759,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55.0,
+    "file_size_mb": 55,
     "sha256": "a2778b35b20ebc223713c25f47f307b11d0c8dd60646911efafab4482627931f",
     "local_zip_path": "",
     "external_download_url": "",
@@ -782,7 +793,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55.0,
+    "file_size_mb": 55,
     "sha256": "553e70ca7cd627c135d4b33cefae45e67160d2281c05a53872e38bbceaa9a7fb",
     "local_zip_path": "",
     "external_download_url": "",
@@ -816,7 +827,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55.0,
+    "file_size_mb": 55,
     "sha256": "e51a2f65521b2193237904ba8d4215e88f775f56fa7cc2e84fcb597f67637536",
     "local_zip_path": "",
     "external_download_url": "",
@@ -850,7 +861,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55.0,
+    "file_size_mb": 55,
     "sha256": "ff370dd92970faf48a25096bc3de99c36b47a320d262bc55cd0ff1e7f0102ddb",
     "local_zip_path": "",
     "external_download_url": "",
@@ -884,7 +895,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55.0,
+    "file_size_mb": 55,
     "sha256": "c9617f8bb0e7714efef455029c07f8a321140de5ad30c282a09808b699f6d17f",
     "local_zip_path": "",
     "external_download_url": "",
@@ -918,7 +929,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55.0,
+    "file_size_mb": 55,
     "sha256": "5eaf35fa84fe89e783fb192b81b04c87210ef91826ebb546b20f40bdc5fd1887",
     "local_zip_path": "",
     "external_download_url": "",
@@ -949,7 +960,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72.0,
+    "file_size_mb": 72,
     "sha256": "08e343b034b2bcb558ca93572c1be4c72f210e1a7c5f196c31b472ba32c28368",
     "local_zip_path": "",
     "external_download_url": "",
@@ -980,7 +991,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72.0,
+    "file_size_mb": 72,
     "sha256": "034affd32d56c72644ce95e8427ce8474970f50dd64ac4148ae5e3c6453185b1",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1011,7 +1022,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72.0,
+    "file_size_mb": 72,
     "sha256": "6faf89ca8ae5abc1474384b5ecb87c4a755274556e193670a3f1d354b883e0db",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1042,7 +1053,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72.0,
+    "file_size_mb": 72,
     "sha256": "496fede141a67c977d7c8c3e6bd8467582a33b3ceecf9c982c8ff1e7f22f82c8",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1073,7 +1084,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72.0,
+    "file_size_mb": 72,
     "sha256": "e0b18ebbe991302e7d061012a2df600f369fb0b3d191dd2949644189db4871e6",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1104,7 +1115,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72.0,
+    "file_size_mb": 72,
     "sha256": "9b06214aa2ddedaf0e4fcee69f614155a704a344e10a836ddde10adadd7932c3",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1135,7 +1146,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72.0,
+    "file_size_mb": 72,
     "sha256": "ab9bb723fd782f09cd75dfdf0504bd25df3f440fb0a54516ee8789b30877e010",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1166,7 +1177,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72.0,
+    "file_size_mb": 72,
     "sha256": "fd44fd0ea0b7acf69d87f6622022ed413ce685fe4d6717ccd68b123512b0a564",
     "local_zip_path": "",
     "external_download_url": "",

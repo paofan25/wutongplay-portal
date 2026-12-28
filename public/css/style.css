@@ -153,6 +153,84 @@ button, input, select, textarea { font-family: inherit; }
   gap: 20px;
   overflow: hidden;
 }
+.reg-highlight-box {
+  border: 1.5px solid #F0B8C7;
+  background: linear-gradient(180deg, #FFF7F9 0%, #FFFFFF 100%);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+}
+.reg-perk-list {
+  margin: 8px 0 12px;
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.task-progress-track {
+  height: 6px;
+  background: var(--paper-alt);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 6px 0 10px;
+}
+.task-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #E87D97);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.task-list { display: flex; flex-direction: column; gap: 8px; }
+.task-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.task-item.claimable {
+  background: #FFF7F9;
+  border-color: #F0B8C7;
+}
+.task-item.claimed { opacity: 0.68; }
+.task-reward-pill {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--blush);
+  padding: 1px 6px;
+  border-radius: 999px;
+  margin-left: 4px;
+}
+.free-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #E7F6F0;
+  color: #1D6E55;
+  border: 1px solid #BFE6D8;
+}
+.free-trial-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 960px) {
+  .free-trial-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .free-trial-grid { grid-template-columns: 1fr; }
+}
 .banner-copy { flex: 1; min-width: 0; }
 .banner-title {
   font-family: var(--font-display);

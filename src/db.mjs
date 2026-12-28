@@ -93,9 +93,30 @@ export const INVITE_MILESTONES = [
   { count: 10, points: 1800, vipDays: 30, label: "邀请 10 位好友 (赠30天VIP)" },
 ];
 
+export const TASK_CATALOG = [
+  { key: "first_profile", group: "newbie", period: "once", title: "完善头像/头图或 VRC 名片", desc: "自定义头像、Banner 或绑定 VRC 名片", reward: 30, action_label: "去装扮", action_route: "/profile?onboarding=1" },
+  { key: "first_post", group: "newbie", period: "once", title: "发表第 1 篇论坛主题帖", desc: "分享 VRC 跑图、游戏心得或日常（叠加发帖 +10 点）", reward: 40, action_label: "去发帖", action_route: "compose" },
+  { key: "first_footprint", group: "newbie", period: "once", title: "留下一条社员印迹", desc: "在首页侧栏或印迹广场发布动态", reward: 25, action_label: "写印迹", action_route: "footprint" },
+  { key: "first_play", group: "newbie", period: "once", title: "免费试玩 1 款网页/3D 游戏", desc: "前往免费试玩展厅体验任意自研游戏", reward: 30, action_label: "去试玩", action_route: "/arcade" },
+  { key: "daily_checkin", group: "daily", period: "daily", title: "每日打卡签到", desc: "每天签到领社员点数（VIP 双倍）", reward: 15, action_label: "去签到", action_route: "checkin" },
+  { key: "daily_post", group: "daily", period: "daily", title: "今日发帖活跃奖励", desc: "今日在任意板块发布 1 篇帖子额外再领", reward: 20, action_label: "去发帖", action_route: "compose" },
+  { key: "daily_reply", group: "daily", period: "daily", title: "今日评论互动", desc: "给任意帖子回复或印迹留言 1 次", reward: 15, action_label: "去逛帖", action_route: "/forum" },
+];
+
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
+
+  CREATE TABLE IF NOT EXISTS user_task_claims (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    task_key TEXT NOT NULL,
+    period_key TEXT NOT NULL DEFAULT 'once',
+    reward_points INTEGER NOT NULL,
+    claimed_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, task_key, period_key),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
 
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

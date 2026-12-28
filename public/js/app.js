@@ -312,8 +312,12 @@ async function renderHome() {
   let activeBoard = "";
   let sortMode = "latest";
   let showComposer = false;
-  const postsRes = await api("/api/forum/posts");
+  const [postsRes, tasksRes] = await Promise.all([
+    api("/api/forum/posts"),
+    api("/api/tasks").catch(() => ({ tasks: [], completedCount: 0, claimableCount: 0, totalCount: 7, totalPossiblePoints: 175 })),
+  ]);
   let allPosts = postsRes.posts;
+  let taskState = tasksRes;
 
   let myBadges = [];
   if (state.user) {
@@ -339,15 +343,26 @@ async function renderHome() {
       </div>
     `
     : `
+      <div class="reg-highlight-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong style="font-size:15.5px;color:var(--ink);">加入梧桐游研社</strong>
+          <span class="task-reward-pill">送 100 点</span>
+        </div>
+        <ul class="reg-perk-list">
+          <li>粘贴 VRChat 链接自动解析名片</li>
+          <li>发帖、写印迹、试玩游戏领点数换礼物</li>
+          <li>定制专属头像、头图 Banner 与加好友</li>
+        </ul>
+        <a href="/register" data-nav class="btn btn-primary" style="width:100%;justify-content:center;">30 秒免费注册入社</a>
+      </div>
       <div class="panel">
-        <div class="panel-head" style="margin-bottom:10px;">
-          <h3 class="panel-title">社员登录</h3>
-          <a href="/register" data-nav class="panel-more">注册入社</a>
+        <div class="panel-head" style="margin-bottom:8px;">
+          <h3 class="panel-title">已有账号？直接登录</h3>
         </div>
         <form id="home-login-form" class="login-form-stack">
           <input class="input-field" name="account" placeholder="用户名或邮箱" required />
           <input class="input-field" name="password" type="password" placeholder="密码" required />
-          <button type="submit" class="btn btn-primary" style="width:100%;">登录</button>
+          <button type="submit" class="btn btn-outline" style="width:100%;">登录</button>
           <div style="text-align:right;"><a href="/forgot-password" data-nav style="font-size:12px;color:var(--ink-soft);">忘记密码？</a></div>
         </form>
       </div>
@@ -358,19 +373,25 @@ async function renderHome() {
     const sortedPosts = sortMode === "hot"
       ? [...shownPosts].sort((a, b) => (b.likes_count * 3 + b.replies_count * 2) - (a.likes_count * 3 + a.replies_count * 2))
       : shownPosts;
+    const freeTrialGames = state.games.filter((g) => g.webgl_playable && Number(g.price_cny) === 0).slice(0, 4);
+    const pct = taskState.totalCount ? Math.round((taskState.completedCount / taskState.totalCount) * 100) : 0;
 
     document.getElementById("main-content").innerHTML = `
       <div class="container">
         <section class="community-banner">
           <div class="banner-copy">
             <h1 class="banner-title">梧桐游研社 · VRC 与游戏同好社区</h1>
-            <p class="banner-desc">分享 VRChat 跑图拍照、Avatar 改模心得与日常印迹，顺便逛逛自建 VRC 世界和 3D 小空间。</p>
+            <p class="banner-desc">${!state.user ? "新人 30 秒注册即送 100 点数，完成发帖与新手任务最高再领 +175 点！15 款自研网页/3D 游戏免下载免费试玩。" : "分享 VRChat 跑图拍照、Avatar 改模心得与日常印迹，做任务发帖领点数兑换礼物与自研作品。"}</p>
             <div class="banner-actions">
-              <button class="btn btn-primary" id="btn-toggle-compose">${svgIcon("pen", 15)} 发新帖</button>
-              <a href="/vrc" data-nav class="btn btn-outline">${svgIcon("globe", 15)} VRC 地图馆</a>
-              <a href="/footprints" data-nav class="btn btn-outline">${svgIcon("footprint", 15)} 写一条印迹</a>
+              ${!state.user
+                ? `<a href="/register" data-nav class="btn btn-primary">${svgIcon("userPlus", 15)} 30 秒免费注册 · 领 100 积分</a>
+                   <a href="/arcade" data-nav class="btn btn-outline">${svgIcon("play", 15)} 免费试玩 15 款游戏</a>
+                   <a href="/login" data-nav class="btn btn-outline">立即登录</a>`
+                : `<button class="btn btn-primary" id="btn-toggle-compose">${svgIcon("pen", 15)} 发新帖 (+10点)</button>
+                   <a href="/arcade" data-nav class="btn btn-outline">${svgIcon("play", 15)} 免费试玩游戏</a>
+                   <a href="/vrc" data-nav class="btn btn-outline">${svgIcon("globe", 15)} VRC 地图馆</a>
+                   <a href="/footprints" data-nav class="btn btn-outline">${svgIcon("footprint", 15)} 写一条印迹</a>`}
             </div>
-            ${!state.user ? `<div style="margin-top:10px;font-size:12.5px;color:var(--ink-soft);">新人入站？<a href="/register" data-nav style="color:var(--accent);font-weight:700;">30 秒填写 VRC 名片并注册</a>，即可定制头像、头图 Banner、加好友与建群私聊~</div>` : ""}
           </div>
           <img src="/assets/kawaii/hero_chiffon_cutout.png" alt="戚风看板娘" class="banner-mascot" />
         </section>
@@ -416,7 +437,7 @@ async function renderHome() {
                       <button type="button" class="btn btn-sm btn-outline" id="btn-home-html-prev">${svgIcon("eye", 14)} 预览</button>
                     </div>
                     <div style="display:flex;gap:6px;">
-                      <button class="btn btn-sm btn-primary" type="submit">发布帖子 (+10积分)</button>
+                      <button class="btn btn-sm btn-primary" type="submit">发布帖子 (+10点 · 可领任务奖)</button>
                       <button class="btn btn-sm btn-outline" type="button" id="cancel-inline-post">收起</button>
                     </div>
                   </div>
@@ -454,10 +475,59 @@ async function renderHome() {
                   .join("")}
               </div>
             </div>
+
+            ${freeTrialGames.length ? `
+              <div class="panel" style="margin-top:16px;">
+                <div class="panel-head">
+                  <h3 class="panel-title">免费试玩精选 · 网页即点即玩</h3>
+                  <a href="/arcade" data-nav class="panel-more">全部 15 款免费试玩 ${svgIcon("arrowRight", 13)}</a>
+                </div>
+                <div class="free-trial-grid">
+                  ${freeTrialGames.map((g) => `
+                    <div class="game-card">
+                      <div class="game-cover-wrap" data-webgl-play="${esc(g.slug)}" style="cursor:pointer;">
+                        <img src="${esc(g.cover_url)}" alt="${esc(g.title_zh)}" loading="lazy" />
+                        <span class="game-badge-right">免费试玩</span>
+                      </div>
+                      <div class="game-body" style="padding:10px;">
+                        <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px;">${esc(g.title_zh)}</div>
+                        <button type="button" class="btn btn-sm btn-primary" data-webgl-play="${esc(g.slug)}" style="width:100%;">立即试玩</button>
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            ` : ""}
           </div>
 
           <aside class="side-col">
             ${loginCardHtml}
+
+            <div class="panel">
+              <div class="panel-head" style="margin-bottom:4px;">
+                <h3 class="panel-title">新手引导与每日任务</h3>
+                <span style="font-family:var(--font-mono);font-size:12px;color:var(--accent);font-weight:700;">${taskState.completedCount}/${taskState.totalCount}</span>
+              </div>
+              <div style="font-size:12px;color:var(--ink-muted);">做任务发帖最高领 +${taskState.totalPossiblePoints} 点数</div>
+              <div class="task-progress-track"><div class="task-progress-fill" style="width:${pct}%;"></div></div>
+              <div class="task-list">
+                ${(taskState.tasks || []).map((t) => `
+                  <div class="task-item ${t.status === "claimable" ? "claimable" : t.status === "claimed" ? "claimed" : ""}">
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-size:12.5px;font-weight:700;color:var(--ink);">${esc(t.title)}<span class="task-reward-pill">+${t.reward}点</span></div>
+                      <div style="font-size:11.5px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.desc)}</div>
+                    </div>
+                    ${t.status === "guest"
+                      ? `<a href="/register" data-nav class="btn btn-sm btn-outline" style="flex-shrink:0;">去注册</a>`
+                      : t.status === "claimable"
+                      ? `<button type="button" class="btn btn-sm btn-primary" data-claim-task="${esc(t.key)}" style="flex-shrink:0;">领取 +${t.reward}</button>`
+                      : t.status === "claimed"
+                      ? `<span style="font-size:11.5px;color:#1D6E55;font-weight:700;flex-shrink:0;">已领取 ✓</span>`
+                      : `<button type="button" class="btn btn-sm btn-outline" data-task-go="${esc(t.action_route)}" style="flex-shrink:0;">${esc(t.action_label)}</button>`}
+                  </div>
+                `).join("")}
+              </div>
+            </div>
 
             <div class="panel">
               <div class="panel-head">
@@ -560,11 +630,46 @@ async function renderHome() {
       </div>
     `;
 
-    document.getElementById("btn-toggle-compose").onclick = () => {
-      if (!state.user) return navigate("/login");
-      showComposer = !showComposer;
-      drawHome();
-    };
+    const composeBtn = document.getElementById("btn-toggle-compose");
+    if (composeBtn) {
+      composeBtn.onclick = () => {
+        if (!state.user) return navigate("/login");
+        showComposer = !showComposer;
+        drawHome();
+      };
+    }
+    document.querySelectorAll("[data-claim-task]").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          const res = await api("/api/tasks/claim", {
+            method: "POST",
+            body: JSON.stringify({ task_key: btn.dataset.claimTask }),
+          });
+          if (state.user) state.user.points = res.points;
+          taskState = res.tasks || taskState;
+          toast(`任务奖励已到账！+${res.added} 点数`);
+          renderHeader();
+          drawHome();
+        } catch (err) { toast(err.message); }
+      };
+    });
+    document.querySelectorAll("[data-task-go]").forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.dataset.taskGo;
+        if (act === "compose") {
+          if (!state.user) return navigate("/login");
+          showComposer = true;
+          drawHome();
+          setTimeout(() => document.querySelector("#inline-post-form input[name='title']")?.focus(), 60);
+        } else if (act === "footprint") {
+          document.getElementById("quick-fp-input")?.focus();
+        } else if (act === "checkin") {
+          document.getElementById("btn-checkin")?.click();
+        } else if (act && act.startsWith("/")) {
+          navigate(act);
+        }
+      };
+    });
     const cancelBtn = document.getElementById("cancel-inline-post");
     if (cancelBtn) cancelBtn.onclick = () => { showComposer = false; drawHome(); };
 
@@ -932,16 +1037,27 @@ async function renderVrcPage() {
 }
 
 function renderArcadePage() {
-  const games3dWeb = state.games.filter((g) => g.dimension === "3D" && g.webgl_playable);
+  const allWebglGames = state.games.filter((g) => g.webgl_playable);
   const games3dLarge = state.games.filter((g) => g.dimension === "3D" && !g.webgl_playable);
+  const reqPlay = new URLSearchParams(window.location.search).get("play") || "";
   let activeTab = "3d_web";
-  let active3dSlug = games3dWeb[0]?.slug || "sunstone-vault-dash";
+  let activeWebSlug = allWebglGames.some((g) => g.slug === reqPlay) ? reqPlay : (allWebglGames[0]?.slug || "ember-clock-survivor");
   let activeBuiltin = BUILTIN_GAMES[0].id;
   let playStartMs = Date.now();
 
   function startPlaytimeTracker(gameId, gameTitle) {
     if (window.__wtPlayTimer) clearInterval(window.__wtPlayTimer);
     playStartMs = Date.now();
+    if (state.user) {
+      setTimeout(() => {
+        if (!document.hidden) {
+          api("/api/playtime/heartbeat", {
+            method: "POST",
+            body: JSON.stringify({ game_id: gameId, game_title: gameTitle, delta_sec: 5 }),
+          }).catch(() => {});
+        }
+      }, 3000);
+    }
     window.__wtPlayTimer = setInterval(() => {
       if (!state.user || document.hidden) return;
       api("/api/playtime/heartbeat", {
@@ -955,11 +1071,11 @@ function renderArcadePage() {
     document.getElementById("main-content").innerHTML = `
       <div class="container section-block">
         <div class="panel" style="margin-bottom:18px;">
-          <h1 style="margin:0 0 10px;font-size:20px;">3D 展厅与辅助游乐场</h1>
+          <h1 style="margin:0 0 10px;font-size:20px;">免费试玩展厅 · 网页即点即玩</h1>
           <div class="tab-pills">
-            <button class="tab-pill ${activeTab === "3d_web" ? "active" : ""}" data-atab="3d_web">3D 实机剧场 (${games3dWeb.length}款直玩)</button>
-            <button class="tab-pill ${activeTab === "3d_gallery" ? "active" : ""}" data-atab="3d_gallery">大型 3D 世界展馆 (${games3dLarge.length}款)</button>
+            <button class="tab-pill ${activeTab === "3d_web" ? "active" : ""}" data-atab="3d_web">免费试玩剧场 (${allWebglGames.length}款网页直玩)</button>
             <button class="tab-pill ${activeTab === "mini" ? "active" : ""}" data-atab="mini">休闲小游戏 (4款)</button>
+            <button class="tab-pill ${activeTab === "3d_gallery" ? "active" : ""}" data-atab="3d_gallery">大型 3D 世界展馆 (${games3dLarge.length}款)</button>
             <a href="/games" data-nav class="tab-pill">全部 ${state.games.length} 款归档</a>
           </div>
         </div>
@@ -974,17 +1090,17 @@ function renderArcadePage() {
         <div class="sheet-panel">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
             <div class="tab-pills">
-              ${games3dWeb.map((g) => `<button class="tab-pill ${active3dSlug === g.slug ? "active" : ""}" data-3dslug="${esc(g.slug)}">${esc(g.title_zh)}</button>`).join("")}
+              ${allWebglGames.map((g) => `<button class="tab-pill ${activeWebSlug === g.slug ? "active" : ""}" data-3dslug="${esc(g.slug)}">${esc(g.title_zh)}</button>`).join("")}
             </div>
-            <a href="/webgl/${esc(active3dSlug)}/index.html" target="_blank" class="btn btn-sm btn-primary">${svgIcon("expand", 13)} 新窗口全屏运行</a>
+            <a href="/webgl/${esc(activeWebSlug)}/index.html" target="_blank" class="btn btn-sm btn-primary">${svgIcon("expand", 13)} 新窗口全屏运行</a>
           </div>
-          <iframe class="webgl-theater" src="/webgl/${esc(active3dSlug)}/index.html" allowfullscreen></iframe>
+          <iframe class="webgl-theater" src="/webgl/${esc(activeWebSlug)}/index.html" allowfullscreen></iframe>
         </div>
       `;
       if (state.user) api("/api/seals/unlock", { method: "POST", body: JSON.stringify({ seal: "explorer_3d" }) }).catch(() => {});
-      const g3d = games3dWeb.find((x) => x.slug === active3dSlug);
-      startPlaytimeTracker(active3dSlug, g3d ? g3d.title_zh : active3dSlug);
-      body.querySelectorAll("[data-3dslug]").forEach((b) => (b.onclick = () => { active3dSlug = b.dataset["3dslug"]; draw(); }));
+      const gCur = allWebglGames.find((x) => x.slug === activeWebSlug);
+      startPlaytimeTracker(activeWebSlug, gCur ? gCur.title_zh : activeWebSlug);
+      body.querySelectorAll("[data-3dslug]").forEach((b) => (b.onclick = () => { activeWebSlug = b.dataset["3dslug"]; draw(); }));
     } else if (activeTab === "3d_gallery") {
       body.innerHTML = `<div class="grid-3">${games3dLarge.map(renderGameCard).join("")}</div>`;
     } else {
@@ -1032,10 +1148,13 @@ function renderGameCard(g) {
       </div>
       <div class="game-body">
         <h3 class="game-title">${esc(g.title_zh)}</h3>
-        <div class="game-meta">${g.avg_rating || 5.0} 分 (${g.review_count || 0}) · ${esc(g.playtime)}</div>
+        <div class="game-meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span>${g.avg_rating || 5.0} 分 (${g.review_count || 0})</span>
+          ${Number(g.price_cny) === 0 ? `<span class="free-badge">免费</span>` : g.webgl_playable ? `<span class="free-badge">免费试玩</span>` : ""}
+        </div>
         <div class="game-actions">
           <button class="btn btn-sm btn-outline" data-game-detail="${esc(g.slug)}" style="flex:1;">详情 / 评论</button>
-          ${g.webgl_playable ? `<button class="btn btn-sm btn-primary" data-webgl-play="${esc(g.slug)}">试玩</button>` : ""}
+          ${g.webgl_playable ? `<button class="btn btn-sm btn-primary" data-webgl-play="${esc(g.slug)}">免费试玩</button>` : ""}
         </div>
       </div>
     </div>
@@ -1093,9 +1212,13 @@ async function renderGameDetailPage(slug) {
 
 function renderGamesPage() {
   const collections = [...new Set(state.games.map((g) => g.collection))];
+  const freeCount = state.games.filter((g) => g.webgl_playable || Number(g.price_cny) === 0).length;
   let activeCol = "", query = "";
   function draw() {
-    const filtered = state.games.filter((g) => (!activeCol || g.collection === activeCol) && (!query || g.title_zh.toLowerCase().includes(query.toLowerCase())));
+    const filtered = state.games.filter((g) => {
+      const colOk = activeCol === "__free__" ? (g.webgl_playable || Number(g.price_cny) === 0) : (!activeCol || g.collection === activeCol);
+      return colOk && (!query || g.title_zh.toLowerCase().includes(query.toLowerCase()));
+    });
     document.getElementById("main-content").innerHTML = `
       <div class="container section-block">
         <div class="white-card" style="margin-bottom:18px;">
@@ -1105,6 +1228,7 @@ function renderGamesPage() {
           </div>
           <div class="tab-pills" style="margin-top:12px;">
             <button class="tab-pill ${activeCol === "" ? "active" : ""}" data-col="">全部</button>
+            <button class="tab-pill ${activeCol === "__free__" ? "active" : ""}" data-col="__free__">免费试玩 (${freeCount})</button>
             ${collections.map((c) => `<button class="tab-pill ${activeCol === c ? "active" : ""}" data-col="${esc(c)}">${esc(c)}</button>`).join("")}
           </div>
         </div>
@@ -2108,7 +2232,7 @@ document.addEventListener("click", (e) => {
   const detailBtn = e.target.closest("[data-game-detail]");
   if (detailBtn) { navigate(`/games/${detailBtn.dataset.gameDetail}`); return; }
   const webglBtn = e.target.closest("[data-webgl-play]");
-  if (webglBtn) { window.open(`/webgl/${webglBtn.dataset.webglPlay}/index.html`, "_blank"); return; }
+  if (webglBtn) { navigate(`/arcade?play=${webglBtn.dataset.webglPlay}`); return; }
   const lb = e.target.closest("[data-lightbox]");
   if (lb) { openLightbox(lb.dataset.lightbox); }
 });

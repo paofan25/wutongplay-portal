@@ -40,6 +40,7 @@ const {
   RECHARGE_PACKS,
   VIP_PLANS,
   INVITE_MILESTONES,
+  TASK_CATALOG,
 } = await import("./src/db.mjs");
 
 if (isCloudEnabled()) {
@@ -1809,7 +1810,107 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       return sendJson(res, 201, { ok: true, message: "工单已提交，客服将在 24 小时内回复您的邮箱" });
     }
 
+function evaluateUserTasks(user) {
+  const today = new Date().toISOString().slice(0, 10);
+  const totalPossiblePoints = TASK_CATALOG.reduce((s, t) => s + t.reward, 0);
+  if (!user) {
+    return {
+      tasks: TASK_CATALOG.map((t) => ({ ...t, completed: false, claimed: false, canClaim: false, status: "guest" })),
+      completedCount: 0,
+      claimableCount: 0,
+      totalCount: TASK_CATALOG.length,
+      totalPossiblePoints,
+    };
+  }
+  const hasProfile = Boolean(
+    user.banner_url ||
+      user.vrc_name ||
+      (user.avatar_url && !user.avatar_url.startsWith("/assets/kawaii/roles/"))
+  );
+  const hasPost = Boolean(db.prepare("SELECT 1 FROM forum_posts WHERE author_id = ? LIMIT 1").get(user.id));
+  const hasFp = Boolean(db.prepare("SELECT 1 FROM footprints WHERE user_id = ? LIMIT 1").get(user.id));
+  const hasPlay = Boolean(
+    Number(user.playtime_seconds || 0) > 0 ||
+      String(user.badges_json || "").includes("explorer_3d")
+  );
+  const hasCheckin = Boolean(
+    db.prepare("SELECT 1 FROM user_checkins WHERE user_id = ? AND checkin_date = ?").get(user.id, today)
+  );
+  const hasDailyPost = Boolean(
+    db.prepare("SELECT 1 FROM forum_posts WHERE author_id = ? AND date(created_at) = date('now') LIMIT 1").get(user.id)
+  );
+  const hasDailyReply = Boolean(
+    db.prepare("SELECT 1 FROM forum_replies WHERE author_id = ? AND date(created_at) = date('now') LIMIT 1").get(user.id) ||
+      db.prepare("SELECT 1 FROM footprint_comments WHERE user_id = ? AND date(created_at) = date('now') LIMIT 1").get(user.id)
+  );
+  const completionMap = {
+    first_profile: hasProfile,
+    first_post: hasPost,
+    first_footprint: hasFp,
+    first_play: hasPlay,
+    daily_checkin: hasCheckin,
+    daily_post: hasDailyPost,
+    daily_reply: hasDailyReply,
+  };
+  const claims = new Set(
+    db
+      .prepare("SELECT task_key, period_key FROM user_task_claims WHERE user_id = ? AND (period_key = 'once' OR period_key = ?)")
+      .all(user.id, today)
+      .map((r) => `${r.task_key}:${r.period_key}`)
+  );
+  let completedCount = 0;
+  let claimableCount = 0;
+  const tasks = TASK_CATALOG.map((t) => {
+    const completed = Boolean(completionMap[t.key]);
+    const periodKey = t.period === "daily" ? today : "once";
+    const claimed = t.key === "daily_checkin" ? completed : claims.has(`${t.key}:${periodKey}`);
+    const canClaim = completed && !claimed;
+    if (completed) completedCount += 1;
+    if (canClaim) claimableCount += 1;
+    const status = claimed ? "claimed" : canClaim ? "claimable" : "pending";
+    return { ...t, completed, claimed, canClaim, status };
+  });
+  return { tasks, completedCount, claimableCount, totalCount: TASK_CATALOG.length, totalPossiblePoints };
+}
+
     // 6.5 Check-in, Seals, Footprints & VRChat Worlds
+    if (pathname === "/api/tasks" && method === "GET") {
+      return sendJson(res, 200, evaluateUserTasks(getSessionUser(req)));
+    }
+
+    if (pathname === "/api/tasks/claim" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录后再领取任务奖励" });
+      const body = await readBody(req);
+      const taskKey = String(body.task_key || "").trim();
+      const task = TASK_CATALOG.find((t) => t.key === taskKey);
+      if (!task || task.key === "daily_checkin") {
+        return sendJson(res, 400, { error: "无效的任务或请使用签到按钮领取" });
+      }
+      const evalRes = evaluateUserTasks(user);
+      const item = evalRes.tasks.find((t) => t.key === taskKey);
+      if (!item || !item.completed) return sendJson(res, 400, { error: "尚未满足该任务的完成条件" });
+      if (item.claimed) return sendJson(res, 409, { error: "该任务奖励已领取过啦" });
+      const today = new Date().toISOString().slice(0, 10);
+      const periodKey = task.period === "daily" ? today : "once";
+      db.prepare("INSERT INTO user_task_claims (user_id, task_key, period_key, reward_points) VALUES (?, ?, ?, ?)").run(
+        user.id,
+        taskKey,
+        periodKey,
+        task.reward
+      );
+      const ptsRes = addPointsCapped(user.id, task.reward);
+      const updatedUser = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
+      return sendJson(res, 200, {
+        ok: true,
+        added: ptsRes.added,
+        points: ptsRes.points,
+        cap: ptsRes.cap,
+        task_key: taskKey,
+        tasks: evaluateUserTasks(updatedUser),
+      });
+    }
+
     if (pathname === "/api/checkin" && method === "POST") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录后再签到" });
@@ -1862,7 +1963,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       if (!game) return sendJson(res, 404, { error: "未找到该作品" });
       const owned = db.prepare("SELECT 1 FROM user_owned_games WHERE user_id = ? AND game_slug = ?").get(user.id, slug);
       if (owned) return sendJson(res, 409, { error: "你已经兑换过该作品啦" });
-      const cost = Math.max(120, Math.round((Number(game.price_cny) || 18) * 15));
+      const cost = Number(game.price_cny) === 0 ? 0 : Math.max(120, Math.round((Number(game.price_cny) || 18) * 15));
       if (user.points < cost) return sendJson(res, 400, { error: `点数不足，兑换《${game.title_zh}》需要 ${cost} 点` });
       db.prepare("UPDATE users SET points = points - ? WHERE id = ?").run(cost, user.id);
       db.prepare("INSERT INTO user_owned_games (user_id, game_slug, cost_points) VALUES (?, ?, ?)").run(user.id, slug, cost);

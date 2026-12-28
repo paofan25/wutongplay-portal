@@ -114,21 +114,23 @@ export async function renderStoreHub({ state, api, toast, esc, avatarHtml, navig
       body.innerHTML = `
         <div class="grid-4">
           ${state.games.map((g) => {
-            const cost = Math.max(120, Math.round((Number(g.price_cny) || 18) * 15));
+            const isFree = Number(g.price_cny) === 0;
+            const cost = isFree ? 0 : Math.max(120, Math.round((Number(g.price_cny) || 18) * 15));
             const owned = ownedSet.has(g.slug);
             return `
               <div class="game-card">
                 <div class="game-cover-wrap" data-game-detail="${esc(g.slug)}" style="cursor:pointer;">
                   <img src="${esc(g.cover_url)}" alt="${esc(g.title_zh)}" loading="lazy" />
-                  <span class="game-badge">${cost} 点</span>
+                  <span class="game-badge">${isFree ? "免费试玩" : `${cost} 点`}</span>
                   ${owned ? `<span class="game-badge-right">已拥有</span>` : ""}
                 </div>
                 <div class="game-body">
                   <h3 class="game-title">${esc(g.title_zh)}</h3>
                   <div class="game-actions">
+                    ${g.webgl_playable ? `<a href="/arcade?play=${esc(g.slug)}" data-nav class="btn btn-sm btn-primary" style="flex:1;">免费直玩</a>` : ""}
                     ${owned
                       ? `<a href="/api/download/${esc(g.slug)}" class="btn btn-sm btn-secondary" style="flex:1;">下载作品</a>`
-                      : `<button class="btn btn-sm btn-primary" data-redeem-game="${esc(g.slug)}" style="flex:1;">${cost} 点兑换</button>`}
+                      : `<button class="btn btn-sm btn-outline" data-redeem-game="${esc(g.slug)}" style="flex:1;">${isFree ? "0点入库" : `${cost} 点兑换`}</button>`}
                   </div>
                 </div>
               </div>`;
