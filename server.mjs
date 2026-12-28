@@ -128,11 +128,25 @@ const sseClients = new Set();
 
 function broadcastEvent(eventName, payload) {
   const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const clientRes of sseClients) {
+  for (const client of sseClients) {
     try {
-      clientRes.write(frame);
+      client.res.write(frame);
     } catch {
-      sseClients.delete(clientRes);
+      sseClients.delete(client);
+    }
+  }
+}
+
+function sendEventToUsers(userIds, eventName, payload) {
+  const targets = new Set((userIds || []).map(Number).filter((x) => x > 0));
+  if (!targets.size) return;
+  const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sseClients) {
+    if (!targets.has(client.userId)) continue;
+    try {
+      client.res.write(frame);
+    } catch {
+      sseClients.delete(client);
     }
   }
 }
@@ -308,7 +322,7 @@ function sendJson(res, status, data, extraHeaders = {}) {
   };
   if (isCloudEnabled() && res._needsCloudSync && status >= 200 && status < 300) {
     if (res._debounceCloudSync) {
-      scheduleCloudSync(db, DB_PATH);
+      scheduleCloudSync(db, DB_PATH, 3000);
       res.writeHead(status, headers);
       res.end(body);
       return;
@@ -529,6 +543,7 @@ function pushNotification({ userId, actorId = 0, type, title, body = "", link = 
     db.prepare(
       "INSERT INTO user_notifications (user_id, actor_id, type, title, body, link) VALUES (?, ?, ?, ?, ?, ?)"
     ).run(Number(userId), Number(actorId || 0), String(type || "system"), String(title || "").slice(0, 120), String(body || "").slice(0, 240), String(link || "/").slice(0, 200));
+    sendEventToUsers([Number(userId)], "notification", { type, title, body, link });
   } catch {}
 }
 
@@ -577,6 +592,8 @@ function fulfillOrderFromAfdian(afdianOrder) {
 
     if (pathname === "/api/events/stream" && method === "GET") {
       res._needsCloudSync = false;
+      const sseUser = getSessionUser(req);
+      const client = { res, userId: sseUser ? Number(sseUser.id) : 0 };
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
@@ -584,18 +601,18 @@ function fulfillOrderFromAfdian(afdianOrder) {
         "X-Accel-Buffering": "no",
       });
       res.write(": connected\n\n");
-      sseClients.add(res);
+      sseClients.add(client);
       const keepalive = setInterval(() => {
         try {
           res.write(": ping\n\n");
         } catch {
           clearInterval(keepalive);
-          sseClients.delete(res);
+          sseClients.delete(client);
         }
       }, 25000);
       req.on("close", () => {
         clearInterval(keepalive);
-        sseClients.delete(res);
+        sseClients.delete(client);
       });
       return;
     }
@@ -1272,6 +1289,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         }
       }
 
+      res._debounceCloudSync = true;
       const info = db.prepare(
         "INSERT INTO direct_messages (sender_id, receiver_id, content, image_url, msg_type, reply_to_id, reply_preview) VALUES (?, ?, ?, ?, ?, ?, ?)"
       ).run(user.id, partner.id, content, image_url, msg_type, reply_to_id, reply_preview);
@@ -1284,6 +1302,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         link: `/messages/${user.username}`,
       });
       const message = db.prepare("SELECT * FROM direct_messages WHERE id = ?").get(info.lastInsertRowid);
+      sendEventToUsers([user.id, partner.id], "dm_message", { usernames: [user.username, partner.username], message });
       return sendJson(res, 201, { message });
     }
 
@@ -1508,10 +1527,16 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         }
       }
 
+      res._debounceCloudSync = true;
       const info = db.prepare(
         "INSERT INTO chat_group_messages (group_id, sender_id, content, image_url, msg_type, reply_to_id, reply_preview) VALUES (?, ?, ?, ?, ?, ?, ?)"
       ).run(gid, user.id, content, image_url, msg_type, reply_to_id, reply_preview);
-      const message = db.prepare("SELECT * FROM chat_group_messages WHERE id = ?").get(info.lastInsertRowid);
+      const message = db.prepare(
+        `SELECT gm.*, u.username, u.nickname, u.avatar_url, u.avatar_frame
+         FROM chat_group_messages gm JOIN users u ON u.id = gm.sender_id WHERE gm.id = ?`
+      ).get(info.lastInsertRowid);
+      const memberIds = db.prepare("SELECT user_id FROM chat_group_members WHERE group_id = ?").all(gid).map((r) => r.user_id);
+      sendEventToUsers(memberIds, "group_message", { group_id: gid, message });
       return sendJson(res, 201, { message });
     }
 

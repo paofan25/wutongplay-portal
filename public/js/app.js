@@ -2412,6 +2412,43 @@ document.addEventListener("click", (e) => {
 
 window.addEventListener("popstate", renderRoute);
 
+function connectEventStream() {
+  if (typeof EventSource === "undefined") return;
+  if (window.__wtSse) {
+    try { window.__wtSse.close(); } catch {}
+    window.__wtSse = null;
+  }
+  try {
+    const es = new EventSource("/api/events/stream");
+    window.__wtSse = es;
+    es.addEventListener("new_post", (ev) => {
+      try {
+        window.dispatchEvent(new CustomEvent("wt:new_post", { detail: JSON.parse(ev.data) }));
+      } catch {}
+    });
+    es.addEventListener("dm_message", (ev) => {
+      try {
+        window.dispatchEvent(new CustomEvent("wt:dm_message", { detail: JSON.parse(ev.data) }));
+      } catch {}
+    });
+    es.addEventListener("group_message", (ev) => {
+      try {
+        window.dispatchEvent(new CustomEvent("wt:group_message", { detail: JSON.parse(ev.data) }));
+      } catch {}
+    });
+    es.addEventListener("notification", () => {
+      if (!state.user) return;
+      state.unreadNotifications = (state.unreadNotifications || 0) + 1;
+      const badge = document.getElementById("notif-bell-badge");
+      const tot = state.unreadNotifications + (state.unreadMessages || 0) + (state.pendingFriendRequests || 0);
+      if (badge) {
+        badge.textContent = String(tot);
+        badge.style.display = tot > 0 ? "inline-block" : "none";
+      }
+    });
+  } catch {}
+}
+
 async function init() {
   const [boot, gamesRes] = await Promise.all([api("/api/bootstrap"), api("/api/games")]);
   Object.assign(state, {
@@ -2442,19 +2479,7 @@ async function init() {
     games: gamesRes.games,
   });
   renderRoute();
-
-  if (typeof EventSource !== "undefined" && !window.__wtSse) {
-    try {
-      const es = new EventSource("/api/events/stream");
-      window.__wtSse = es;
-      es.addEventListener("new_post", (ev) => {
-        try {
-          const post = JSON.parse(ev.data);
-          window.dispatchEvent(new CustomEvent("wt:new_post", { detail: post }));
-        } catch {}
-      });
-    } catch {}
-  }
+  connectEventStream();
 
   let cid = localStorage.getItem("wt_cid");
   if (!cid) {
