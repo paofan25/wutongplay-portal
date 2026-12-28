@@ -1009,6 +1009,45 @@ function fulfillOrderFromAfdian(afdianOrder) {
       return sendJson(res, 200, { ok: true, message: "密码重置成功，请使用新密码登录" });
     }
 
+function areMutualFollowers(uidA, uidB) {
+  if (!uidA || !uidB || uidA === uidB) return false;
+  return Boolean(
+    db.prepare("SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ?").get(uidA, uidB) &&
+    db.prepare("SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ?").get(uidB, uidA)
+  );
+}
+
+function getCombinedFriends(userId) {
+  const mutualRows = db.prepare(
+    `SELECT u.id AS uid, u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.bio,
+            u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_profile_url
+     FROM user_follows f1
+     JOIN user_follows f2 ON f2.follower_id = f1.following_id AND f2.following_id = f1.follower_id
+     JOIN users u ON u.id = f1.following_id
+     WHERE f1.follower_id = ?
+     ORDER BY f1.created_at DESC`
+  ).all(userId);
+  const reqRows = db.prepare(
+    `SELECT u.id AS uid, u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.bio,
+            u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_profile_url
+     FROM friend_requests fr
+     JOIN users u ON u.id = CASE WHEN fr.from_user_id = ? THEN fr.to_user_id ELSE fr.from_user_id END
+     WHERE fr.status = 'accepted' AND (fr.from_user_id = ? OR fr.to_user_id = ?)
+     ORDER BY fr.id DESC`
+  ).all(userId, userId, userId);
+
+  const map = new Map();
+  for (const r of mutualRows) {
+    map.set(r.uid, { ...r, friend_source: "mutual", is_mutual: true, is_online: isUserOnline(r.uid) });
+  }
+  for (const r of reqRows) {
+    if (!map.has(r.uid)) {
+      map.set(r.uid, { ...r, friend_source: "request", is_mutual: false, is_online: isUserOnline(r.uid) });
+    }
+  }
+  return [...map.values()];
+}
+
 function buildUserProfilePayload(targetId, viewerId = null) {
   const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(targetId);
   if (!user) return null;
@@ -1033,18 +1072,23 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       if (elapsed < 3600) gift_cooldown_sec = 3600 - elapsed;
     }
   }
-  const friends_count = db.prepare("SELECT COUNT(*) AS c FROM friend_requests WHERE status = 'accepted' AND (from_user_id = ? OR to_user_id = ?)").get(targetId, targetId).c;
+  const friends = getCombinedFriends(targetId);
+  const friends_count = friends.length;
   let friend_status = "none";
   let pending_request_id = 0;
   if (viewerId && viewerId !== targetId) {
-    const fr = db.prepare(
-      "SELECT id, from_user_id, to_user_id, status FROM friend_requests WHERE (from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?) ORDER BY id DESC LIMIT 1"
-    ).get(viewerId, targetId, targetId, viewerId);
-    if (fr) {
-      if (fr.status === "accepted") friend_status = "friends";
-      else if (fr.status === "pending") {
-        friend_status = fr.from_user_id === viewerId ? "pending_sent" : "pending_received";
-        if (fr.to_user_id === viewerId) pending_request_id = fr.id;
+    if (is_mutual) {
+      friend_status = "friends";
+    } else {
+      const fr = db.prepare(
+        "SELECT id, from_user_id, to_user_id, status FROM friend_requests WHERE (from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?) ORDER BY id DESC LIMIT 1"
+      ).get(viewerId, targetId, targetId, viewerId);
+      if (fr) {
+        if (fr.status === "accepted") friend_status = "friends";
+        else if (fr.status === "pending") {
+          friend_status = fr.from_user_id === viewerId ? "pending_sent" : "pending_received";
+          if (fr.to_user_id === viewerId) pending_request_id = fr.id;
+        }
       }
     }
   }
@@ -1090,8 +1134,19 @@ function buildUserProfilePayload(targetId, viewerId = null) {
   const viewerFollowSet = viewerId
     ? new Set(db.prepare("SELECT following_id FROM user_follows WHERE follower_id = ?").all(viewerId).map((r) => r.following_id))
     : new Set();
-  const followers = rawFollowers.map((r) => ({ ...r, viewer_following: viewerFollowSet.has(r.id) }));
-  const following = rawFollowing.map((r) => ({ ...r, viewer_following: viewerFollowSet.has(r.id) }));
+  const viewerFollowedBySet = viewerId
+    ? new Set(db.prepare("SELECT follower_id FROM user_follows WHERE following_id = ?").all(viewerId).map((r) => r.follower_id))
+    : new Set();
+  const followers = rawFollowers.map((r) => ({
+    ...r,
+    viewer_following: viewerFollowSet.has(r.id),
+    viewer_mutual: viewerFollowSet.has(r.id) && viewerFollowedBySet.has(r.id),
+  }));
+  const following = rawFollowing.map((r) => ({
+    ...r,
+    viewer_following: viewerFollowSet.has(r.id),
+    viewer_mutual: viewerFollowSet.has(r.id) && viewerFollowedBySet.has(r.id),
+  }));
   const favoritePosts = db.prepare(
     `SELECT p.id, p.title, p.likes_count, p.favorites_count, p.replies_count, p.created_at, u.nickname AS author_name, b.name AS board_name
      FROM post_favorites pf JOIN forum_posts p ON p.id = pf.post_id JOIN users u ON u.id = p.author_id JOIN forum_boards b ON b.slug = p.board_slug
@@ -1137,6 +1192,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
     reviews,
     guestbook,
     visitors,
+    friends: friends.slice(0, 50),
     followers,
     following,
     favoritePosts,
@@ -1423,15 +1479,24 @@ async function resolveMemberVrcLive(u) {
       if (!target) return sendJson(res, 404, { error: "用户不存在" });
       if (sender.id === target.id) return sendJson(res, 400, { error: "不能关注自己" });
       const exists = db.prepare("SELECT 1 FROM user_follows WHERE follower_id = ? AND following_id = ?").get(sender.id, target.id);
+      let is_mutual = false;
       if (exists) {
         db.prepare("DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?").run(sender.id, target.id);
       } else {
         db.prepare("INSERT INTO user_follows (follower_id, following_id) VALUES (?, ?)").run(sender.id, target.id);
-        pushNotification({ userId: target.id, actorId: sender.id, type: "follow", title: `${sender.nickname} 关注了你`, link: `/user/${sender.username}` });
+        is_mutual = areMutualFollowers(sender.id, target.id);
+        if (is_mutual) {
+          db.prepare(
+            "UPDATE friend_requests SET status = 'accepted' WHERE status = 'pending' AND ((from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?))"
+          ).run(sender.id, target.id, target.id, sender.id);
+          pushNotification({ userId: target.id, actorId: sender.id, type: "friend", title: `${sender.nickname} 回关了你，你们已成为好友！`, link: `/user/${sender.username}` });
+        } else {
+          pushNotification({ userId: target.id, actorId: sender.id, type: "follow", title: `${sender.nickname} 关注了你`, link: `/user/${sender.username}` });
+        }
       }
       const followers_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE following_id = ?").get(target.id).c;
       const following_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id = ?").get(target.id).c;
-      return sendJson(res, 200, { following: !exists, followers_count, following_count });
+      return sendJson(res, 200, { following: !exists, is_mutual, became_friends: !exists && is_mutual, followers_count, following_count });
     }
 
     const userGbMatch = pathname.match(/^\/api\/users\/([^/]+)\/guestbook$/);
@@ -1576,13 +1641,7 @@ async function resolveMemberVrcLive(u) {
     if (pathname === "/api/friends" && method === "GET") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录" });
-      const accepted = db.prepare(
-        `SELECT fr.id, fr.created_at, u.id AS uid, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_profile_url
-         FROM friend_requests fr
-         JOIN users u ON u.id = CASE WHEN fr.from_user_id = ? THEN fr.to_user_id ELSE fr.from_user_id END
-         WHERE fr.status = 'accepted' AND (fr.from_user_id = ? OR fr.to_user_id = ?)
-         ORDER BY fr.id DESC`
-      ).all(user.id, user.id, user.id).map((r) => ({ ...r, is_online: isUserOnline(r.uid) }));
+      const accepted = getCombinedFriends(user.id);
       const incoming = db.prepare(
         `SELECT fr.id, fr.message, fr.vrc_id_snapshot, fr.created_at, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.vrc_name, u.vrc_rank
          FROM friend_requests fr JOIN users u ON u.id = fr.from_user_id
@@ -1603,6 +1662,7 @@ async function resolveMemberVrcLive(u) {
       const target = db.prepare("SELECT id, username FROM users WHERE username = ?").get(String(body.to_username || "").trim());
       if (!target) return sendJson(res, 404, { error: "目标用户不存在" });
       if (target.id === user.id) return sendJson(res, 400, { error: "不能加自己为好友" });
+      if (areMutualFollowers(user.id, target.id)) return sendJson(res, 409, { error: "你们已互相关注，已经是好友了" });
       const existing = db.prepare(
         "SELECT id, status FROM friend_requests WHERE ((from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?)) AND status IN ('pending', 'accepted')"
       ).get(user.id, target.id, target.id, user.id);
@@ -1637,6 +1697,7 @@ async function resolveMemberVrcLive(u) {
       db.prepare(
         "DELETE FROM friend_requests WHERE status = 'accepted' AND ((from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?))"
       ).run(user.id, target.id, target.id, user.id);
+      db.prepare("DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?").run(user.id, target.id);
       return sendJson(res, 200, { ok: true });
     }
 

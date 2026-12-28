@@ -179,18 +179,19 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
                       <button class="btn btn-sm btn-outline" data-fr-rej="${r.id}">拒绝</button>
                     </div>
                   </div>`).join("")}
-                <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:6px 0;">我的 VRC 好友 (${frData.friends.length})</div>
+                <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:6px 0;">我的好友 (${frData.friends.length})</div>
                 ${frData.friends.map((f) => `
                   <div class="dm-conv-item" data-dm-peer="${esc(f.username)}">
                     ${avatarHtml(f, 32)}
                     <div style="flex:1;min-width:0;">
                       <div style="display:flex;align-items:center;gap:5px;">
                         <strong style="font-size:13px;">${esc(f.nickname)}</strong>
+                        ${(f.friend_source === "mutual" || f.is_mutual) ? `<span class="board-tag" style="font-size:10px;padding:0 5px;">互关</span>` : ""}
                         ${f.is_online ? `<span class="online-dot" title="在线"></span>` : ""}
                       </div>
                       <div style="font-size:11.5px;color:var(--ink-muted);">${esc(f.vrc_name || "未填VRC ID")}</div>
                     </div>
-                  </div>`).join("") || `<p style="font-size:12px;color:var(--ink-muted);">去社员主页点击「申请加 VRC 好友」吧~</p>`}
+                  </div>`).join("") || `<p style="font-size:12px;color:var(--ink-muted);">互相关注，或去社员主页申请加好友即可成为好友~</p>`}
               </div>
             `}
           </div>
