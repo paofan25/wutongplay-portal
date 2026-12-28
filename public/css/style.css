@@ -1878,13 +1878,34 @@ button, input, select, textarea { font-family: inherit; }
 .prof-reward-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .prof-reward-chip {
   font-size: 11.5px;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: #FFFFFF;
   color: var(--ink-soft);
+  cursor: pointer;
+  transition: all 0.16s ease;
+  font-family: inherit;
 }
-.prof-reward-chip.done { background: var(--mint-soft); border-color: var(--mint); color: #1D6E55; font-weight: 700; }
+.prof-reward-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+.prof-reward-chip.claimable {
+  background: #FFF1F5;
+  border-color: #D95B7A;
+  color: #B44663;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(217, 91, 122, 0.16);
+}
+.prof-reward-chip.done { background: var(--mint-soft); border-color: var(--mint); color: #1D6E55; font-weight: 700; cursor: default; }
+.prof-focus-pulse {
+  outline: 2px solid #D95B7A !important;
+  box-shadow: 0 0 0 4px rgba(217, 91, 122, 0.22) !important;
+  border-radius: 8px;
+  transition: box-shadow 0.25s ease;
+}
 .swipe-headline-box {
   margin: 8px 0;
   padding: 8px 12px;

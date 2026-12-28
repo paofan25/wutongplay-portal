@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import {
   isCloudEnabled,
@@ -424,6 +425,9 @@ function isSafeExternalUrl(url) {
   }
 }
 
+const gzipFileCache = new Map();
+let rankingsCache = { ts: 0, payload: null };
+
 function sendJson(res, status, data, extraHeaders = {}) {
   const body = JSON.stringify(data);
   const headers = {
@@ -431,23 +435,29 @@ function sendJson(res, status, data, extraHeaders = {}) {
     "Cache-Control": "no-store",
     ...extraHeaders,
   };
+  let payload = body;
+  if (String(res._req?.headers?.["accept-encoding"] || "").includes("gzip") && Buffer.byteLength(body) >= 1024) {
+    payload = zlib.gzipSync(body, { level: 6 });
+    headers["Content-Encoding"] = "gzip";
+    headers["Vary"] = "Accept-Encoding";
+  }
   if (isCloudEnabled() && res._needsCloudSync && status >= 200 && status < 300) {
     if (res._debounceCloudSync) {
-      scheduleCloudSync(db, DB_PATH, 3000);
+      scheduleCloudSync(db, DB_PATH, 2500);
       res.writeHead(status, headers);
-      res.end(body);
+      res.end(payload);
       return;
     }
     syncDatabaseToCloud(db, DB_PATH)
       .catch(() => {})
       .finally(() => {
         res.writeHead(status, headers);
-        res.end(body);
+        res.end(payload);
       });
     return;
   }
   res.writeHead(status, headers);
-  res.end(body);
+  res.end(payload);
 }
 
 function readBody(req, maxBytes = 1024 * 1024) {
@@ -506,6 +516,20 @@ function serveFile(res, filePath, method = "GET", req = null) {
     headers["Content-Type"] = MIME[ext] || "application/octet-stream";
   }
   const stat = fs.statSync(filePath);
+  const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+  headers["ETag"] = etag;
+  if (path.basename(filePath) === "sw.js" || ext === ".html") {
+    headers["Cache-Control"] = "no-cache";
+  } else if (ext === ".js" || ext === ".css") {
+    headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=86400";
+  } else {
+    headers["Cache-Control"] = "public, max-age=86400";
+  }
+  if ((method === "GET" || method === "HEAD") && req?.headers?.["if-none-match"] === etag) {
+    res.writeHead(304, { ETag: etag, "Cache-Control": headers["Cache-Control"] });
+    res.end();
+    return;
+  }
   const range = req?.headers?.range;
   if (range && method === "GET" && (ext === ".mp4" || ext === ".webm" || ext === ".ogg")) {
     const m = range.match(/bytes=(\d+)-(\d*)/);
@@ -523,6 +547,31 @@ function serveFile(res, filePath, method = "GET", req = null) {
         return;
       }
     }
+  }
+  if (
+    !headers["Content-Encoding"] &&
+    [".js", ".css", ".html", ".svg", ".json"].includes(ext) &&
+    stat.size >= 1024 &&
+    stat.size <= 2 * 1024 * 1024 &&
+    String(req?.headers?.["accept-encoding"] || "").includes("gzip")
+  ) {
+    const cacheKey = `${filePath}:${stat.mtimeMs}`;
+    let gzBuf = gzipFileCache.get(cacheKey);
+    if (!gzBuf) {
+      gzBuf = zlib.gzipSync(fs.readFileSync(filePath), { level: 6 });
+      if (gzipFileCache.size > 60) gzipFileCache.clear();
+      gzipFileCache.set(cacheKey, gzBuf);
+    }
+    headers["Content-Encoding"] = "gzip";
+    headers["Vary"] = "Accept-Encoding";
+    headers["Content-Length"] = gzBuf.length;
+    res.writeHead(200, headers);
+    if (method === "HEAD") {
+      res.end();
+      return;
+    }
+    res.end(gzBuf);
+    return;
   }
   headers["Content-Length"] = stat.size;
   headers["Accept-Ranges"] = "bytes";
@@ -647,8 +696,9 @@ const server = http.createServer(async (req, res) => {
     const urlObj = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     const pathname = decodeURIComponent(urlObj.pathname);
     const method = req.method || "GET";
+    res._req = req;
     res._needsCloudSync = method === "POST" || method === "PATCH" || method === "DELETE";
-    res._debounceCloudSync = pathname === "/api/playtime/heartbeat";
+    res._debounceCloudSync = pathname !== "/api/webhooks/afdian" && pathname !== "/api/auth/register";
 
 function pushNotification({ userId, actorId = 0, type, title, body = "", link = "/" }) {
   if (!userId || (actorId && Number(userId) === Number(actorId))) return;
@@ -2593,26 +2643,58 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
       return sendJson(res, 200, { ok: true });
     }
 
+    if (pathname === "/api/profile/claim-milestones" && method === "POST") {
+      const me = getSessionUser(req);
+      if (!me) return sendJson(res, 401, { error: "请先登录" });
+      const profileCompletion = evaluateAndAwardProfileMilestones(me.id, true);
+      const freshUser = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(me.id);
+      return sendJson(res, 200, {
+        ok: true,
+        profileCompletion,
+        user: freshUser,
+        totalRewardAdded: profileCompletion.totalRewardAdded,
+        rewardsGranted: profileCompletion.rewardsGranted,
+      });
+    }
+
     if (pathname === "/api/rankings" && method === "GET") {
-      const baseCols = `u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title,
-                        u.banner_url, u.swipe_cover_url, u.swipe_headline, u.signature, u.bio,
-                        u.favorite_tags, u.swipe_looking_for, u.swipe_mbti, u.swipe_active_time,
-                        u.vrc_name, u.vrc_rank, u.xiangqi_elo,
-                        u.points, u.playtime_seconds, u.charm, u.wins_count, u.matches_count, u.badges_json, u.guild_name,
-                        (SELECT COUNT(*) FROM forum_posts p WHERE p.author_id = u.id) AS posts_count,
-                        (SELECT COUNT(*) FROM footprints f WHERE f.user_id = u.id) AS footprints_count,
-                        (SELECT COUNT(*) FROM user_follows uf WHERE uf.following_id = u.id) AS followers_count`;
-      const attachOnline = (rows) => rows.map((u) => ({ ...u, is_online: isUserOnline(u.id) }));
-      const pointsBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.points DESC LIMIT 20`).all());
-      const playtimeBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.playtime_seconds DESC LIMIT 20`).all());
-      const charmBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.charm DESC, u.profile_views DESC LIMIT 20`).all());
-      const activityBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY (posts_count * 5 + footprints_count * 3 + points / 20) DESC LIMIT 20`).all());
-      const xiangqiBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY COALESCE(u.xiangqi_elo, 1200) DESC, u.wins_count DESC LIMIT 20`).all());
-      const scoreBoards = db.prepare(
-        `SELECT s.*, u.username, u.avatar_url, u.avatar_frame
-         FROM game_scores s LEFT JOIN users u ON u.id = s.user_id
-         ORDER BY s.score DESC LIMIT 40`
-      ).all();
+      const nowMs = Date.now();
+      let cached = rankingsCache.payload && nowMs - rankingsCache.ts < 15000 ? rankingsCache.payload : null;
+      if (!cached) {
+        const baseCols = `u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title,
+                          u.banner_url, u.swipe_cover_url, u.swipe_headline, u.signature, u.bio,
+                          u.favorite_tags, u.swipe_looking_for, u.swipe_mbti, u.swipe_active_time,
+                          u.vrc_name, u.vrc_rank, u.xiangqi_elo,
+                          u.points, u.playtime_seconds, u.charm, u.wins_count, u.matches_count, u.badges_json, u.guild_name`;
+        const postsMap = new Map(db.prepare("SELECT author_id, COUNT(*) AS c FROM forum_posts GROUP BY author_id").all().map((r) => [r.author_id, r.c]));
+        const fpMap = new Map(db.prepare("SELECT user_id, COUNT(*) AS c FROM footprints GROUP BY user_id").all().map((r) => [r.user_id, r.c]));
+        const followersMap = new Map(db.prepare("SELECT following_id, COUNT(*) AS c FROM user_follows GROUP BY following_id").all().map((r) => [r.following_id, r.c]));
+        const enrich = (rows) =>
+          rows.map((u) => ({
+            ...u,
+            posts_count: postsMap.get(u.id) || 0,
+            footprints_count: fpMap.get(u.id) || 0,
+            followers_count: followersMap.get(u.id) || 0,
+            is_online: isUserOnline(u.id),
+          }));
+        const allActive = enrich(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active'`).all());
+        const pointsBoard = [...allActive].sort((a, b) => b.points - a.points).slice(0, 20);
+        const playtimeBoard = [...allActive].sort((a, b) => (b.playtime_seconds || 0) - (a.playtime_seconds || 0)).slice(0, 20);
+        const charmBoard = [...allActive].sort((a, b) => (b.charm || 0) - (a.charm || 0)).slice(0, 20);
+        const activityBoard = [...allActive]
+          .sort((a, b) => (b.posts_count * 5 + b.footprints_count * 3 + b.points / 20) - (a.posts_count * 5 + a.footprints_count * 3 + a.points / 20))
+          .slice(0, 20);
+        const xiangqiBoard = [...allActive]
+          .sort((a, b) => (b.xiangqi_elo ?? 1200) - (a.xiangqi_elo ?? 1200) || (b.wins_count || 0) - (a.wins_count || 0))
+          .slice(0, 20);
+        const scoreBoards = db.prepare(
+          `SELECT s.*, u.username, u.avatar_url, u.avatar_frame
+           FROM game_scores s LEFT JOIN users u ON u.id = s.user_id
+           ORDER BY s.score DESC LIMIT 40`
+        ).all();
+        cached = { pointsBoard, playtimeBoard, charmBoard, activityBoard, xiangqiBoard, scoreBoards };
+        rankingsCache = { ts: nowMs, payload: cached };
+      }
       const me = getSessionUser(req);
       const myRanks = me
         ? {
@@ -2622,7 +2704,7 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
             xiangqi: 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND COALESCE(xiangqi_elo, 1200) > ?").get(me.xiangqi_elo ?? 1200).c,
           }
         : null;
-      return sendJson(res, 200, { pointsBoard, playtimeBoard, charmBoard, activityBoard, xiangqiBoard, scoreBoards, myRanks });
+      return sendJson(res, 200, { ...cached, myRanks });
     }
 
     if (pathname === "/api/support" && method === "POST") {
@@ -4201,7 +4283,15 @@ function evaluateUserTasks(user) {
 
     // 10. HTML Fallback
     const html = renderIndexWithMeta(pathname);
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    const htmlHeaders = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" };
+    if (String(req.headers["accept-encoding"] || "").includes("gzip")) {
+      const gzHtml = zlib.gzipSync(html, { level: 6 });
+      res.writeHead(200, { ...htmlHeaders, "Content-Encoding": "gzip", Vary: "Accept-Encoding", "Content-Length": gzHtml.length });
+      if (method === "HEAD") return res.end();
+      res.end(gzHtml);
+      return;
+    }
+    res.writeHead(200, htmlHeaders);
     if (method === "HEAD") return res.end();
     res.end(html);
   } catch (err) {

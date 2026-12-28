@@ -2834,6 +2834,8 @@ async function renderProfilePage(publicUsername = null) {
   const isOnboarding = isSelf && window.location.search.includes("onboarding=1");
   const reqTab = new URLSearchParams(window.location.search).get("tab") || "";
   let activeTab = isOnboarding ? "settings" : (["records", "seals", "favorites", "activity", "friends", "followers", "following", "guestbook", "settings"].includes(reqTab) ? reqTab : "records");
+  let vrcLiveFetched = false;
+  let vrcLiveData = null;
 
   function drawProfile() {
     const heroStyle = u.banner_url ? `style="background-image:url('${esc(u.banner_url)}')"` : "";
@@ -2914,20 +2916,36 @@ async function renderProfilePage(publicUsername = null) {
           </div>
         </div>
 
-        ${isSelf && state.profileCompletion && state.profileCompletion.pct < 100 ? `
+        ${(() => {
+          const pc = state.profileCompletion;
+          const claimable = (pc?.items || []).filter((it) => it.done && !it.claimed);
+          const claimablePts = claimable.reduce((s, it) => s + (it.reward || 0), 0);
+          if (!isSelf || !pc || (pc.pct >= 100 && claimablePts <= 0)) return "";
+          return `
           <div class="prof-reward-banner">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
               <div>
-                <strong style="font-size:14px;color:var(--ink);">完善主页与划卡资料 · 领最高 +${state.profileCompletion.maxPoints} 社员积分</strong>
-                <span style="font-size:12px;color:var(--ink-muted);margin-left:8px;">已完成 ${state.profileCompletion.doneCount}/${state.profileCompletion.totalCount} (${state.profileCompletion.pct}%)</span>
+                <strong style="font-size:14px;color:var(--ink);">完善主页与划卡资料 · 领最高 +${pc.maxPoints} 社员积分</strong>
+                <span style="font-size:12px;color:var(--ink-muted);margin-left:8px;">已完成 ${pc.doneCount}/${pc.totalCount} (${pc.pct}%)</span>
               </div>
-              <button type="button" class="btn btn-sm btn-primary" id="btn-jump-edit-reward">立即编辑领积分</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${claimablePts > 0 ? `<button type="button" class="btn btn-sm btn-primary" id="btn-claim-profile-rewards">立即领取 +${claimablePts} 积分</button>` : ""}
+                <button type="button" class="btn btn-sm ${claimablePts > 0 ? "btn-outline" : "btn-primary"}" id="btn-jump-edit-reward">${pc.pct < 100 ? "立即编辑领积分" : "编辑资料"}</button>
+              </div>
             </div>
             <div class="prof-reward-pills">
-              ${(state.profileCompletion.items || []).map((it) => `<span class="prof-reward-chip ${it.claimed ? "done" : ""}">${it.claimed ? "✓ " : ""}${esc(it.title)} (+${it.reward}点)</span>`).join("")}
+              ${(pc.items || []).map((it) => {
+                const cls = it.claimed ? "done" : it.done ? "claimable" : "";
+                const lbl = it.claimed
+                  ? `✓ ${it.title} (已领 +${it.reward}点)`
+                  : it.done
+                  ? `可领 · ${it.title} (+${it.reward}点)`
+                  : `${it.title} (+${it.reward}点)`;
+                return `<button type="button" class="prof-reward-chip ${cls}" data-reward-key="${esc(it.key)}" data-reward-claimable="${it.done && !it.claimed ? "1" : "0"}">${esc(lbl)}</button>`;
+              }).join("")}
             </div>
-          </div>
-        ` : ""}
+          </div>`;
+        })()}
 
         <div class="forum-main-grid">
           <div class="main-col">
@@ -3050,7 +3068,7 @@ async function renderProfilePage(publicUsername = null) {
         drawProfile();
       };
     }
-    api(`/api/vrc/live-status?username=${encodeURIComponent(u.username)}`).then((live) => {
+    const applyVrcLive = (live) => {
       if (!live?.ok) return;
       const lbl = live.status_label || "不在线";
       const dc = vrcStatusColor(live.status_color_key, lbl);
@@ -3066,11 +3084,78 @@ async function renderProfilePage(publicUsername = null) {
         lines.push(`<div>所在世界：${live.vrc_world_url ? `<a href="${esc(live.vrc_world_url)}" target="_blank" style="color:var(--accent);">${esc(live.vrc_current_world)}</a>` : esc(live.vrc_current_world)}</div>`);
       }
       extra.innerHTML = lines.join("");
-    }).catch(() => {});
+    };
+    if (vrcLiveFetched) {
+      applyVrcLive(vrcLiveData);
+    } else {
+      vrcLiveFetched = true;
+      api(`/api/vrc/live-status?username=${encodeURIComponent(u.username)}`).then((live) => {
+        vrcLiveData = live;
+        applyVrcLive(live);
+      }).catch(() => {});
+    }
+
+    const claimProfileMilestones = async () => {
+      try {
+        const res = await api("/api/profile/claim-milestones", { method: "POST" });
+        if (res.profileCompletion) state.profileCompletion = res.profileCompletion;
+        if (res.user) {
+          state.user = res.user;
+          u.points = res.user.points;
+        }
+        renderHeader();
+        drawProfile();
+        if (res.totalRewardAdded > 0) {
+          toast(`已领取完善资料奖励 +${res.totalRewardAdded} 积分！`);
+        } else {
+          toast("当前暂无待领取的奖励，请先完善未完成项~");
+        }
+      } catch (err) {
+        toast(err?.message || "领取失败");
+      }
+    };
+
+    const jumpToProfileSetting = (key) => {
+      activeTab = "settings";
+      drawProfile();
+      setTimeout(() => {
+        const selectorMap = {
+          prof_avatar: "#lbl-custom-av",
+          prof_banner: "#lbl-custom-banner",
+          prof_bio: '#profile-form input[name="signature"]',
+          prof_vrc: '#profile-form input[name="vrc_name"]',
+          prof_swipe_card: "#lbl-swipe-cover",
+        };
+        const target = document.querySelector(selectorMap[key] || "#profile-tab-body") || document.getElementById("profile-tab-body");
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.add("prof-focus-pulse");
+          setTimeout(() => target.classList.remove("prof-focus-pulse"), 1800);
+          if (typeof target.focus === "function" && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+            target.focus({ preventScroll: true });
+          }
+        }
+      }, 40);
+    };
+
+    const claimBtn = document.getElementById("btn-claim-profile-rewards");
+    if (claimBtn) claimBtn.onclick = claimProfileMilestones;
+
     const jumpEditRewardBtn = document.getElementById("btn-jump-edit-reward");
     if (jumpEditRewardBtn) {
-      jumpEditRewardBtn.onclick = () => { activeTab = "settings"; drawProfile(); };
+      jumpEditRewardBtn.onclick = () => {
+        const firstTodo = (state.profileCompletion?.items || []).find((it) => !it.done);
+        jumpToProfileSetting(firstTodo?.key || "");
+      };
     }
+
+    document.querySelectorAll("[data-reward-key]").forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.dataset.rewardClaimable === "1") return claimProfileMilestones();
+        if (btn.classList.contains("done")) return;
+        jumpToProfileSetting(btn.dataset.rewardKey);
+      };
+    });
     document.querySelectorAll("[data-jump-ptab]").forEach((b) => {
       b.onclick = () => { activeTab = b.dataset.jumpPtab; drawProfile(); };
     });
