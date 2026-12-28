@@ -164,6 +164,50 @@ function broadcastEvent(eventName, payload) {
   }
 }
 
+function getXiangqiActor(req, body = {}) {
+  const user = getSessionUser(req);
+  if (user) {
+    return {
+      actorKey: `u:${user.id}`,
+      userId: user.id,
+      isGuest: false,
+      username: user.username,
+      nickname: user.nickname,
+      avatar_url: user.avatar_url,
+      avatar_frame: user.avatar_frame,
+      elo: user.xiangqi_elo || 1200,
+    };
+  }
+  const rawCid = String(body.cid || req.headers["x-wt-cid"] || "").trim() || `anon_${crypto.randomBytes(3).toString("hex")}`;
+  const cid = rawCid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32) || "guest";
+  return {
+    actorKey: `g:${cid}`,
+    userId: 0,
+    cid,
+    isGuest: true,
+    username: "",
+    nickname: `访客棋友 #${cid.slice(-4).toUpperCase()}`,
+    avatar_url: "/assets/kawaii/roles/role_1.png",
+    avatar_frame: "",
+    elo: 1200,
+  };
+}
+
+function sendEventToActorKeys(actorKeys, eventName, payload) {
+  const keySet = new Set((actorKeys || []).filter(Boolean));
+  if (keySet.size === 0) return;
+  const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sseClients) {
+    const cKey = client.userId ? `u:${client.userId}` : (client.cid ? `g:${client.cid}` : "");
+    if (!cKey || !keySet.has(cKey)) continue;
+    try {
+      client.res.write(frame);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
 function sendEventToUsers(userIds, eventName, payload) {
   const targets = new Set((userIds || []).map(Number).filter((x) => x > 0));
   if (!targets.size) return;
@@ -669,50 +713,6 @@ function fulfillOrderFromAfdian(afdianOrder) {
 
     if (pathname === "/api/events/stream" && method === "GET") {
       res._needsCloudSync = false;
-function getXiangqiActor(req, body = {}) {
-  const user = getSessionUser(req);
-  if (user) {
-    return {
-      actorKey: `u:${user.id}`,
-      userId: user.id,
-      isGuest: false,
-      username: user.username,
-      nickname: user.nickname,
-      avatar_url: user.avatar_url,
-      avatar_frame: user.avatar_frame,
-      elo: user.xiangqi_elo || 1200,
-    };
-  }
-  const rawCid = String(body.cid || req.headers["x-wt-cid"] || "").trim() || `anon_${crypto.randomBytes(3).toString("hex")}`;
-  const cid = rawCid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32) || "guest";
-  return {
-    actorKey: `g:${cid}`,
-    userId: 0,
-    cid,
-    isGuest: true,
-    username: "",
-    nickname: `访客棋友 #${cid.slice(-4).toUpperCase()}`,
-    avatar_url: "/assets/kawaii/roles/role_1.png",
-    avatar_frame: "",
-    elo: 1200,
-  };
-}
-
-function sendEventToActorKeys(actorKeys, eventName, payload) {
-  const keySet = new Set((actorKeys || []).filter(Boolean));
-  if (keySet.size === 0) return;
-  const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const client of sseClients) {
-    const cKey = client.userId ? `u:${client.userId}` : (client.cid ? `g:${client.cid}` : "");
-    if (!cKey || !keySet.has(cKey)) continue;
-    try {
-      client.res.write(frame);
-    } catch {
-      sseClients.delete(client);
-    }
-  }
-}
-
       const sseUser = getSessionUser(req);
       const sseCid = String(urlObj.searchParams.get("cid") || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
       const client = { res, userId: sseUser ? Number(sseUser.id) : 0, cid: sseCid };
