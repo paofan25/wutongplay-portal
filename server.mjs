@@ -3554,6 +3554,8 @@ function evaluateUserTasks(user) {
         userXiangqiGame.set(actor.actorKey, gameId);
         saveXiangqiGame(game);
         sendEventToActorKeys([peer.actorKey, actor.actorKey], "xiangqi_matched", { game: sanitizeXiangqiGame(game) });
+        if (peer.userId > 0) pushNotification({ userId: peer.userId, actorId: actor.userId || 0, type: "system", title: "象棋匹配成功！对手已就位", body: `对手：${actor.nickname}，点击立即进入棋局对弈`, link: `/xiangqi?room=${gameId}` });
+        if (actor.userId > 0) pushNotification({ userId: actor.userId, actorId: peer.userId || 0, type: "system", title: "象棋匹配成功！对手已就位", body: `对手：${peer.nickname}，点击立即进入棋局对弈`, link: `/xiangqi?room=${gameId}` });
         return sendJson(res, 200, { status: "matched", game: sanitizeXiangqiGame(game) });
       }
       q.push(meObj);
@@ -3613,6 +3615,10 @@ function evaluateUserTasks(user) {
         fromAvatar: actor.avatar_url,
         fromElo: actor.elo,
       });
+      if (targetKey.startsWith("u:")) {
+        const tid = Number(targetKey.slice(2));
+        if (tid > 0) pushNotification({ userId: tid, actorId: actor.userId || 0, type: "system", title: `${actor.nickname} 邀请你下象棋`, body: "点击直接进入棋桌接受对弈", link: `/xiangqi?room=${gameId}` });
+      }
       return sendJson(res, 201, { ok: true, cooldown_sec: 15, game: sanitizeXiangqiGame(game) });
     }
 
@@ -3659,6 +3665,9 @@ function evaluateUserTasks(user) {
       userXiangqiGame.set(actor.actorKey, g.id);
       saveXiangqiGame(g);
       sendEventToActorKeys([g.red.actorKey, g.black.actorKey], "xiangqi_matched", { game: sanitizeXiangqiGame(g) });
+      if (g.red?.userId > 0) {
+        pushNotification({ userId: g.red.userId, actorId: g.black?.userId || 0, type: "system", title: `${g.black.nickname} 已接受你的象棋邀战！`, body: "点击立即回到棋桌开始对弈", link: `/xiangqi?room=${g.id}` });
+      }
       return sendJson(res, 200, { game: sanitizeXiangqiGame(g) });
     }
 

@@ -1912,3 +1912,21 @@ button, input, select, textarea { font-family: inherit; }
   cursor: pointer;
 }
 .wt-feedback-fab:hover { background: var(--accent); border-color: var(--accent); }
+.wt-xq-wait-pill {
+  position: fixed;
+  right: 18px;
+  bottom: 64px;
+  z-index: 80;
+  background: #FEF3C7;
+  color: #9A5B13;
+  border: 1px solid #F59E0B;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 6px 20px rgba(20, 18, 22, 0.14);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}

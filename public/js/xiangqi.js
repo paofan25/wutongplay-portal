@@ -623,9 +623,17 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
 
   if (reqRoom) {
     try {
-      const jr = await api(`/api/xiangqi/room/${reqRoom}/join`, { method: "POST", body: JSON.stringify({ cid: getCid() }) });
-      pvpGame = jr.game;
-      mode = "pvp";
+      const gRes = await api(`/api/xiangqi/game/${reqRoom}`);
+      const g = gRes?.game;
+      const ak = myActorKey();
+      if (g && (g.red?.actorKey === ak || g.black?.actorKey === ak || g.status === "playing")) {
+        pvpGame = g;
+        mode = "pvp";
+      } else {
+        const jr = await api(`/api/xiangqi/room/${reqRoom}/join`, { method: "POST", body: JSON.stringify({ cid: getCid() }) });
+        pvpGame = jr.game;
+        mode = "pvp";
+      }
     } catch (err) { toast(err.message); }
   }
   await refreshLobby();
@@ -762,7 +770,8 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
                   <button type="button" class="xq-tc-btn ${selectedTc === "classic_20" ? "active" : ""}" data-xqtc="classic_20"><strong>20+0</strong><span>慢棋 (${lobby.queues?.classic_20 || 0})</span></button>
                 </div>
                 ${lobby.myQueue
-                  ? `<button type="button" class="btn btn-outline" id="btn-xq-cancel" style="width:100%;">匹配中 (${esc(lobby.myQueue)}) · 点击取消</button>`
+                  ? `<button type="button" class="btn btn-outline" id="btn-xq-cancel" style="width:100%;">匹配中 (${esc(lobby.myQueue)}) · 点击取消</button>
+                     <div style="font-size:11.5px;color:var(--ink-muted);margin-top:6px;">等待期间可以随时去逛主页或论坛，匹配成功会弹窗并在右上角提醒你回来下棋~</div>`
                   : `<button type="button" class="btn btn-primary" id="btn-xq-match" style="width:100%;">开始在线匹配</button>`}
                 <button type="button" class="btn btn-sm btn-outline" id="btn-xq-open-online-inv" style="width:100%;margin-top:8px;">邀请在线人员对弈 (${(lobby.onlineActors || []).length} 人在线)</button>
               </div>
@@ -1006,8 +1015,14 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     if (matchBtn) {
       matchBtn.onclick = async () => {
         const res = await api("/api/xiangqi/match/join", { method: "POST", body: JSON.stringify({ timeControl: selectedTc, cid: getCid() }) });
-        if (res.status === "matched") pvpGame = res.game;
-        else lobby.myQueue = selectedTc;
+        if (res.status === "matched") {
+          pvpGame = res.game;
+          sessionStorage.removeItem("wt_xq_waiting_label");
+        } else {
+          lobby.myQueue = selectedTc;
+          sessionStorage.setItem("wt_xq_waiting_label", "象棋匹配中 · 可自由逛站");
+        }
+        if (window.__wtSyncXqWaitPill) window.__wtSyncXqWaitPill(sessionStorage.getItem("wt_xq_waiting_label") || "");
         draw();
       };
     }
@@ -1016,6 +1031,8 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
       cancelBtn.onclick = async () => {
         await api("/api/xiangqi/match/cancel", { method: "POST", body: JSON.stringify({ cid: getCid() }) });
         lobby.myQueue = "";
+        sessionStorage.removeItem("wt_xq_waiting_label");
+        if (window.__wtSyncXqWaitPill) window.__wtSyncXqWaitPill("");
         draw();
       };
     }
@@ -1074,6 +1091,8 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
                 const res = await api("/api/xiangqi/invite", { method: "POST", body: JSON.stringify({ targetActorKey: targetKey, cid: getCid() }) });
                 pvpGame = res.game;
                 mode = "invite";
+                sessionStorage.setItem("wt_xq_waiting_label", "等待对方接受象棋邀战");
+                if (window.__wtSyncXqWaitPill) window.__wtSyncXqWaitPill("等待对方接受象棋邀战");
                 saveLocalState();
                 window.__wtXqInvCd[targetKey] = Date.now() + ((res.cooldown_sec || 15) * 1000);
                 renderInvModal();
@@ -1252,6 +1271,8 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     pvpGame = e.detail.game;
     lobby.myQueue = "";
     mode = "pvp";
+    sessionStorage.removeItem("wt_xq_waiting_label");
+    if (window.__wtSyncXqWaitPill) window.__wtSyncXqWaitPill("");
     saveLocalState();
     toast("匹配成功！对局开始~");
     draw();

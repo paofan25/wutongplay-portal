@@ -3741,6 +3741,7 @@ function renderRoute() {
   renderHeader();
   renderFooter();
   const p = window.location.pathname;
+  if (window.__wtSyncXqWaitPill) window.__wtSyncXqWaitPill(sessionStorage.getItem("wt_xq_waiting_label") || "");
   if (p === "/") return renderHome();
   if (p === "/footprints") return renderFootprintsPage();
   if (p === "/discover") return renderDiscoverPage({ state, api, toast, esc, avatarHtml, navigate, mountStickerPopover, uploadImageFile, renderHeader });
@@ -3892,6 +3893,54 @@ function connectEventStream() {
         document.getElementById("xq-pop-accept").onclick = () => {
           root.innerHTML = "";
           navigate(`/xiangqi?room=${inv.gameId}`);
+        };
+      });
+    }
+    if (!window.__wtSyncXqWaitPill) {
+      window.__wtSyncXqWaitPill = (label) => {
+        let el = document.getElementById("wt-xq-wait-pill");
+        const onXq = window.location.pathname === "/xiangqi";
+        if (!label || onXq) { if (el) el.remove(); return; }
+        if (!el) {
+          el = document.createElement("button");
+          el.type = "button";
+          el.id = "wt-xq-wait-pill";
+          el.className = "wt-xq-wait-pill";
+          el.onclick = () => navigate("/xiangqi");
+          document.body.appendChild(el);
+        }
+        el.innerHTML = `<span class="online-dot"></span><span>${esc(label)}</span>`;
+      };
+    }
+    if (!window.__wtXqMatchedGlobalBound) {
+      window.__wtXqMatchedGlobalBound = true;
+      window.addEventListener("wt:xiangqi_matched", (ev) => {
+        const g = ev.detail?.game;
+        sessionStorage.removeItem("wt_xq_waiting_label");
+        if (window.__wtSyncXqWaitPill) window.__wtSyncXqWaitPill("");
+        if (!g || document.getElementById("xiangqi-page-root")) return;
+        const myKey = state.user ? `u:${state.user.id}` : `g:${localStorage.getItem("wt_cid") || ""}`;
+        const opp = g.red?.actorKey === myKey ? g.black : g.red;
+        toast("象棋匹配成功！对手已就位，快来下棋~");
+        const root = document.getElementById("modal-root");
+        root.innerHTML = `
+          <div class="modal-backdrop" id="xq-mready-bg">
+            <div class="modal-box" style="max-width:380px;text-align:center;padding:24px;">
+              <div style="font-size:11.5px;font-weight:800;color:#2E8B6E;letter-spacing:0.1em;margin-bottom:6px;">MATCH READY · 象棋匹配成功</div>
+              <h3 style="margin:0 0 10px;font-size:18px;">对手 ${esc(opp?.nickname || "棋友")} 已就位！</h3>
+              <p style="font-size:13px;color:var(--ink-muted);margin:0 0 16px;">棋局已经开局，点击立即回到棋桌开始对弈~</p>
+              <div style="display:flex;gap:10px;justify-content:center;">
+                <button type="button" class="btn btn-outline" id="xq-mready-later">稍后</button>
+                <button type="button" class="btn btn-primary" id="xq-mready-go">立即回来下棋</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById("xq-mready-later").onclick = () => (root.innerHTML = "");
+        document.getElementById("xq-mready-bg").onclick = (e) => { if (e.target.id === "xq-mready-bg") root.innerHTML = ""; };
+        document.getElementById("xq-mready-go").onclick = () => {
+          root.innerHTML = "";
+          navigate(`/xiangqi?room=${g.id}`);
         };
       });
     }
