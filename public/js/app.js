@@ -3476,7 +3476,13 @@ async function renderProfilePage(publicUsername = null) {
               <div class="panel-head"><h3 class="panel-title">社员档案</h3></div>
               <div style="font-size:13px;display:flex;flex-direction:column;gap:8px;color:var(--ink-soft);">
                 <div><strong>UID：</strong><span style="font-family:var(--font-mono);">${u.uid_code || 100000 + u.id}</span></div>
-                ${isSelf && u.invite_code ? `<div><strong>我的邀请码：</strong><span style="font-family:var(--font-mono);font-weight:700;color:var(--accent);">${esc(u.invite_code)}</span> <a href="/store" data-nav style="font-size:11.5px;color:var(--accent);">去邀请有礼 →</a></div>` : ""}
+                ${isSelf && u.invite_code ? `<div><strong>我的邀请码：</strong><span style="font-family:var(--font-mono);font-weight:700;color:var(--accent);">${esc(u.invite_code)}</span> <a href="/store?tab=invite" data-nav style="font-size:11.5px;color:var(--accent);">去邀请有礼 →</a></div>` : ""}
+                ${isSelf && !Number(u.invited_by || 0) ? `
+                  <form id="prof-bind-invite-form" style="display:flex;gap:6px;align-items:center;margin-top:2px;">
+                    <input class="input-field" name="invite_code" placeholder="补填好友邀请码 (+80点)" required style="font-size:12px;padding:4px 8px;text-transform:uppercase;" />
+                    <button type="submit" class="btn btn-sm btn-primary" style="flex-shrink:0;">补填</button>
+                  </form>
+                ` : isSelf && Number(u.invited_by || 0) > 0 ? `<div><strong>邀请关系：</strong><span style="color:var(--mint);font-weight:700;">已绑定邀请人 ✓</span></div>` : ""}
                 <div><strong>关注 / 粉丝：</strong>${u.following_count || 0} 关注 · ${u.followers_count || 0} 粉丝</div>
                 <div><strong>所属社团：</strong>${esc(u.guild_name || "梧桐游研社")}</div>
                 <div><strong>挚友 / 搭档：</strong>${esc(u.partner_name || "暂无")}</div>
@@ -3502,6 +3508,28 @@ async function renderProfilePage(publicUsername = null) {
         </div>
       </div>
     `;
+
+    const profBindInvForm = document.getElementById("prof-bind-invite-form");
+    if (profBindInvForm) {
+      profBindInvForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const code = new FormData(e.target).get("invite_code");
+        try {
+          const res = await api("/api/invites/bind", { method: "POST", body: JSON.stringify({ invite_code: code }) });
+          u.invited_by = res.inviter.id;
+          u.points = res.points;
+          if (state.user) {
+            state.user.invited_by = res.inviter.id;
+            state.user.points = res.points;
+          }
+          toast(`补填成功！已绑定邀请人 ${res.inviter.nickname}，你获得 +${res.added} 点！`);
+          renderHeader();
+          drawProfile();
+        } catch (err) {
+          toast(err?.message || "补填失败");
+        }
+      };
+    }
 
     const goDress = document.getElementById("btn-go-dressup");
     if (goDress) goDress.onclick = () => { activeTab = "settings"; drawProfile(); };

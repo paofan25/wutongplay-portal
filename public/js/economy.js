@@ -55,7 +55,8 @@ export function openGiftShopModal({ targetUser, state, api, toast, esc, onSent }
 
 export async function renderStoreHub({ state, api, toast, esc, avatarHtml, navigate }) {
   const data = await api("/api/economy/overview");
-  let activeTab = "games";
+  const reqTab = new URLSearchParams(window.location.search).get("tab");
+  let activeTab = ["games", "invite", "recharge", "vip"].includes(reqTab) ? reqTab : "games";
   const ownedSet = new Set((data.ownedGames || []).map((g) => g.game_slug));
 
   function draw() {
@@ -163,6 +164,18 @@ export async function renderStoreHub({ state, api, toast, esc, avatarHtml, navig
             <button class="btn btn-sm btn-primary" id="btn-copy-inv-link">${svgIcon("copy", 13)} 复制专属邀请链接</button>
           </div>
         </div>
+        <div class="panel" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;">补填好友邀请码</h3>
+          ${inv.invitedBy
+            ? `<p style="margin:0;font-size:13.5px;color:var(--mint);font-weight:700;">已绑定邀请人：${esc(inv.invitedBy.nickname)} (@${esc(inv.invitedBy.username)}) · 邀请码 ${esc(inv.invitedBy.invite_code)} ✓</p>`
+            : `
+              <p style="font-size:13px;color:var(--ink-soft);margin-top:0;">注册时忘了填邀请码？可在此补填一次：<strong>你得 +80 点</strong>，<strong>好友得 +150 点（VIP +220 点）</strong>。</p>
+              <form id="bind-invite-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input class="input-field" name="invite_code" placeholder="输入好友的邀请码（如 WT12345）" required style="max-width:240px;text-transform:uppercase;" />
+                <button type="submit" class="btn btn-sm btn-primary">补填并领 +80 点</button>
+              </form>
+            `}
+        </div>
         <div class="milestone-grid" style="margin-bottom:16px;">
           ${data.inviteMilestones.map((m) => {
             const claimed = inv.claimedMilestones.includes(m.count);
@@ -185,6 +198,22 @@ export async function renderStoreHub({ state, api, toast, esc, avatarHtml, navig
         navigator.clipboard?.writeText(inviteLink);
         toast("专属邀请链接已复制！");
       };
+      const bindInvForm = document.getElementById("bind-invite-form");
+      if (bindInvForm) {
+        bindInvForm.onsubmit = async (e) => {
+          e.preventDefault();
+          const code = new FormData(e.target).get("invite_code");
+          try {
+            const res = await api("/api/invites/bind", { method: "POST", body: JSON.stringify({ invite_code: code }) });
+            state.user.points = res.points;
+            state.user.invited_by = res.inviter.id;
+            toast(`补填成功！已绑定 ${res.inviter.nickname}，获得 +${res.added} 点！`);
+            renderStoreHub({ state, api, toast, esc, avatarHtml, navigate });
+          } catch (err) {
+            toast(err?.message || "补填失败");
+          }
+        };
+      }
       body.querySelectorAll("[data-claim-ms]").forEach((b) => {
         b.onclick = async () => {
           const res = await api("/api/invites/claim", { method: "POST", body: JSON.stringify({ milestone: Number(b.dataset.claimMs) }) });

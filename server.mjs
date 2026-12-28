@@ -2972,7 +2972,10 @@ function evaluateUserTasks(user) {
            FROM invite_records r JOIN users u ON u.id = r.invitee_id WHERE r.inviter_id = ? ORDER BY r.id DESC LIMIT 30`
         ).all(user.id);
         const claimedMilestones = db.prepare("SELECT milestone_count FROM invite_milestone_claims WHERE user_id = ?").all(user.id).map((m) => m.milestone_count);
-        invite = { code: user.invite_code, count: invitees.length, invitees, claimedMilestones };
+        const inviterRow = user.invited_by
+          ? db.prepare("SELECT id, username, nickname, invite_code FROM users WHERE id = ?").get(user.invited_by)
+          : null;
+        invite = { code: user.invite_code, count: invitees.length, invitees, claimedMilestones, invitedBy: inviterRow || null };
         orders = db.prepare("SELECT * FROM recharge_orders WHERE user_id = ? ORDER BY id DESC LIMIT 15").all(user.id);
       }
       return sendJson(res, 200, {
@@ -3140,6 +3143,41 @@ function evaluateUserTasks(user) {
         status: fRes?.fulfilled || fRes?.alreadyFulfilled ? "paid" : "pending",
         points: updatedUser.points,
         reason: fRes?.reason || (match ? "" : "not_found_yet"),
+      });
+    }
+
+    if (pathname === "/api/invites/bind" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const code = String(body.invite_code || "").trim().toUpperCase();
+      if (!code) return sendJson(res, 400, { error: "请输入邀请码" });
+      const alreadyInvited = Number(user.invited_by || 0) > 0 || Boolean(db.prepare("SELECT 1 FROM invite_records WHERE invitee_id = ?").get(user.id));
+      if (alreadyInvited) return sendJson(res, 409, { error: "你已经绑定过邀请人，无法重复补填" });
+      const inviter = db.prepare("SELECT id, username, nickname, invite_code, invited_by, vip_until FROM users WHERE UPPER(invite_code) = ? AND status = 'active'").get(code);
+      if (!inviter) return sendJson(res, 404, { error: "未找到该邀请码，请核对后再试" });
+      if (inviter.id === user.id) return sendJson(res, 400, { error: "不能填写自己的邀请码哦" });
+      if (Number(inviter.invited_by || 0) === user.id) return sendJson(res, 400, { error: "不能与你邀请过的好友互相补填邀请码" });
+
+      db.prepare("UPDATE users SET invited_by = ? WHERE id = ?").run(inviter.id, user.id);
+      const myPts = addPointsCapped(user.id, 80);
+      const invReward = isVipUser(inviter) ? 220 : 150;
+      addPointsCapped(inviter.id, invReward);
+      db.prepare("INSERT OR IGNORE INTO invite_records (inviter_id, invitee_id, reward_points) VALUES (?, ?, ?)").run(inviter.id, user.id, invReward);
+      pushNotification({
+        userId: inviter.id,
+        actorId: user.id,
+        type: "system",
+        title: `${user.nickname} 补填了你的邀请码！`,
+        body: `你已获得 +${invReward} 点邀请奖励`,
+        link: "/store?tab=invite",
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        inviter: { id: inviter.id, username: inviter.username, nickname: inviter.nickname, invite_code: inviter.invite_code },
+        points: myPts.points,
+        added: myPts.added,
+        inviterReward: invReward,
       });
     }
 
