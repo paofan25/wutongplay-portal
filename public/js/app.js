@@ -333,6 +333,7 @@ function renderHeader() {
                 <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
               </div>
               ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
+              <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:2px 7px;font-size:11px;flex-shrink:0;">名片</button>
             </div>
           `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
         </div>
@@ -509,6 +510,7 @@ async function renderHome() {
                 <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
               </div>
               ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
+              <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:2px 7px;font-size:11px;flex-shrink:0;">名片</button>
             </div>
           `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
         </div>
@@ -686,7 +688,7 @@ async function renderHome() {
                   .map(
                     (p) => `
                   <div class="post-row ${p._justArrived ? "post-row-fresh" : ""}" data-open-post="${p.id}">
-                    ${avatarHtml(p, 38)}
+                    <span data-user-card="${esc(p.username)}" title="查看 ${esc(p.author_name)} 名片" style="cursor:pointer;display:inline-flex;flex-shrink:0;">${avatarHtml(p, 38)}</span>
                     <div class="post-row-body">
                       <div class="post-row-title">
                         ${p._justArrived ? `<span class="live-new-tag">刚刚</span>` : ""}
@@ -856,6 +858,7 @@ async function renderHome() {
                         </div>
                       </div>
                       <span class="board-tag" style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;flex-shrink:0;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(m.vrc_status === "Do Not Disturb" ? "勿扰" : (m.vrc_status || "Join Me"))}</span>
+                      <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:1px 6px;font-size:10.5px;flex-shrink:0;">名片</button>
                     </a>`;
                 }).join("") : `<span style="font-size:12.5px;color:var(--ink-muted);">暂无社员绑定 VRC 名片</span>`}
               </div>
@@ -1106,6 +1109,7 @@ async function renderFootprintsPage() {
                 <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
               </div>
               ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
+              <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:2px 7px;font-size:11px;flex-shrink:0;">名片</button>
             </div>
           `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
         </div>
@@ -1412,6 +1416,7 @@ function renderArcadePage() {
                 <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
               </div>
               ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
+              <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:2px 7px;font-size:11px;flex-shrink:0;">名片</button>
             </div>
           `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
         </div>
@@ -1918,6 +1923,186 @@ function renderAuthPage(mode) {
   };
 }
 
+async function exportProfileCardPng(u, badges = []) {
+  const c = document.createElement("canvas");
+  c.width = 720;
+  c.height = 920;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#FAF7F2";
+  ctx.fillRect(0, 0, 720, 920);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(28, 28, 664, 864);
+  ctx.strokeStyle = "#E8E0D7";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(28, 28, 664, 864);
+
+  const grad = ctx.createLinearGradient(28, 28, 692, 230);
+  grad.addColorStop(0, "#D95B7A");
+  grad.addColorStop(1, "#7C3AED");
+  ctx.fillStyle = grad;
+  ctx.fillRect(28, 28, 664, 200);
+
+  if (u.banner_url) {
+    try {
+      const bImg = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.crossOrigin = "anonymous";
+        i.onload = () => resolve(i);
+        i.onerror = reject;
+        i.src = u.banner_url;
+      });
+      ctx.drawImage(bImg, 28, 28, 664, 200);
+    } catch {}
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(124, 228, 58, 0, Math.PI * 2);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = "#FCE7F3";
+  ctx.fillRect(66, 170, 116, 116);
+  if (u.avatar_url) {
+    try {
+      const aImg = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.crossOrigin = "anonymous";
+        i.onload = () => resolve(i);
+        i.onerror = reject;
+        i.src = u.avatar_url;
+      });
+      ctx.drawImage(aImg, 66, 170, 116, 116);
+    } catch {}
+  }
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(124, 228, 58, 0, Math.PI * 2);
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  ctx.fillStyle = "#2C272B";
+  ctx.font = "bold 34px sans-serif";
+  ctx.fillText(String(u.nickname || u.username), 66, 330);
+  ctx.fillStyle = "#7D7278";
+  ctx.font = "20px monospace";
+  ctx.fillText(`@${u.username}  ·  Lv.${u.level || 1}  ·  UID ${u.uid_code || 100000 + u.id}`, 66, 365);
+
+  if (u.vrc_name) {
+    ctx.fillStyle = "#D95B7A";
+    ctx.font = "bold 22px sans-serif";
+    ctx.fillText(`VRChat: ${u.vrc_name} (${u.vrc_status || "Join Me"} · ${u.vrc_rank || "User"})`, 66, 412);
+  }
+
+  ctx.fillStyle = "#4A4348";
+  ctx.font = "22px sans-serif";
+  const bioText = String(u.signature || u.bio || "热爱 VRChat 与独立游戏的探索者");
+  let y = 468;
+  for (let i = 0; i < bioText.length && y < 640; i += 24) {
+    ctx.fillText(bioText.slice(i, i + 24), 66, y);
+    y += 34;
+  }
+
+  ctx.fillStyle = "#FAF7F2";
+  ctx.fillRect(60, 670, 600, 110);
+  ctx.strokeStyle = "#E8E0D7";
+  ctx.strokeRect(60, 670, 600, 110);
+  const cols = [
+    ["积分", String(u.points || 0)],
+    ["粉丝 / 关注", `${u.followers_count || 0} / ${u.following_count || 0}`],
+    ["魅力", String(u.charm || 0)],
+  ];
+  cols.forEach(([k, v], idx) => {
+    const cx = 160 + idx * 200;
+    ctx.fillStyle = "#D95B7A";
+    ctx.font = "bold 28px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(v, cx, 720);
+    ctx.fillStyle = "#7D7278";
+    ctx.font = "18px sans-serif";
+    ctx.fillText(k, cx, 755);
+  });
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#9C9096";
+  ctx.font = "18px monospace";
+  ctx.fillText(`梧桐游研社 · wutongplay.top/user/${u.username}`, 66, 848);
+
+  const a = document.createElement("a");
+  a.download = `wutong_card_${u.username}.png`;
+  a.href = c.toDataURL("image/png");
+  a.click();
+  toast("名片图已保存！");
+}
+
+async function openUserMiniCard(username) {
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `<div class="modal-backdrop" id="mc-bg"><div class="mini-card-box" style="padding:28px;text-align:center;color:var(--ink-muted);">加载名片中...</div></div>`;
+  document.getElementById("mc-bg").onclick = (e) => { if (e.target.id === "mc-bg") root.innerHTML = ""; };
+  try {
+    const data = await api(`/api/users/${encodeURIComponent(username)}`);
+    const u = data.user;
+    let badges = [];
+    try { badges = JSON.parse(u.badges_json || "[]"); } catch {}
+    const coverStyle = u.banner_url ? `style="background-image:url('${esc(u.banner_url)}')"` : "";
+    const coverClass = `mini-card-cover ${u.banner_url ? "" : `theme-${esc(u.profile_theme || "twilight_city")}`}`;
+    const isSelf = state.user && state.user.username === u.username;
+
+    root.innerHTML = `
+      <div class="modal-backdrop" id="mc-bg">
+        <div class="mini-card-box">
+          <div class="${coverClass}" ${coverStyle}>
+            <div class="profile-card-cover-badges">
+              <span class="profile-cover-pill">Lv.${u.level || 1}</span>
+              ${u.vrc_name ? `<span class="profile-cover-pill">${esc(u.vrc_status || "Join Me")}</span>` : ""}
+              <button type="button" class="profile-cover-pill" id="mc-close" style="border:none;cursor:pointer;">×</button>
+            </div>
+          </div>
+          <div style="padding:0 18px 18px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px;">
+              <div class="profile-card-avatar" style="margin-top:-36px;">${avatarHtml(u, 70)}</div>
+              <div style="font-size:12px;color:var(--ink-muted);">关注 <strong>${u.following_count || 0}</strong> · 粉丝 <strong>${u.followers_count || 0}</strong></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong style="font-size:18px;color:var(--ink);">${esc(u.nickname)}</strong>
+              ${u.is_vip ? `<span class="vip-badge">VIP</span>` : ""}
+              <span class="title-chip">${esc(u.equipped_title || "社员")}</span>
+            </div>
+            <div style="font-size:12px;color:var(--ink-muted);margin-top:2px;">@${esc(u.username)} · UID ${u.uid_code || 100000 + u.id}</div>
+            ${u.vrc_name ? `<div style="font-size:12px;color:var(--accent);font-weight:700;margin-top:6px;">VRC: ${esc(u.vrc_name)} · ${esc(u.vrc_rank || "User")} · ${esc(u.vrc_device || "PCVR")}</div>` : ""}
+            <p style="font-size:12.5px;color:var(--ink-soft);margin:8px 0 0;line-height:1.5;">${esc(u.signature || u.bio)}</p>
+            <div class="mini-card-stats">
+              <div><div style="font-family:var(--font-mono);font-weight:800;color:var(--accent);">${u.points || 0}</div><div style="font-size:11px;color:var(--ink-muted);">积分</div></div>
+              <div><div style="font-family:var(--font-mono);font-weight:800;color:var(--ink);">${u.charm || 0}</div><div style="font-size:11px;color:var(--ink-muted);">魅力</div></div>
+              <div><div style="font-family:var(--font-mono);font-weight:800;color:var(--ink);">${formatPlaytime(u.playtime_seconds)}</div><div style="font-size:11px;color:var(--ink-muted);">时长</div></div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <a href="/user/${esc(u.username)}" data-nav id="mc-go-profile" class="btn btn-sm btn-primary" style="flex:1;justify-content:center;">进入主页</a>
+              ${!isSelf ? `<a href="/messages/${esc(u.username)}" data-nav id="mc-go-dm" class="btn btn-sm btn-outline">私信</a>` : ""}
+              <button type="button" class="btn btn-sm btn-outline" id="mc-save-png">保存名片图</button>
+              <button type="button" class="btn btn-sm btn-outline" id="mc-copy-link">复制链接</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById("mc-bg").onclick = (e) => { if (e.target.id === "mc-bg") root.innerHTML = ""; };
+    document.getElementById("mc-close").onclick = () => (root.innerHTML = "");
+    document.getElementById("mc-go-profile").onclick = () => (root.innerHTML = "");
+    const dmEl = document.getElementById("mc-go-dm");
+    if (dmEl) dmEl.onclick = () => (root.innerHTML = "");
+    document.getElementById("mc-save-png").onclick = () => exportProfileCardPng(u, badges);
+    document.getElementById("mc-copy-link").onclick = () => {
+      navigator.clipboard?.writeText(`${window.location.origin}/user/${u.username}?card=1`);
+      toast("名片分享链接已复制！");
+    };
+  } catch (err) {
+    root.innerHTML = "";
+    toast(err?.message || "加载名片失败");
+  }
+}
+
 async function renderProfilePage(publicUsername = null) {
   const isSelf = !publicUsername || (state.user && state.user.username === publicUsername);
   if (!publicUsername && !state.user) return navigate("/login");
@@ -1945,33 +2130,44 @@ async function renderProfilePage(publicUsername = null) {
             <button type="button" class="btn btn-sm btn-primary" id="btn-go-dressup">去设置头像与头图</button>
           </div>
         ` : ""}
-        <div class="${heroClass}" ${heroStyle}>
-          <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
-            ${avatarHtml(u, 82)}
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <h1 style="margin:0;font-size:24px;">${esc(u.nickname)}</h1>
-                ${u.is_vip ? `<span class="vip-badge">VIP</span>` : ""}
-                <span class="title-chip">${esc(u.equipped_title || "见习小侦探")}</span>
-                <span style="font-family:var(--font-mono);font-size:12px;background:rgba(255,255,255,0.2);padding:2px 8px;border-radius:4px;">Lv.${u.level || 1} · UID ${u.uid_code || 100000 + u.id}</span>
-              </div>
-              <div style="font-size:13px;opacity:0.9;margin-top:4px;">@${esc(u.username)} · ${esc(u.guild_name || "梧桐游研社")}</div>
-              <p style="margin:6px 0 6px;font-size:13.5px;opacity:0.95;">${esc(u.signature || u.bio)}</p>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="follow-stat-pill" data-jump-ptab="following">关注 ${u.following_count || 0}</button>
-                <button type="button" class="follow-stat-pill" data-jump-ptab="followers">粉丝 ${u.followers_count || 0}</button>
-              </div>
+        <div class="profile-card-shell">
+          <div class="profile-card-cover ${u.banner_url ? "" : `theme-${esc(u.profile_theme || "twilight_city")}`}" ${heroStyle}>
+            <div class="profile-card-cover-badges">
+              <span class="profile-cover-pill">Lv.${u.level || 1} · UID ${u.uid_code || 100000 + u.id}</span>
+              ${u.vrc_name ? `<span class="profile-cover-pill">VRC: ${esc(u.vrc_status || "Join Me")}</span>` : ""}
             </div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${!isSelf ? `
-              <button class="btn btn-sm ${u.friend_status === "friends" ? "btn-outline" : "btn-primary"}" id="btn-vrc-friend" ${u.friend_status === "pending_sent" ? "disabled" : ""}>${svgIcon(u.friend_status === "friends" ? "userCheck" : "userPlus", 14)} ${u.friend_status === "friends" ? "VRC 好友 ✓" : u.friend_status === "pending_sent" ? "已发好友申请" : u.friend_status === "pending_received" ? "同意好友申请" : "申请加 VRC 好友"}</button>
-              <button class="btn btn-sm ${u.is_following ? "btn-outline" : "btn-secondary"}" id="btn-follow-user">${u.is_mutual ? "互相关注" : u.is_following ? "已关注" : "关注"}</button>
-              <a href="/messages/${esc(u.username)}" data-nav class="btn btn-sm btn-outline">${svgIcon("mail", 14)} 发私信</a>
-              <button class="btn btn-sm btn-primary" id="btn-send-flower">${svgIcon("flower", 14)} 送礼物</button>
-            ` : ""}
-            <button class="btn btn-sm btn-outline" id="btn-copy-profile">${svgIcon("copy", 14)} 复制主页</button>
-            ${isSelf ? `<button class="btn btn-sm btn-outline" id="btn-logout-user">${svgIcon("logout", 14)} 退出登录</button>` : ""}
+          <div class="profile-card-body">
+            <div class="profile-card-top-row">
+              <div style="display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;">
+                <div class="profile-card-avatar">${avatarHtml(u, 88)}</div>
+                <div style="padding-top:8px;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <h1 style="margin:0;font-size:23px;color:var(--ink);">${esc(u.nickname)}</h1>
+                    ${u.is_vip ? `<span class="vip-badge">VIP</span>` : ""}
+                    <span class="title-chip">${esc(u.equipped_title || "见习社员")}</span>
+                  </div>
+                  <div style="font-size:12.5px;color:var(--ink-muted);margin-top:3px;">@${esc(u.username)} · ${esc(u.guild_name || "梧桐游研社")}</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:8px;">
+                ${!isSelf ? `
+                  <button class="btn btn-sm ${u.friend_status === "friends" ? "btn-outline" : "btn-primary"}" id="btn-vrc-friend" ${u.friend_status === "pending_sent" ? "disabled" : ""}>${svgIcon(u.friend_status === "friends" ? "userCheck" : "userPlus", 14)} ${u.friend_status === "friends" ? "VRC 好友 ✓" : u.friend_status === "pending_sent" ? "已发好友申请" : u.friend_status === "pending_received" ? "同意好友申请" : "申请加 VRC 好友"}</button>
+                  <button class="btn btn-sm ${u.is_following ? "btn-outline" : "btn-secondary"}" id="btn-follow-user">${u.is_mutual ? "互相关注" : u.is_following ? "已关注" : "关注"}</button>
+                  <a href="/messages/${esc(u.username)}" data-nav class="btn btn-sm btn-outline">${svgIcon("mail", 14)} 发私信</a>
+                  <button class="btn btn-sm btn-primary" id="btn-send-flower">${svgIcon("flower", 14)} 送礼物</button>
+                ` : ""}
+                <button type="button" class="btn btn-sm btn-primary" id="btn-show-card">${svgIcon("user", 14)} 展示名片卡</button>
+                <button class="btn btn-sm btn-outline" id="btn-copy-profile">${svgIcon("copy", 14)} 复制主页</button>
+                ${isSelf ? `<button class="btn btn-sm btn-outline" id="btn-logout-user">${svgIcon("logout", 14)} 退出登录</button>` : ""}
+              </div>
+            </div>
+            <p style="margin:6px 0 10px;font-size:13.5px;color:var(--ink-soft);">${esc(u.signature || u.bio)}</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="profile-follow-btn" data-jump-ptab="following">关注 ${u.following_count || 0}</button>
+              <button type="button" class="profile-follow-btn" data-jump-ptab="followers">粉丝 ${u.followers_count || 0}</button>
+              ${u.vrc_name ? `<span class="board-tag">VRC: ${esc(u.vrc_name)}</span>` : ""}
+            </div>
           </div>
         </div>
 
@@ -2093,6 +2289,11 @@ async function renderProfilePage(publicUsername = null) {
 
     const goDress = document.getElementById("btn-go-dressup");
     if (goDress) goDress.onclick = () => { activeTab = "settings"; drawProfile(); };
+    const showCardBtn = document.getElementById("btn-show-card");
+    if (showCardBtn) showCardBtn.onclick = () => openUserMiniCard(u.username);
+    if (window.location.search.includes("card=1")) {
+      setTimeout(() => openUserMiniCard(u.username), 60);
+    }
     document.querySelectorAll("[data-q-vrcst]").forEach((b) => {
       b.onclick = async () => {
         const res = await api("/api/auth/vrc-status", { method: "PATCH", body: JSON.stringify({ vrc_status: b.dataset.qVrcst }) });
@@ -2721,6 +2922,8 @@ function renderRoute() {
 }
 
 document.addEventListener("click", (e) => {
+  const cardBtn = e.target.closest("[data-user-card]");
+  if (cardBtn) { e.preventDefault(); e.stopPropagation(); openUserMiniCard(cardBtn.dataset.userCard); return; }
   const navEl = e.target.closest("[data-nav]");
   if (navEl) { e.preventDefault(); navigate(navEl.getAttribute("href")); return; }
   const detailBtn = e.target.closest("[data-game-detail]");
