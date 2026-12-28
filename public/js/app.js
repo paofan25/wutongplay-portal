@@ -77,7 +77,7 @@ function navigate(path) {
 
   if (typeof EventSource !== "undefined" && !window.__wtSse) {
     try {
-      const es = new EventSource("/api/events/stream");
+      const es = new EventSource(`/api/events/stream?cid=${encodeURIComponent(localStorage.getItem("wt_cid") || "")}`);
       window.__wtSse = es;
       es.addEventListener("new_post", (ev) => {
         try {
@@ -3710,7 +3710,12 @@ function connectEventStream() {
     });
   }
   try {
-    const es = new EventSource("/api/events/stream");
+    let cid = localStorage.getItem("wt_cid");
+    if (!cid) {
+      cid = `c_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+      localStorage.setItem("wt_cid", cid);
+    }
+    const es = new EventSource(`/api/events/stream?cid=${encodeURIComponent(cid)}`);
     window.__wtSse = es;
     es.addEventListener("new_post", (ev) => {
       try {
@@ -3755,11 +3760,38 @@ function connectEventStream() {
         }
       } catch {}
     });
-    ["random_chat_matched", "random_chat_message", "random_chat_ended", "random_chat_revealed", "xiangqi_matched", "xiangqi_update"].forEach((evName) => {
+    ["random_chat_matched", "random_chat_message", "random_chat_ended", "random_chat_revealed", "xiangqi_matched", "xiangqi_update", "xiangqi_invite"].forEach((evName) => {
       es.addEventListener(evName, (ev) => {
         try { window.dispatchEvent(new CustomEvent(`wt:${evName}`, { detail: JSON.parse(ev.data) })); } catch {}
       });
     });
+    if (!window.__wtXqInvPopupBound) {
+      window.__wtXqInvPopupBound = true;
+      window.addEventListener("wt:xiangqi_invite", (ev) => {
+        const inv = ev.detail;
+        if (!inv?.gameId) return;
+        const root = document.getElementById("modal-root");
+        root.innerHTML = `
+          <div class="modal-backdrop" id="xq-pop-bg">
+            <div class="modal-box" style="max-width:380px;text-align:center;padding:24px;">
+              <div style="font-size:11.5px;font-weight:800;color:#9A5B13;letter-spacing:0.1em;margin-bottom:6px;">XIANGQI INVITE · 象棋对战邀请</div>
+              <h3 style="margin:0 0 12px;font-size:18px;">${esc(inv.fromNickname || "棋友")} 邀请你下一局象棋！</h3>
+              <p style="font-size:13px;color:var(--ink-muted);margin:0 0 16px;">10+5 快棋 · 无需注册即可直接开局</p>
+              <div style="display:flex;gap:10px;justify-content:center;">
+                <button type="button" class="btn btn-outline" id="xq-pop-decline">婉拒</button>
+                <button type="button" class="btn btn-primary" id="xq-pop-accept">接受对弈</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById("xq-pop-decline").onclick = () => (root.innerHTML = "");
+        document.getElementById("xq-pop-bg").onclick = (e) => { if (e.target.id === "xq-pop-bg") root.innerHTML = ""; };
+        document.getElementById("xq-pop-accept").onclick = () => {
+          root.innerHTML = "";
+          navigate(`/xiangqi?room=${inv.gameId}`);
+        };
+      });
+    }
   } catch {}
 }
 

@@ -254,15 +254,27 @@ function fmtClock(ms) {
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
+function getXiangqiTier(elo = 1200) {
+  const e = Number(elo || 1200);
+  if (e >= 1800) return { name: "特级大师", badge: "王者", color: "#B91C1C" };
+  if (e >= 1600) return { name: "地方大师", badge: "钻石", color: "#1D4ED8" };
+  if (e >= 1400) return { name: "业余六段", badge: "铂金", color: "#0F766E" };
+  if (e >= 1250) return { name: "业余三段", badge: "黄金", color: "#B45309" };
+  if (e >= 1100) return { name: "业余一级", badge: "白银", color: "#475569" };
+  return { name: "初学九级", badge: "青铜", color: "#92400E" };
+}
+
 export function renderXiangqiHomeCard({ state, api, esc, navigate }) {
   const el = document.getElementById("home-xiangqi-widget");
   if (!el) return;
+  const myElo = state.user?.xiangqi_elo || 1200;
+  const myTier = getXiangqiTier(myElo);
   el.innerHTML = `
     <div class="xq-home-card">
       <div class="xq-home-left">
-        <div class="xq-home-kicker">XIANGQI ARENA · 相弈象棋风格</div>
-        <h3 class="xq-home-title">中国象棋 · 在线匹配对弈</h3>
-        <p class="xq-home-sub">极简无广告木纹棋盘 · 天梯积分 ${state.user?.xiangqi_elo || 1200} · 支持在线匹配、好友邀战与人机对弈</p>
+        <div class="xq-home-kicker">XIANGQI ARENA · 相弈象棋排位</div>
+        <h3 class="xq-home-title">中国象棋 · 在线匹配对弈 <span class="board-tag" style="color:${myTier.color};font-size:11px;vertical-align:middle;">${myTier.badge} · ${myTier.name}</span></h3>
+        <p class="xq-home-sub">排位赛赢 +25段位/+20积分 · 输也加 +8积分 · 游客也能直接玩</p>
         <div class="xq-tc-row" id="home-xq-tcs">
           <button type="button" class="xq-tc-btn" data-hxq="blitz_5"><strong>5+0</strong><span>闪电战</span></button>
           <button type="button" class="xq-tc-btn active" data-hxq="rapid_10"><strong>10+5</strong><span>快棋</span></button>
@@ -273,7 +285,7 @@ export function renderXiangqiHomeCard({ state, api, esc, navigate }) {
         <button type="button" class="btn btn-primary" id="btn-home-xq-match" style="width:100%;">开始在线匹配</button>
         <div style="display:flex;gap:8px;width:100%;">
           <a href="/xiangqi?mode=ai" data-nav class="btn btn-sm btn-outline" style="flex:1;text-align:center;">人机对弈</a>
-          <a href="/xiangqi?mode=invite" data-nav class="btn btn-sm btn-outline" style="flex:1;text-align:center;">好友邀战</a>
+          <a href="/xiangqi?mode=invite" data-nav class="btn btn-sm btn-outline" style="flex:1;text-align:center;">邀请在线棋友</a>
         </div>
         <div id="home-xq-queue-info" style="font-size:11.5px;color:var(--ink-muted);text-align:center;">正在同步棋室队列...</div>
       </div>
@@ -320,8 +332,11 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
 
   if (window.__wtXqClock) clearInterval(window.__wtXqClock);
 
+  const getCid = () => localStorage.getItem("wt_cid") || "";
+  const myActorKey = () => (state.user ? `u:${state.user.id}` : `g:${getCid()}`);
+
   async function refreshLobby() {
-    try { lobby = await api("/api/xiangqi/lobby"); } catch {}
+    try { lobby = await api(`/api/xiangqi/lobby?cid=${encodeURIComponent(getCid())}`); } catch {}
     if (lobby.myGameId && !pvpGame) {
       try {
         const gRes = await api(`/api/xiangqi/game/${lobby.myGameId}`);
@@ -330,18 +345,18 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     }
   }
 
-  if (reqRoom && state.user) {
+  if (reqRoom) {
     try {
-      const jr = await api(`/api/xiangqi/room/${reqRoom}/join`, { method: "POST" });
+      const jr = await api(`/api/xiangqi/room/${reqRoom}/join`, { method: "POST", body: JSON.stringify({ cid: getCid() }) });
       pvpGame = jr.game;
       mode = "pvp";
     } catch (err) { toast(err.message); }
   }
   await refreshLobby();
 
-  if (autoMatch && state.user && !pvpGame) {
+  if (autoMatch && !pvpGame) {
     try {
-      const mr = await api("/api/xiangqi/match/join", { method: "POST", body: JSON.stringify({ timeControl: autoMatch }) });
+      const mr = await api("/api/xiangqi/match/join", { method: "POST", body: JSON.stringify({ timeControl: autoMatch, cid: getCid() }) });
       if (mr.status === "matched") pvpGame = mr.game;
       else lobby.myQueue = autoMatch;
     } catch (err) { toast(err.message); }
@@ -356,9 +371,10 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
   }
 
   function mySideInPvp() {
-    if (!pvpGame || !state.user) return "";
-    if (pvpGame.red?.userId === state.user.id) return "red";
-    if (pvpGame.black?.userId === state.user.id) return "black";
+    if (!pvpGame) return "";
+    const ak = myActorKey();
+    if (pvpGame.red?.actorKey === ak) return "red";
+    if (pvpGame.black?.actorKey === ak) return "black";
     return "";
   }
 
@@ -414,8 +430,8 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
       <div class="container section-block" id="xiangqi-page-root">
         <div class="white-card" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div>
-            <h1 style="margin:0;font-size:20px;">相弈象棋 · 在线匹配对弈</h1>
-            <div style="font-size:12.5px;color:var(--ink-muted);">天梯积分：<strong>${state.user?.xiangqi_elo || 1200}</strong> · 在线棋桌 ${lobby.activeGamesCount || 0} 桌</div>
+            <h1 style="margin:0;font-size:20px;">相弈象棋 · 排位与在线对弈</h1>
+            <div style="font-size:12.5px;color:var(--ink-muted);">我的段位：<strong style="color:${getXiangqiTier(state.user?.xiangqi_elo || 1200).color};">${getXiangqiTier(state.user?.xiangqi_elo || 1200).badge} · ${getXiangqiTier(state.user?.xiangqi_elo || 1200).name}</strong> (${state.user?.xiangqi_elo || 1200}) · 在线棋桌 ${lobby.activeGamesCount || 0} 桌</div>
           </div>
           <div class="tab-pills">
             <button type="button" class="tab-pill ${mode === "pvp" ? "active" : ""}" data-xqmode="pvp">在线匹配</button>
@@ -449,16 +465,18 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
                 ${lobby.myQueue
                   ? `<button type="button" class="btn btn-outline" id="btn-xq-cancel" style="width:100%;">匹配中 (${esc(lobby.myQueue)}) · 点击取消</button>`
                   : `<button type="button" class="btn btn-primary" id="btn-xq-match" style="width:100%;">开始在线匹配</button>`}
+                <button type="button" class="btn btn-sm btn-outline" id="btn-xq-open-online-inv" style="width:100%;margin-top:8px;">邀请在线人员对弈 (${(lobby.onlineActors || []).length} 人在线)</button>
               </div>
             ` : ""}
 
             ${mode === "invite" && (!pvpGame || pvpGame.status === "waiting_friend") ? `
               <div class="panel" style="margin-bottom:14px;">
-                <h3 style="margin:0 0 8px;font-size:15.5px;">好友邀战房</h3>
+                <h3 style="margin:0 0 8px;font-size:15.5px;">邀请在线棋友 / 好友房</h3>
                 ${pvpGame && pvpGame.status === "waiting_friend"
-                  ? `<p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 10px;">房间已创建！复制下方链接发给好友即可开局：</p>
-                     <button type="button" class="btn btn-primary" id="btn-xq-copy-inv" style="width:100%;">复制邀战链接</button>`
-                  : `<button type="button" class="btn btn-primary" id="btn-xq-create-inv" style="width:100%;">创建好友邀战房</button>`}
+                  ? `<p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 10px;">房间已创建！复制下方链接发给好友，或直接弹窗邀请在线人员：</p>
+                     <button type="button" class="btn btn-primary" id="btn-xq-copy-inv" style="width:100%;margin-bottom:8px;">复制邀战链接</button>`
+                  : `<button type="button" class="btn btn-primary" id="btn-xq-create-inv" style="width:100%;margin-bottom:8px;">创建邀战房</button>`}
+                <button type="button" class="btn btn-sm btn-outline" id="btn-xq-open-online-inv" style="width:100%;">弹窗邀请在线人员 (${(lobby.onlineActors || []).length} 人在线)</button>
               </div>
             ` : ""}
 
@@ -474,6 +492,11 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
               ${mode === "ai" ? `
                 <div style="display:flex;gap:6px;margin-bottom:8px;">
                   ${[[1, "入门"], [2, "进阶"], [3, "高手"]].map(([d, lbl]) => `<button type="button" class="btn btn-sm ${aiDepth === d ? "btn-primary" : "btn-outline"}" data-xqd="${d}">${lbl}</button>`).join("")}
+                </div>
+              ` : ""}
+              ${mode === "pvp" && pvpGame?.status === "finished" && pvpGame?.settlement ? `
+                <div style="padding:8px 10px;border-radius:8px;background:var(--mint-soft);border:1px solid var(--mint);font-size:12px;margin-bottom:8px;color:#1D6E55;">
+                  <strong>排位结算：</strong>胜方排位分 +${pvpGame.settlement.winEloDelta} / 社员积分 +${pvpGame.settlement.winPoints} · 败方排位分 ${pvpGame.settlement.loseEloDelta} / 社员积分 +${pvpGame.settlement.losePoints}
                 </div>
               ` : ""}
               <div class="xq-moves-box">
@@ -495,17 +518,20 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
             ` : ""}
 
             <div class="panel">
-              <h3 style="margin:0 0 8px;font-size:14px;">天梯积分榜</h3>
-              ${(lobby.topPlayers || []).slice(0, 6).map((u, i) => `
+              <h3 style="margin:0 0 8px;font-size:14px;">象棋排位天梯榜</h3>
+              ${(lobby.topPlayers || []).slice(0, 6).map((u, i) => {
+                const t = u.tier || getXiangqiTier(u.xiangqi_elo);
+                return `
                 <div class="mini-rank-row" style="padding:4px 0;">
-                  <div style="display:flex;align-items:center;gap:6px;">
+                  <div style="display:flex;align-items:center;gap:6px;min-width:0;">
                     <span class="rank-num ${i < 3 ? `top${i + 1}` : ""}" style="width:18px;">${i + 1}</span>
                     ${avatarHtml(u, 22)}
-                    <span style="font-size:12.5px;">${esc(u.nickname)}</span>
+                    <span style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(u.nickname)}</span>
+                    <span class="board-tag" style="font-size:10px;color:${t.color};">${esc(t.badge)}</span>
                   </div>
                   <span style="font-family:var(--font-mono);font-size:12px;">${u.xiangqi_elo}</span>
-                </div>
-              `).join("")}
+                </div>`;
+              }).join("")}
             </div>
           </div>
         </div>
@@ -526,8 +552,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     const matchBtn = document.getElementById("btn-xq-match");
     if (matchBtn) {
       matchBtn.onclick = async () => {
-        if (!state.user) return navigate("/login");
-        const res = await api("/api/xiangqi/match/join", { method: "POST", body: JSON.stringify({ timeControl: selectedTc }) });
+        const res = await api("/api/xiangqi/match/join", { method: "POST", body: JSON.stringify({ timeControl: selectedTc, cid: getCid() }) });
         if (res.status === "matched") pvpGame = res.game;
         else lobby.myQueue = selectedTc;
         draw();
@@ -536,7 +561,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     const cancelBtn = document.getElementById("btn-xq-cancel");
     if (cancelBtn) {
       cancelBtn.onclick = async () => {
-        await api("/api/xiangqi/match/cancel", { method: "POST" });
+        await api("/api/xiangqi/match/cancel", { method: "POST", body: JSON.stringify({ cid: getCid() }) });
         lobby.myQueue = "";
         draw();
       };
@@ -544,10 +569,55 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     const crInv = document.getElementById("btn-xq-create-inv");
     if (crInv) {
       crInv.onclick = async () => {
-        if (!state.user) return navigate("/login");
-        const res = await api("/api/xiangqi/room/create", { method: "POST" });
+        const res = await api("/api/xiangqi/room/create", { method: "POST", body: JSON.stringify({ cid: getCid() }) });
         pvpGame = res.game;
         draw();
+      };
+    }
+    const onlineInvBtn = document.getElementById("btn-xq-open-online-inv");
+    if (onlineInvBtn) {
+      onlineInvBtn.onclick = async () => {
+        await refreshLobby();
+        const actors = lobby.onlineActors || [];
+        const modalRoot = document.getElementById("modal-root");
+        modalRoot.innerHTML = `
+          <div class="modal-backdrop" id="xq-inv-bg">
+            <div class="modal-box" style="max-width:440px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 style="margin:0;font-size:16px;">邀请在线人员下象棋 (${actors.length} 人在线)</h3>
+                <button type="button" class="btn btn-sm btn-outline" id="xq-inv-close">✕</button>
+              </div>
+              <div style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+                ${actors.length ? actors.map((a) => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--paper);">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                      ${avatarHtml(a, 32)}
+                      <div style="min-width:0;">
+                        <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(a.nickname)}</div>
+                        <div style="font-size:11px;color:var(--ink-muted);">${a.isGuest ? "未注册访客 · 可直接对战" : `@${esc(a.username)}`}</div>
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" data-send-xqinv="${esc(a.actorKey)}">发起邀战</button>
+                  </div>
+                `).join("") : `<div style="padding:24px;text-align:center;color:var(--ink-muted);font-size:13px;">当前暂无其他在线人员，可复制邀战链接发给好友~</div>`}
+              </div>
+            </div>
+          </div>
+        `;
+        document.getElementById("xq-inv-close").onclick = () => (modalRoot.innerHTML = "");
+        document.getElementById("xq-inv-bg").onclick = (e) => { if (e.target.id === "xq-inv-bg") modalRoot.innerHTML = ""; };
+        modalRoot.querySelectorAll("[data-send-xqinv]").forEach((b) => {
+          b.onclick = async () => {
+            try {
+              const res = await api("/api/xiangqi/invite", { method: "POST", body: JSON.stringify({ targetActorKey: b.dataset.sendXqinv, cid: getCid() }) });
+              pvpGame = res.game;
+              mode = "invite";
+              modalRoot.innerHTML = "";
+              toast("已向对方发送弹窗邀战，等待对方接受...");
+              draw();
+            } catch (err) { toast(err.message); }
+          };
+        });
       };
     }
     const cpInv = document.getElementById("btn-xq-copy-inv");
@@ -588,7 +658,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     if (resignBtn) {
       resignBtn.onclick = async () => {
         if (!confirm("确定认输吗？")) return;
-        const res = await api(`/api/xiangqi/game/${pvpGame.id}/resign`, { method: "POST" });
+        const res = await api(`/api/xiangqi/game/${pvpGame.id}/resign`, { method: "POST", body: JSON.stringify({ cid: getCid() }) });
         pvpGame = res.game;
         draw();
       };
@@ -601,7 +671,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
         const text = inp.value.trim();
         if (!text) return;
         inp.value = "";
-        const res = await api(`/api/xiangqi/game/${pvpGame.id}/chat`, { method: "POST", body: JSON.stringify({ text }) });
+        const res = await api(`/api/xiangqi/game/${pvpGame.id}/chat`, { method: "POST", body: JSON.stringify({ text, cid: getCid() }) });
         pvpGame = res.game;
         draw();
       };
@@ -635,12 +705,30 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
             aiHistory.push(cloneBoard(board));
             aiBoard = nb;
             aiMoves.push({ side: "red", fromR: fr, fromC: fc, toR: r, toC: c, notation });
-            if (checkmate) { aiStatus = "finished"; aiWinner = "red"; draw(); return; }
+            if (checkmate) {
+              aiStatus = "finished";
+              aiWinner = "red";
+              api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "win", depth: aiDepth }) }).then((r) => {
+                if (r?.ok && !r.isGuest && state.user) {
+                  state.user.points = r.newPoints;
+                  state.user.xiangqi_elo = r.newElo;
+                  toast(`胜利！社员积分 +${r.pointsDelta}，排位分 +${r.eloDelta}`);
+                }
+              }).catch(() => {});
+              draw();
+              return;
+            }
             aiTurn = "black";
             draw();
             setTimeout(() => {
               const aiM = pickAiMove(aiBoard, "black", aiDepth);
-              if (!aiM) { aiStatus = "finished"; aiWinner = "red"; draw(); return; }
+              if (!aiM) {
+                aiStatus = "finished";
+                aiWinner = "red";
+                api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "win", depth: aiDepth }) }).catch(() => {});
+                draw();
+                return;
+              }
               const aiNot = formatNotation(aiBoard, aiM.fromR, aiM.fromC, aiM.toR, aiM.toC);
               aiHistory.push(cloneBoard(aiBoard));
               const nb2 = cloneBoard(aiBoard);
@@ -648,14 +736,23 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
               nb2[aiM.fromR][aiM.fromC] = "";
               aiBoard = nb2;
               aiMoves.push({ side: "black", fromR: aiM.fromR, fromC: aiM.fromC, toR: aiM.toR, toC: aiM.toC, notation: aiNot });
-              if (!hasAnyLegalMove(aiBoard, "red")) { aiStatus = "finished"; aiWinner = "black"; }
-              else aiTurn = "red";
+              if (!hasAnyLegalMove(aiBoard, "red")) {
+                aiStatus = "finished";
+                aiWinner = "black";
+                api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "lose", depth: aiDepth }) }).then((r) => {
+                  if (r?.ok && !r.isGuest && state.user) {
+                    state.user.points = r.newPoints;
+                    state.user.xiangqi_elo = r.newElo;
+                    toast(`虽败犹荣！社员积分 +${r.pointsDelta}`);
+                  }
+                }).catch(() => {});
+              } else aiTurn = "red";
               draw();
             }, 220);
           } else {
             const res = await api(`/api/xiangqi/game/${pvpGame.id}/move`, {
               method: "POST",
-              body: JSON.stringify({ fromR: fr, fromC: fc, toR: r, toC: c, notation, nextBoard: nb, inCheck, checkmate }),
+              body: JSON.stringify({ fromR: fr, fromC: fc, toR: r, toC: c, notation, nextBoard: nb, inCheck, checkmate, cid: getCid() }),
             });
             pvpGame = res.game;
             draw();

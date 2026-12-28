@@ -87,7 +87,7 @@ const MIME = {
   ".ogg": "video/ogg",
 };
 
-const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, nudge_emoji, nudge_action, last_login_at, created_at`;
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, COALESCE(xiangqi_elo, 1200) AS xiangqi_elo, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, nudge_emoji, nudge_action, last_login_at, created_at`;
 
 function isVipUser(u) {
   const today = new Date().toISOString().slice(0, 10);
@@ -297,7 +297,7 @@ function getSessionUser(req) {
               u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
               u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points,
               u.charm, u.profile_views, u.gender, u.birthday, u.guild_name, u.partner_name,
-              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_status_desc, u.vrc_current_world, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.nudge_emoji, u.nudge_action, u.last_login_at, u.created_at
+              u.playtime_seconds, u.wins_count, u.matches_count, COALESCE(u.xiangqi_elo, 1200) AS xiangqi_elo, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_status_desc, u.vrc_current_world, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.nudge_emoji, u.nudge_action, u.last_login_at, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`
@@ -669,8 +669,53 @@ function fulfillOrderFromAfdian(afdianOrder) {
 
     if (pathname === "/api/events/stream" && method === "GET") {
       res._needsCloudSync = false;
+function getXiangqiActor(req, body = {}) {
+  const user = getSessionUser(req);
+  if (user) {
+    return {
+      actorKey: `u:${user.id}`,
+      userId: user.id,
+      isGuest: false,
+      username: user.username,
+      nickname: user.nickname,
+      avatar_url: user.avatar_url,
+      avatar_frame: user.avatar_frame,
+      elo: user.xiangqi_elo || 1200,
+    };
+  }
+  const rawCid = String(body.cid || req.headers["x-wt-cid"] || "").trim() || `anon_${crypto.randomBytes(3).toString("hex")}`;
+  const cid = rawCid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32) || "guest";
+  return {
+    actorKey: `g:${cid}`,
+    userId: 0,
+    cid,
+    isGuest: true,
+    username: "",
+    nickname: `访客棋友 #${cid.slice(-4).toUpperCase()}`,
+    avatar_url: "/assets/kawaii/roles/role_1.png",
+    avatar_frame: "",
+    elo: 1200,
+  };
+}
+
+function sendEventToActorKeys(actorKeys, eventName, payload) {
+  const keySet = new Set((actorKeys || []).filter(Boolean));
+  if (keySet.size === 0) return;
+  const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sseClients) {
+    const cKey = client.userId ? `u:${client.userId}` : (client.cid ? `g:${client.cid}` : "");
+    if (!cKey || !keySet.has(cKey)) continue;
+    try {
+      client.res.write(frame);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
       const sseUser = getSessionUser(req);
-      const client = { res, userId: sseUser ? Number(sseUser.id) : 0 };
+      const sseCid = String(urlObj.searchParams.get("cid") || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+      const client = { res, userId: sseUser ? Number(sseUser.id) : 0, cid: sseCid };
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
@@ -3244,32 +3289,72 @@ function evaluateUserTasks(user) {
       return { ...g, redMs, blackMs };
     }
 
+    function getXiangqiTier(elo = 1200) {
+      const e = Number(elo || 1200);
+      if (e >= 1800) return { name: "特级大师", badge: "王者", color: "#B91C1C" };
+      if (e >= 1600) return { name: "地方大师", badge: "钻石", color: "#1D4ED8" };
+      if (e >= 1400) return { name: "业余六段", badge: "铂金", color: "#0F766E" };
+      if (e >= 1250) return { name: "业余三段", badge: "黄金", color: "#B45309" };
+      if (e >= 1100) return { name: "业余一级", badge: "白银", color: "#475569" };
+      return { name: "初学九级", badge: "青铜", color: "#92400E" };
+    }
+
     function finishXiangqiGame(g, winnerSide, reason) {
       if (g.status === "finished") return;
       g.status = "finished";
       g.winner = winnerSide;
       g.reason = reason;
-      if (g.red?.userId && g.black?.userId && g.red.userId !== g.black.userId) {
-        const winUid = winnerSide === "red" ? g.red.userId : g.black.userId;
-        const loseUid = winnerSide === "red" ? g.black.userId : g.red.userId;
-        db.prepare("UPDATE users SET xiangqi_elo = COALESCE(xiangqi_elo, 1200) + 16, wins_count = wins_count + 1, matches_count = matches_count + 1 WHERE id = ?").run(winUid);
-        db.prepare("UPDATE users SET xiangqi_elo = MAX(800, COALESCE(xiangqi_elo, 1200) - 16), matches_count = matches_count + 1 WHERE id = ?").run(loseUid);
+      const winActor = winnerSide === "red" ? g.red : g.black;
+      const loseActor = winnerSide === "red" ? g.black : g.red;
+      let redNewElo = g.red?.elo || 1200;
+      let blackNewElo = g.black?.elo || 1200;
+      let redPointsDelta = 0;
+      let blackPointsDelta = 0;
+
+      if (winActor?.userId && loseActor?.userId && winActor.userId !== loseActor.userId) {
+        db.prepare("UPDATE users SET xiangqi_elo = COALESCE(xiangqi_elo, 1200) + 25, wins_count = wins_count + 1, matches_count = matches_count + 1 WHERE id = ?").run(winActor.userId);
+        db.prepare("UPDATE users SET xiangqi_elo = MAX(800, COALESCE(xiangqi_elo, 1200) - 15), matches_count = matches_count + 1 WHERE id = ?").run(loseActor.userId);
+        addPointsCapped(winActor.userId, 20);
+        addPointsCapped(loseActor.userId, 8);
+        const wRow = db.prepare("SELECT COALESCE(xiangqi_elo, 1200) AS e FROM users WHERE id = ?").get(winActor.userId);
+        const lRow = db.prepare("SELECT COALESCE(xiangqi_elo, 1200) AS e FROM users WHERE id = ?").get(loseActor.userId);
+        db.prepare("INSERT INTO game_play_sessions (user_id, game_id, game_title, duration_sec, score, result, detail_text) VALUES (?, 'xiangqi', '相弈象棋排位', 120, ?, 'win', ?)").run(winActor.userId, wRow?.e || 1225, reason);
+        db.prepare("INSERT INTO game_play_sessions (user_id, game_id, game_title, duration_sec, score, result, detail_text) VALUES (?, 'xiangqi', '相弈象棋排位', 120, ?, 'lose', ?)").run(loseActor.userId, lRow?.e || 1185, reason);
+        if (winnerSide === "red") {
+          redNewElo = wRow?.e || redNewElo + 25;
+          blackNewElo = lRow?.e || Math.max(800, blackNewElo - 15);
+          redPointsDelta = 20; blackPointsDelta = 8;
+        } else {
+          blackNewElo = wRow?.e || blackNewElo + 25;
+          redNewElo = lRow?.e || Math.max(800, redNewElo - 15);
+          blackPointsDelta = 20; redPointsDelta = 8;
+        }
       }
+      g.settlement = { winnerSide, reason, winEloDelta: 25, loseEloDelta: -15, winPoints: 20, losePoints: 8, redNewElo, blackNewElo, redPointsDelta, blackPointsDelta };
     }
 
     if (pathname === "/api/xiangqi/lobby" && method === "GET") {
-      const user = getSessionUser(req);
+      const actor = getXiangqiActor(req, { cid: urlObj.searchParams.get("cid") || "" });
       let myQueue = "";
-      if (user) {
-        for (const [tc, q] of xiangqiQueues.entries()) {
-          if (q.some((x) => x.userId === user.id)) myQueue = tc;
-        }
+      for (const [tc, q] of xiangqiQueues.entries()) {
+        if (q.some((x) => x.actorKey === actor.actorKey)) myQueue = tc;
       }
-      const myGid = user ? (userXiangqiGame.get(user.id) || "") : "";
+      const myGid = userXiangqiGame.get(actor.actorKey) || "";
       const activeGame = myGid && xiangqiGames.has(myGid) && xiangqiGames.get(myGid).status !== "finished" ? myGid : "";
       const topPlayers = db.prepare(
         "SELECT username, nickname, avatar_url, avatar_frame, COALESCE(xiangqi_elo, 1200) AS xiangqi_elo FROM users WHERE status = 'active' ORDER BY xiangqi_elo DESC, id ASC LIMIT 10"
-      ).all();
+      ).all().map((u) => ({ ...u, tier: getXiangqiTier(u.xiangqi_elo) }));
+      pruneOnlineSessions();
+      const onlineActors = [];
+      for (const [k, v] of onlineSessions.entries()) {
+        if (k === actor.actorKey) continue;
+        if (v.userId) {
+          onlineActors.push({ actorKey: k, isGuest: false, username: v.username, nickname: v.nickname, avatar_url: v.avatar_url });
+        } else {
+          const shortId = k.replace(/^g:/, "").slice(-4).toUpperCase();
+          onlineActors.push({ actorKey: k, isGuest: true, username: "", nickname: `访客棋友 #${shortId}`, avatar_url: "/assets/kawaii/roles/role_1.png" });
+        }
+      }
       return sendJson(res, 200, {
         ok: true,
         queues: {
@@ -3280,34 +3365,50 @@ function evaluateUserTasks(user) {
         activeGamesCount: [...xiangqiGames.values()].filter((g) => g.status === "playing").length,
         myGameId: activeGame,
         myQueue,
+        myElo: actor.elo || 1200,
+        myTier: getXiangqiTier(actor.elo || 1200),
         topPlayers,
+        onlineActors: onlineActors.slice(0, 30),
       });
     }
 
-    if (pathname === "/api/xiangqi/match/join" && method === "POST") {
+    if (pathname === "/api/xiangqi/ai-finish" && method === "POST") {
       const user = getSessionUser(req);
-      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      if (!user) return sendJson(res, 200, { ok: true, isGuest: true, pointsDelta: 0, eloDelta: 0 });
       const body = await readBody(req);
+      const isWin = body.result === "win";
+      const depth = Number(body.depth || 2);
+      const pointsDelta = isWin ? 15 : 6;
+      const eloDelta = isWin ? (depth >= 2 ? 12 : 6) : -5;
+      if (isWin) {
+        db.prepare("UPDATE users SET xiangqi_elo = COALESCE(xiangqi_elo, 1200) + ?, wins_count = wins_count + 1, matches_count = matches_count + 1 WHERE id = ?").run(eloDelta, user.id);
+      } else {
+        db.prepare("UPDATE users SET xiangqi_elo = MAX(800, COALESCE(xiangqi_elo, 1200) - 5), matches_count = matches_count + 1 WHERE id = ?").run(user.id);
+      }
+      const ptsRes = addPointsCapped(user.id, pointsDelta);
+      const row = db.prepare("SELECT COALESCE(xiangqi_elo, 1200) AS e FROM users WHERE id = ?").get(user.id);
+      const newElo = row?.e || 1200;
+      db.prepare("INSERT INTO game_play_sessions (user_id, game_id, game_title, duration_sec, score, result, detail_text) VALUES (?, 'xiangqi', '相弈象棋人机', 90, ?, ?, ?)").run(
+        user.id, newElo, isWin ? "win" : "lose", `AI难度${depth}`
+      );
+      return sendJson(res, 200, { ok: true, pointsDelta, eloDelta, newElo, newPoints: ptsRes.points, tier: getXiangqiTier(newElo) });
+    }
+
+    if (pathname === "/api/xiangqi/match/join" && method === "POST") {
+      const body = await readBody(req);
+      const actor = getXiangqiActor(req, body);
       const tc = ["blitz_5", "rapid_10", "classic_20"].includes(body.timeControl) ? body.timeControl : "rapid_10";
       const tcMap = { blitz_5: [300, 0], rapid_10: [600, 5], classic_20: [1200, 0] };
       const [baseSec, incSec] = tcMap[tc];
 
       for (const q of xiangqiQueues.values()) {
         for (let i = q.length - 1; i >= 0; i--) {
-          if (q[i].userId === user.id) q.splice(i, 1);
+          if (q[i].actorKey === actor.actorKey) q.splice(i, 1);
         }
       }
       const q = xiangqiQueues.get(tc);
-      const peerIdx = q.findIndex((x) => x.userId !== user.id);
-      const meObj = {
-        userId: user.id,
-        username: user.username,
-        nickname: user.nickname,
-        avatar_url: user.avatar_url,
-        avatar_frame: user.avatar_frame,
-        elo: user.xiangqi_elo || 1200,
-        joinedAt: Date.now(),
-      };
+      const peerIdx = q.findIndex((x) => x.actorKey !== actor.actorKey);
+      const meObj = { ...actor, joinedAt: Date.now() };
       if (peerIdx >= 0) {
         const peer = q.splice(peerIdx, 1)[0];
         const gameId = `xq_${crypto.randomBytes(4).toString("hex")}`;
@@ -3332,9 +3433,9 @@ function evaluateUserTasks(user) {
           createdAt: Date.now(),
         };
         xiangqiGames.set(gameId, game);
-        userXiangqiGame.set(peer.userId, gameId);
-        userXiangqiGame.set(user.id, gameId);
-        sendEventToUsers([peer.userId, user.id], "xiangqi_matched", { game: sanitizeXiangqiGame(game) });
+        userXiangqiGame.set(peer.actorKey, gameId);
+        userXiangqiGame.set(actor.actorKey, gameId);
+        sendEventToActorKeys([peer.actorKey, actor.actorKey], "xiangqi_matched", { game: sanitizeXiangqiGame(game) });
         return sendJson(res, 200, { status: "matched", game: sanitizeXiangqiGame(game) });
       }
       q.push(meObj);
@@ -3342,26 +3443,28 @@ function evaluateUserTasks(user) {
     }
 
     if (pathname === "/api/xiangqi/match/cancel" && method === "POST") {
-      const user = getSessionUser(req);
-      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const actor = getXiangqiActor(req, body);
       for (const q of xiangqiQueues.values()) {
         for (let i = q.length - 1; i >= 0; i--) {
-          if (q[i].userId === user.id) q.splice(i, 1);
+          if (q[i].actorKey === actor.actorKey) q.splice(i, 1);
         }
       }
       return sendJson(res, 200, { ok: true });
     }
 
-    if (pathname === "/api/xiangqi/room/create" && method === "POST") {
-      const user = getSessionUser(req);
-      if (!user) return sendJson(res, 401, { error: "请先登录" });
+    if (pathname === "/api/xiangqi/invite" && method === "POST") {
+      const body = await readBody(req);
+      const actor = getXiangqiActor(req, body);
+      const targetKey = String(body.targetActorKey || "").trim();
+      if (!targetKey || targetKey === actor.actorKey) return sendJson(res, 400, { error: "请选择有效的在线棋友" });
       const gameId = `xq_${crypto.randomBytes(4).toString("hex")}`;
       const game = {
         id: gameId,
         timeControl: "rapid_10",
         baseSec: 600,
         incSec: 5,
-        red: { userId: user.id, username: user.username, nickname: user.nickname, avatar_url: user.avatar_url, avatar_frame: user.avatar_frame, elo: user.xiangqi_elo || 1200 },
+        red: actor,
         black: null,
         board: createInitialXiangqiBoard(),
         turn: "red",
@@ -3376,23 +3479,57 @@ function evaluateUserTasks(user) {
         createdAt: Date.now(),
       };
       xiangqiGames.set(gameId, game);
-      userXiangqiGame.set(user.id, gameId);
+      userXiangqiGame.set(actor.actorKey, gameId);
+      sendEventToActorKeys([targetKey], "xiangqi_invite", {
+        gameId,
+        fromNickname: actor.nickname,
+        fromAvatar: actor.avatar_url,
+        fromElo: actor.elo,
+      });
+      return sendJson(res, 201, { ok: true, game: sanitizeXiangqiGame(game) });
+    }
+
+    if (pathname === "/api/xiangqi/room/create" && method === "POST") {
+      const body = await readBody(req);
+      const actor = getXiangqiActor(req, body);
+      const gameId = `xq_${crypto.randomBytes(4).toString("hex")}`;
+      const game = {
+        id: gameId,
+        timeControl: "rapid_10",
+        baseSec: 600,
+        incSec: 5,
+        red: actor,
+        black: null,
+        board: createInitialXiangqiBoard(),
+        turn: "red",
+        moves: [],
+        redMs: 600000,
+        blackMs: 600000,
+        lastMoveAt: 0,
+        status: "waiting_friend",
+        winner: "",
+        reason: "",
+        chat: [],
+        createdAt: Date.now(),
+      };
+      xiangqiGames.set(gameId, game);
+      userXiangqiGame.set(actor.actorKey, gameId);
       return sendJson(res, 201, { game: sanitizeXiangqiGame(game) });
     }
 
     const xqJoinMatch = pathname.match(/^\/api\/xiangqi\/room\/([^/]+)\/join$/);
     if (xqJoinMatch && method === "POST") {
-      const user = getSessionUser(req);
-      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const actor = getXiangqiActor(req, body);
       const g = xiangqiGames.get(xqJoinMatch[1]);
       if (!g) return sendJson(res, 404, { error: "棋局不存在" });
       if (g.status !== "waiting_friend" || g.black) return sendJson(res, 409, { error: "该棋局已满员或已开始" });
-      if (g.red.userId === user.id) return sendJson(res, 200, { game: sanitizeXiangqiGame(g) });
-      g.black = { userId: user.id, username: user.username, nickname: user.nickname, avatar_url: user.avatar_url, avatar_frame: user.avatar_frame, elo: user.xiangqi_elo || 1200 };
+      if (g.red.actorKey === actor.actorKey) return sendJson(res, 200, { game: sanitizeXiangqiGame(g) });
+      g.black = actor;
       g.status = "playing";
       g.lastMoveAt = Date.now();
-      userXiangqiGame.set(user.id, g.id);
-      sendEventToUsers([g.red.userId, g.black.userId], "xiangqi_matched", { game: sanitizeXiangqiGame(g) });
+      userXiangqiGame.set(actor.actorKey, g.id);
+      sendEventToActorKeys([g.red.actorKey, g.black.actorKey], "xiangqi_matched", { game: sanitizeXiangqiGame(g) });
       return sendJson(res, 200, { game: sanitizeXiangqiGame(g) });
     }
 
@@ -3405,13 +3542,12 @@ function evaluateUserTasks(user) {
 
     const xqMoveMatch = pathname.match(/^\/api\/xiangqi\/game\/([^/]+)\/move$/);
     if (xqMoveMatch && method === "POST") {
-      const user = getSessionUser(req);
-      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const actor = getXiangqiActor(req, body);
       const g = xiangqiGames.get(xqMoveMatch[1]);
       if (!g || g.status !== "playing") return sendJson(res, 404, { error: "棋局未在进行中" });
-      const mySide = g.red?.userId === user.id ? "red" : g.black?.userId === user.id ? "black" : "";
+      const mySide = g.red?.actorKey === actor.actorKey ? "red" : g.black?.actorKey === actor.actorKey ? "black" : "";
       if (!mySide || mySide !== g.turn) return sendJson(res, 403, { error: "当前不是你的回合" });
-      const body = await readBody(req);
       if (!Array.isArray(body.nextBoard) || body.nextBoard.length !== 10) return sendJson(res, 400, { error: "棋盘数据无效" });
       const now = Date.now();
       const elapsed = g.lastMoveAt ? now - g.lastMoveAt : 0;
@@ -3436,37 +3572,36 @@ function evaluateUserTasks(user) {
         finishXiangqiGame(g, mySide, "绝杀");
       }
       const snap = sanitizeXiangqiGame(g);
-      sendEventToUsers([g.red?.userId, g.black?.userId].filter(Boolean), "xiangqi_update", { game: snap });
+      sendEventToActorKeys([g.red?.actorKey, g.black?.actorKey].filter(Boolean), "xiangqi_update", { game: snap });
       return sendJson(res, 200, { game: snap });
     }
 
     const xqResignMatch = pathname.match(/^\/api\/xiangqi\/game\/([^/]+)\/resign$/);
     if (xqResignMatch && method === "POST") {
-      const user = getSessionUser(req);
-      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const actor = getXiangqiActor(req, body);
       const g = xiangqiGames.get(xqResignMatch[1]);
       if (!g || g.status !== "playing") return sendJson(res, 404, { error: "棋局未在进行中" });
-      const mySide = g.red?.userId === user.id ? "red" : g.black?.userId === user.id ? "black" : "";
+      const mySide = g.red?.actorKey === actor.actorKey ? "red" : g.black?.actorKey === actor.actorKey ? "black" : "";
       if (!mySide) return sendJson(res, 403, { error: "你不是该局棋手" });
       finishXiangqiGame(g, mySide === "red" ? "black" : "red", "认输");
       const snap = sanitizeXiangqiGame(g);
-      sendEventToUsers([g.red?.userId, g.black?.userId].filter(Boolean), "xiangqi_update", { game: snap });
+      sendEventToActorKeys([g.red?.actorKey, g.black?.actorKey].filter(Boolean), "xiangqi_update", { game: snap });
       return sendJson(res, 200, { game: snap });
     }
 
     const xqChatMatch = pathname.match(/^\/api\/xiangqi\/game\/([^/]+)\/chat$/);
     if (xqChatMatch && method === "POST") {
-      const user = getSessionUser(req);
-      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const actor = getXiangqiActor(req, body);
       const g = xiangqiGames.get(xqChatMatch[1]);
       if (!g) return sendJson(res, 404, { error: "棋局不存在" });
-      const body = await readBody(req);
       const text = String(body.text || "").trim().slice(0, 120);
       if (!text) return sendJson(res, 400, { error: "消息不能为空" });
-      g.chat.push({ sender: user.nickname, text, ts: new Date().toISOString().slice(11, 16) });
+      g.chat.push({ sender: actor.nickname, text, ts: new Date().toISOString().slice(11, 16) });
       if (g.chat.length > 50) g.chat.shift();
       const snap = sanitizeXiangqiGame(g);
-      sendEventToUsers([g.red?.userId, g.black?.userId].filter(Boolean), "xiangqi_update", { game: snap });
+      sendEventToActorKeys([g.red?.actorKey, g.black?.actorKey].filter(Boolean), "xiangqi_update", { game: snap });
       return sendJson(res, 200, { game: snap });
     }
 
