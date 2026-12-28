@@ -3552,61 +3552,88 @@ async function renderRankingsPage() {
       playtime: { title: "游玩时长榜", list: data.playtimeBoard || [], unit: (u) => formatPlaytime(u.playtime_seconds) },
       charm: { title: "魅力人气榜", list: data.charmBoard || [], unit: (u) => `${u.charm || 0} 魅力` },
       activity: { title: "印记活跃榜", list: data.activityBoard || [], unit: (u) => `${u.posts_count || 0} 帖 · ${u.footprints_count || 0} 印迹` },
+      xiangqi: { title: "象棋排位榜", list: data.xiangqiBoard || [], unit: (u) => `ELO ${u.xiangqi_elo ?? 1200}` },
     };
 
-    const cur = boards[activeTab];
+    const cur = boards[activeTab] || boards.points;
     const filteredScores = scoreGameFilter
       ? (data.scoreBoards || []).filter((s) => s.game_id === scoreGameFilter)
       : (data.scoreBoards || []);
+
+    const renderShowcaseCard = (u, idx) => {
+      const rank = idx + 1;
+      const coverSrc = u.swipe_cover_url || u.banner_url || "";
+      const tagline = (u.swipe_headline || u.signature || "").trim() || "这个人很神秘，还没有写一句话简介~";
+      const bio = (u.bio || "").trim() || "暂无详细简介，点击头像或「看名片」了解更多动态与资料。";
+      const rawTags = [
+        u.swipe_mbti ? `MBTI · ${u.swipe_mbti}` : "",
+        u.swipe_looking_for ? u.swipe_looking_for : "",
+        u.vrc_name ? `VRC: ${u.vrc_name}` : "",
+        ...(String(u.favorite_tags || "").split(/[,，/\s]+/).filter(Boolean).slice(0, 3)),
+      ].filter(Boolean).slice(0, 4);
+
+      return `
+        <article class="erp-rank-card ${rank <= 3 ? `top-${rank}` : ""}">
+          <div class="erp-rank-cover" data-open-user="${esc(u.username)}">
+            ${
+              coverSrc
+                ? `<img src="${esc(coverSrc)}" alt="${esc(u.nickname || u.username)}" loading="lazy" />`
+                : `<div class="erp-rank-cover-fallback">${svgIcon("image", 24)}<span>暂无主页大图</span></div>`
+            }
+            <span class="erp-rank-badge ${rank <= 3 ? `rank-${rank}` : ""}">#${rank}</span>
+            <span class="erp-rank-metric">${esc(cur.unit(u))}</span>
+            ${u.is_online ? `<span class="erp-rank-online">在线</span>` : ""}
+          </div>
+          <div class="erp-rank-body">
+            <div class="erp-rank-head">
+              <div data-open-user="${esc(u.username)}" style="cursor:pointer;">${avatarHtml(u, 44)}</div>
+              <div class="erp-rank-head-info">
+                <div class="erp-rank-name">
+                  <span data-open-user="${esc(u.username)}" style="cursor:pointer;">${esc(u.nickname || u.username)}</span>
+                  ${u.equipped_title ? `<span class="title-chip">${esc(u.equipped_title)}</span>` : ""}
+                </div>
+                <div style="font-size:12px;color:var(--ink-soft);">@${esc(u.username)}${u.guild_name ? ` · ${esc(u.guild_name)}` : ""}</div>
+              </div>
+            </div>
+            <div class="erp-rank-tagline" title="${esc(tagline)}">${esc(tagline)}</div>
+            <div class="erp-rank-bio" title="${esc(bio)}">${esc(bio)}</div>
+            ${rawTags.length ? `<div class="erp-rank-tags">${rawTags.map((t) => `<span class="erp-rank-tag">${esc(t)}</span>`).join("")}</div>` : ""}
+            <div class="erp-rank-foot">
+              <span class="erp-rank-stats">粉丝 ${u.followers_count || 0} · 帖子 ${u.posts_count || 0} · 印迹 ${u.footprints_count || 0}</span>
+              <div class="erp-rank-actions">
+                <button class="btn small ghost" data-open-user="${esc(u.username)}">看名片</button>
+                <button class="btn small" data-dm-user="${esc(u.username)}">私信</button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    };
 
     document.getElementById("main-content").innerHTML = `
       <div class="container section-block">
         <div class="panel" style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div>
-            <h1 style="margin:0;font-size:20px;display:flex;align-items:center;gap:8px;">${svgIcon("trophy", 20)} 社区排行榜与荣誉殿堂</h1>
+            <h1 style="margin:0;font-size:20px;display:flex;align-items:center;gap:8px;">${svgIcon("trophy", 20)} 社区排行榜 · 成员主页展示墙</h1>
             ${data.myRanks
-              ? `<p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">我的当前排名：积分榜 #${data.myRanks.points} · 时长榜 #${data.myRanks.playtime} · 魅力榜 #${data.myRanks.charm}</p>`
-              : `<p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">点击任意社员可查看其个人档案、VRC 名片、游玩时长与空间留言</p>`}
+              ? `<p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">我的当前排名：积分榜 #${data.myRanks.points} · 时长榜 #${data.myRanks.playtime} · 魅力榜 #${data.myRanks.charm} · 象棋榜 #${data.myRanks.xiangqi || "-"}</p>`
+              : `<p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">展示成员主页大图、一句话简介与详细资料，点击卡片可查看完整名片或发起私信</p>`}
           </div>
           <div class="tab-pills">
             <button class="tab-pill ${activeTab === "points" ? "active" : ""}" data-rtab="points">积分总榜</button>
             <button class="tab-pill ${activeTab === "playtime" ? "active" : ""}" data-rtab="playtime">游玩时长榜</button>
             <button class="tab-pill ${activeTab === "charm" ? "active" : ""}" data-rtab="charm">魅力人气榜</button>
-            <button class="tab-pill ${activeTab === "scores" ? "active" : ""}" data-rtab="scores">游戏高分榜</button>
             <button class="tab-pill ${activeTab === "activity" ? "active" : ""}" data-rtab="activity">印记活跃榜</button>
+            <button class="tab-pill ${activeTab === "xiangqi" ? "active" : ""}" data-rtab="xiangqi">象棋排位榜</button>
+            <button class="tab-pill ${activeTab === "scores" ? "active" : ""}" data-rtab="scores">游戏高分榜</button>
           </div>
         </div>
 
         ${
           activeTab !== "scores"
             ? `
-          <div class="podium-grid">
-            ${cur.list.slice(0, 3).map((u, idx) => `
-              <div class="podium-card podium-${idx + 1}" data-open-user="${esc(u.username)}">
-                <div style="font-family:var(--font-mono);font-weight:800;font-size:13px;color:var(--ink-muted);margin-bottom:8px;">NO.${idx + 1}</div>
-                ${avatarHtml(u, 56)}
-                <div style="font-weight:700;font-size:15px;margin-top:8px;">${esc(u.nickname)}</div>
-                <div style="margin:4px 0;"><span class="title-chip">${esc(u.equipped_title || "社员")}</span></div>
-                <div style="font-family:var(--font-mono);font-weight:800;color:var(--accent);font-size:16px;margin-top:6px;">${cur.unit(u)}</div>
-              </div>`).join("")}
-          </div>
-          <div class="panel">
-            <table class="rank-table">
-              <thead><tr><th>排名</th><th>社员</th><th>社团 / 称号</th><th>场次与胜率</th><th style="text-align:right;">${cur.title}</th></tr></thead>
-              <tbody>
-                ${cur.list.map((u, idx) => {
-                  const wr = u.matches_count > 0 ? Math.round((u.wins_count / u.matches_count) * 100) : 0;
-                  return `
-                  <tr style="cursor:pointer;" data-open-user="${esc(u.username)}">
-                    <td class="rank-num ${idx < 3 ? `top${idx + 1}` : ""}">#${idx + 1}</td>
-                    <td><div style="display:flex;align-items:center;gap:8px;">${avatarHtml(u, 30)} <strong>${esc(u.nickname)}</strong></div></td>
-                    <td><span style="color:var(--ink-soft);font-size:12.5px;">${esc(u.guild_name || "梧桐游研社")}</span> · <span class="title-chip">${esc(u.equipped_title || "社员")}</span></td>
-                    <td style="font-family:var(--font-mono);font-size:12.5px;color:var(--ink-soft);">${u.matches_count || 0} 局 · ${wr}%</td>
-                    <td style="text-align:right;font-family:var(--font-mono);font-weight:700;color:var(--accent);">${cur.unit(u)}</td>
-                  </tr>`;
-                }).join("")}
-              </tbody>
-            </table>
+          <div class="erp-rank-grid">
+            ${(cur.list || []).map((u, idx) => renderShowcaseCard(u, idx)).join("") || `<div class="empty-box">暂无上榜成员</div>`}
           </div>`
             : `
           <div class="panel">
@@ -3633,6 +3660,7 @@ async function renderRankingsPage() {
     `;
 
     document.querySelectorAll("[data-rtab]").forEach((b) => (b.onclick = () => { activeTab = b.dataset.rtab; draw(); }));
+    document.querySelectorAll("[data-dm-user]").forEach((b) => (b.onclick = () => navigate(`/messages/${encodeURIComponent(b.dataset.dmUser)}`)));
     document.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = () => { scoreGameFilter = b.dataset.sg; draw(); }));
     document.querySelectorAll("[data-open-user]").forEach((el) => (el.onclick = () => navigate(`/user/${el.dataset.openUser}`)));
   }

@@ -2595,13 +2595,19 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
 
     if (pathname === "/api/rankings" && method === "GET") {
       const baseCols = `u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title,
+                        u.banner_url, u.swipe_cover_url, u.swipe_headline, u.signature, u.bio,
+                        u.favorite_tags, u.swipe_looking_for, u.swipe_mbti, u.swipe_active_time,
+                        u.vrc_name, u.vrc_rank, u.xiangqi_elo,
                         u.points, u.playtime_seconds, u.charm, u.wins_count, u.matches_count, u.badges_json, u.guild_name,
                         (SELECT COUNT(*) FROM forum_posts p WHERE p.author_id = u.id) AS posts_count,
-                        (SELECT COUNT(*) FROM footprints f WHERE f.user_id = u.id) AS footprints_count`;
-      const pointsBoard = db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.points DESC LIMIT 20`).all();
-      const playtimeBoard = db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.playtime_seconds DESC LIMIT 20`).all();
-      const charmBoard = db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.charm DESC, u.profile_views DESC LIMIT 20`).all();
-      const activityBoard = db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY (posts_count * 5 + footprints_count * 3 + points / 20) DESC LIMIT 20`).all();
+                        (SELECT COUNT(*) FROM footprints f WHERE f.user_id = u.id) AS footprints_count,
+                        (SELECT COUNT(*) FROM user_follows uf WHERE uf.target_user_id = u.id) AS followers_count`;
+      const attachOnline = (rows) => rows.map((u) => ({ ...u, is_online: isUserOnline(u.id) }));
+      const pointsBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.points DESC LIMIT 20`).all());
+      const playtimeBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.playtime_seconds DESC LIMIT 20`).all());
+      const charmBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY u.charm DESC, u.profile_views DESC LIMIT 20`).all());
+      const activityBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY (posts_count * 5 + footprints_count * 3 + points / 20) DESC LIMIT 20`).all());
+      const xiangqiBoard = attachOnline(db.prepare(`SELECT ${baseCols} FROM users u WHERE u.status = 'active' ORDER BY COALESCE(u.xiangqi_elo, 1200) DESC, u.wins_count DESC LIMIT 20`).all());
       const scoreBoards = db.prepare(
         `SELECT s.*, u.username, u.avatar_url, u.avatar_frame
          FROM game_scores s LEFT JOIN users u ON u.id = s.user_id
@@ -2613,9 +2619,10 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
             points: 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND points > ?").get(me.points).c,
             playtime: 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND playtime_seconds > ?").get(me.playtime_seconds || 0).c,
             charm: 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND charm > ?").get(me.charm || 0).c,
+            xiangqi: 1 + db.prepare("SELECT COUNT(*) AS c FROM users WHERE status = 'active' AND COALESCE(xiangqi_elo, 1200) > ?").get(me.xiangqi_elo ?? 1200).c,
           }
         : null;
-      return sendJson(res, 200, { pointsBoard, playtimeBoard, charmBoard, activityBoard, scoreBoards, myRanks });
+      return sendJson(res, 200, { pointsBoard, playtimeBoard, charmBoard, activityBoard, xiangqiBoard, scoreBoards, myRanks });
     }
 
     if (pathname === "/api/support" && method === "POST") {
