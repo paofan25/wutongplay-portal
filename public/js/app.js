@@ -655,6 +655,17 @@ function openCommunityGamePlayerModal(game) {
   document.getElementById("cgp-bg").onclick = (e) => { if (e.target.id === "cgp-bg") root.innerHTML = ""; };
 }
 
+function vrcStatusColor(colorKey, label = "") {
+  const k = String(colorKey || "").toLowerCase();
+  const l = String(label || "");
+  if (k === "offline" || l === "不在线") return "#9CA3AF";
+  if (k === "join me" || l === "Join Me") return "#2BB8E8";
+  if (k === "active" || k === "site_online" || l === "Active" || l === "在线") return "#2E8B6E";
+  if (k === "ask me" || k === "web" || l === "Ask Me" || l === "网页在线") return "#D9822B";
+  if (k === "busy" || k === "do not disturb" || l === "勿扰") return "#C94040";
+  return "#9CA3AF";
+}
+
 async function renderHome() {
   let activeBoard = "";
   let sortMode = "latest";
@@ -1051,14 +1062,14 @@ async function renderHome() {
 
             <div class="panel" id="home-vrc-status-panel">
               <div class="panel-head">
-                <h3 class="panel-title">VRC 实时状态</h3>
+                <h3 class="panel-title">VRC 实时状态 <small id="home-vrc-src-tag" style="font-size:11px;font-weight:500;color:var(--ink-muted);"></small></h3>
                 <a href="/vrc" data-nav class="panel-more">地图馆 ${svgIcon("arrowRight", 13)}</a>
               </div>
-              <div style="display:flex;flex-direction:column;gap:8px;">
+              <div id="home-vrc-status-list" style="display:flex;flex-direction:column;gap:8px;">
                 ${(state.vrcMembers || []).length ? (state.vrcMembers || []).slice(0, 6).map((m) => {
-                  const dotMap = { "Join Me": "#2BB8E8", "Active": "#2E8B6E", "Ask Me": "#D9822B", "Do Not Disturb": "#C94040" };
-                  const dc = dotMap[m.vrc_status] || "#2BB8E8";
-                  const sub = m.vrc_current_world || m.vrc_status_desc || m.vrc_name || "VRChat";
+                  const lbl = m.status_label || (m.is_online ? (m.vrc_status || "在线") : "不在线");
+                  const dc = vrcStatusColor(m.status_color_key, lbl);
+                  const sub = lbl === "不在线" ? (m.vrc_name || "离线") : (m.vrc_current_world || m.vrc_status_desc || m.vrc_name || "VRChat");
                   return `
                     <a href="/user/${esc(m.username)}" data-nav class="mini-rank-row" style="text-decoration:none;">
                       <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
@@ -1068,7 +1079,7 @@ async function renderHome() {
                           <div style="font-size:11px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sub)}</div>
                         </div>
                       </div>
-                      <span class="board-tag" style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;flex-shrink:0;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(m.vrc_status === "Do Not Disturb" ? "勿扰" : (m.vrc_status || "Join Me"))}</span>
+                      <span class="board-tag" style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;flex-shrink:0;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(lbl)}</span>
                       <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:1px 6px;font-size:10.5px;flex-shrink:0;">名片</button>
                     </a>`;
                 }).join("") : `<span style="font-size:12.5px;color:var(--ink-muted);">暂无社员绑定 VRC 名片</span>`}
@@ -1143,6 +1154,31 @@ async function renderHome() {
       if (document.getElementById("home-community-games-panel") && !showComposer) drawHome();
     };
     window.addEventListener("wt:new_community_game", window.__wtHomeCgListener);
+
+    api("/api/vrc/members-live").then((res) => {
+      const listEl = document.getElementById("home-vrc-status-list");
+      const tagEl = document.getElementById("home-vrc-src-tag");
+      if (!listEl || !res?.ok) return;
+      state.vrcMembers = res.members || [];
+      if (tagEl) tagEl.textContent = res.apiConnected ? "· 官方实况" : "· 站内同步";
+      listEl.innerHTML = state.vrcMembers.length ? state.vrcMembers.slice(0, 6).map((m) => {
+        const lbl = m.status_label || "不在线";
+        const dc = vrcStatusColor(m.status_color_key, lbl);
+        const sub = lbl === "不在线" ? (m.vrc_name || "离线") : (m.vrc_current_world || m.vrc_status_desc || m.vrc_name || "VRChat");
+        return `
+          <a href="/user/${esc(m.username)}" data-nav class="mini-rank-row" style="text-decoration:none;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+              ${avatarHtml(m, 26)}
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.nickname)}</div>
+                <div style="font-size:11px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sub)}</div>
+              </div>
+            </div>
+            <span class="board-tag" style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;flex-shrink:0;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(lbl)}</span>
+            <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:1px 6px;font-size:10.5px;flex-shrink:0;">名片</button>
+          </a>`;
+      }).join("") : `<span style="font-size:12.5px;color:var(--ink-muted);">暂无社员绑定 VRC 名片</span>`;
+    }).catch(() => {});
 
     const composeBtn = document.getElementById("btn-toggle-compose");
     if (composeBtn) {
@@ -2389,7 +2425,7 @@ async function renderProfilePage(publicUsername = null) {
           <div class="profile-card-cover ${u.banner_url ? "" : `theme-${esc(u.profile_theme || "twilight_city")}`}" ${heroStyle}>
             <div class="profile-card-cover-badges">
               <span class="profile-cover-pill">Lv.${u.level || 1} · UID ${u.uid_code || 100000 + u.id}</span>
-              ${u.vrc_name ? `<span class="profile-cover-pill">VRC: ${esc(u.vrc_status || "Join Me")}</span>` : ""}
+              ${u.vrc_name ? `<span class="profile-cover-pill" id="profile-vrc-cover-pill">VRC: ${esc(u.is_online ? (u.vrc_status || "在线") : "不在线")}</span>` : ""}
             </div>
           </div>
           <div class="profile-card-body">
@@ -2471,9 +2507,9 @@ async function renderProfilePage(publicUsername = null) {
           <aside class="side-col">
             ${(u.vrc_name || u.vrc_profile_url || isSelf) ? (() => {
               const rankMap = { "Trusted User": "vrc-rank-trusted", "Known User": "vrc-rank-known", "User": "vrc-rank-user", "New User": "vrc-rank-new", "Visitor": "vrc-rank-visitor" };
-              const dotMap = { "Join Me": "#2BB8E8", "Active": "#2E8B6E", "Ask Me": "#D9822B", "Do Not Disturb": "#C94040" };
               const rc = rankMap[u.vrc_rank] || "vrc-rank-user";
-              const dc = dotMap[u.vrc_status] || "#2BB8E8";
+              const initLbl = u.is_online ? (u.vrc_status === "Do Not Disturb" ? "勿扰" : (u.vrc_status || "在线")) : "不在线";
+              const dc = vrcStatusColor(u.is_online ? u.vrc_status : "offline", initLbl);
               return `
               <div class="panel" id="vrc-live-box">
                 <div class="panel-head">
@@ -2486,7 +2522,7 @@ async function renderProfilePage(publicUsername = null) {
                 </div>
                 <div class="vrc-card-strip">
                   <span class="vrc-rank ${rc}">${esc(u.vrc_rank || "User")}</span>
-                  <span class="board-tag" style="display:inline-flex;align-items:center;gap:5px;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(u.vrc_status || "Join Me")}</span>
+                  <span class="board-tag" id="profile-vrc-status-badge" style="display:inline-flex;align-items:center;gap:5px;"><span class="vrc-status-dot" style="background:${dc};"></span>${esc(initLbl)}</span>
                   <span class="board-tag">${esc(u.vrc_device || "PCVR")}</span>
                 </div>
                 <div id="vrc-live-extra" style="font-size:12px;color:var(--ink-soft);margin-top:6px;">
@@ -2570,14 +2606,21 @@ async function renderProfilePage(publicUsername = null) {
       };
     }
     api(`/api/vrc/live-status?username=${encodeURIComponent(u.username)}`).then((live) => {
+      if (!live?.ok) return;
+      const lbl = live.status_label || "不在线";
+      const dc = vrcStatusColor(live.status_color_key, lbl);
+      const pill = document.getElementById("profile-vrc-cover-pill");
+      if (pill) pill.textContent = `VRC: ${lbl}`;
+      const badge = document.getElementById("profile-vrc-status-badge");
+      if (badge) badge.innerHTML = `<span class="vrc-status-dot" style="background:${dc};"></span>${esc(lbl)}`;
       const extra = document.getElementById("vrc-live-extra");
-      if (!extra || !live?.ok) return;
+      if (!extra) return;
       const lines = [];
       if (live.vrc_status_desc) lines.push(`<div>签名状态：${esc(live.vrc_status_desc)}</div>`);
       if (live.vrc_current_world) {
         lines.push(`<div>所在世界：${live.vrc_world_url ? `<a href="${esc(live.vrc_world_url)}" target="_blank" style="color:var(--accent);">${esc(live.vrc_current_world)}</a>` : esc(live.vrc_current_world)}</div>`);
       }
-      if (lines.length) extra.innerHTML = lines.join("");
+      extra.innerHTML = lines.join("");
     }).catch(() => {});
     document.querySelectorAll("[data-jump-ptab]").forEach((b) => {
       b.onclick = () => { activeTab = b.dataset.jumpPtab; drawProfile(); };

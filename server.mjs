@@ -13,7 +13,7 @@ import {
   uploadMediaToCloud,
 } from "./src/cloud_sync.mjs";
 import { getMailerProvider, sendResetCodeEmail } from "./src/mailer.mjs";
-import { parseVrcInput, isAllowedVrcImgUrl, fetchLiveVrcUserStatus } from "./src/vrc_parser.mjs";
+import { parseVrcInput, isAllowedVrcImgUrl, fetchLiveVrcUserStatus, clearVrcLiveCache, testVrcAuthCookie, loginVrcServiceAccount } from "./src/vrc_parser.mjs";
 import {
   getAfdianConfig,
   getAfdianStatus,
@@ -791,7 +791,17 @@ function fulfillOrderFromAfdian(afdianOrder) {
           `SELECT id, username, nickname, avatar_url, avatar_frame, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device
            FROM users WHERE status = 'active' AND (vrc_name != '' OR vrc_profile_url != '')
            ORDER BY last_login_at DESC LIMIT 8`
-        ).all().map((m) => ({ ...m, is_online: isUserOnline(m.id) })),
+        ).all().map((m) => {
+          const on = isUserOnline(m.id);
+          return {
+            ...m,
+            is_online: on,
+            vrc_online: on,
+            state: on ? "online" : "offline",
+            status_label: on ? (m.vrc_status === "Do Not Disturb" ? "勿扰" : (m.vrc_status || "在线")) : "不在线",
+            status_color_key: on ? String(m.vrc_status || "active").toLowerCase() : "offline",
+          };
+        }),
         communityGames: db.prepare(
           `SELECT g.*, u.username, u.nickname AS author_name, u.avatar_url AS author_avatar, u.avatar_frame AS author_frame
            FROM user_games g JOIN users u ON u.id = g.author_id
@@ -1140,34 +1150,148 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       return sendJson(res, 200, buildUserProfilePayload(user.id, user.id));
     }
 
+function getVrcAuthCookie() {
+  const envC = (process.env.VRCHAT_AUTH_COOKIE || "").trim();
+  if (envC) return envC;
+  try {
+    const row = db.prepare("SELECT v FROM site_secrets WHERE k = 'vrchat_auth_cookie'").get();
+    return row ? String(row.v || "").trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+async function resolveMemberVrcLive(u) {
+  const cookie = getVrcAuthCookie();
+  const live = await fetchLiveVrcUserStatus(u.vrc_profile_url, cookie).catch(() => ({ liveApi: false }));
+  if (live.liveApi) {
+    return {
+      ok: true,
+      is_online: isUserOnline(u.id),
+      vrc_online: Boolean(live.vrcOnline),
+      state: live.state,
+      status_label: live.statusLabel,
+      status_color_key: live.statusColorKey,
+      vrc_name: live.displayName || u.vrc_name || "",
+      vrc_rank: u.vrc_rank || "User",
+      vrc_status: live.statusLabel,
+      vrc_status_desc: live.statusDescription || u.vrc_status_desc || "",
+      vrc_device: live.platformLabel || u.vrc_device || "PCVR",
+      vrc_current_world: live.worldName || "",
+      vrc_world_url: live.worldUrl || "",
+      live_source: "vrchat_api",
+    };
+  }
+  const siteOnline = isUserOnline(u.id);
+  let worldName = u.vrc_current_world || "";
+  let worldUrl = "";
+  if (siteOnline && /wrld_[0-9a-f-]{36}/i.test(worldName)) {
+    const w = await parseVrcInput(worldName).catch(() => null);
+    if (w?.ok && w.name) {
+      worldName = w.name;
+      worldUrl = w.web_url || "";
+    }
+  }
+  const statusLabel = !siteOnline
+    ? "不在线"
+    : u.vrc_status === "Do Not Disturb"
+    ? "勿扰"
+    : (u.vrc_status || "在线");
+  return {
+    ok: true,
+    is_online: siteOnline,
+    vrc_online: siteOnline,
+    state: siteOnline ? "online" : "offline",
+    status_label: statusLabel,
+    status_color_key: siteOnline ? String(u.vrc_status || "active").toLowerCase() : "offline",
+    vrc_name: u.vrc_name || "",
+    vrc_rank: u.vrc_rank || "User",
+    vrc_status: statusLabel,
+    vrc_status_desc: siteOnline ? (u.vrc_status_desc || "") : "",
+    vrc_device: u.vrc_device || "PCVR",
+    vrc_current_world: siteOnline ? worldName : "",
+    vrc_world_url: worldUrl,
+    live_source: "portal_live",
+  };
+}
+
     if (pathname === "/api/vrc/live-status" && method === "GET") {
       res._needsCloudSync = false;
       const uname = String(urlObj.searchParams.get("username") || "").trim();
       const u = uname ? db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE username = ?`).get(uname) : null;
       if (!u) return sendJson(res, 404, { error: "用户不存在" });
-      const live = await fetchLiveVrcUserStatus(u.vrc_profile_url).catch(() => ({ liveApi: false }));
-      let worldName = live.worldName || u.vrc_current_world || "";
-      let worldUrl = live.worldUrl || "";
-      if (!live.worldName && /wrld_[0-9a-f-]{36}/i.test(u.vrc_current_world || "")) {
-        const w = await parseVrcInput(u.vrc_current_world).catch(() => null);
-        if (w?.ok && w.name) {
-          worldName = w.name;
-          worldUrl = w.web_url || "";
-        }
-      }
+      return sendJson(res, 200, await resolveMemberVrcLive(u));
+    }
+
+    if (pathname === "/api/vrc/members-live" && method === "GET") {
+      res._needsCloudSync = false;
+      const rows = db.prepare(
+        `SELECT ${SAFE_USER_COLS} FROM users WHERE status = 'active' AND (vrc_name != '' OR vrc_profile_url != '')
+         ORDER BY last_login_at DESC LIMIT 10`
+      ).all();
+      const members = await Promise.all(
+        rows.map(async (u) => {
+          const live = await resolveMemberVrcLive(u);
+          return {
+            username: u.username,
+            nickname: u.nickname,
+            avatar_url: u.avatar_url,
+            avatar_frame: u.avatar_frame,
+            ...live,
+          };
+        })
+      );
+      members.sort((a, b) => Number(b.vrc_online) - Number(a.vrc_online));
+      return sendJson(res, 200, { ok: true, apiConnected: Boolean(getVrcAuthCookie()), members });
+    }
+
+    if (pathname === "/api/admin/vrc/auth-status" && method === "GET") {
+      if (!requireAdmin(req, res)) return;
+      const envC = (process.env.VRCHAT_AUTH_COOKIE || "").trim();
+      const dbRow = db.prepare("SELECT updated_at FROM site_secrets WHERE k = 'vrchat_auth_cookie'").get();
       return sendJson(res, 200, {
-        ok: true,
-        is_online: isUserOnline(u.id),
-        vrc_name: u.vrc_name || "",
-        vrc_rank: u.vrc_rank || "User",
-        vrc_status: live.statusLabel || u.vrc_status || "Join Me",
-        vrc_status_desc: live.statusDescription || u.vrc_status_desc || "",
-        vrc_device: live.platformLabel || u.vrc_device || "PCVR",
-        vrc_current_world: worldName,
-        vrc_world_url: worldUrl,
-        live_source: live.liveApi ? "vrchat_api" : "portal_live",
-        state: live.state || (isUserOnline(u.id) ? "online" : "offline"),
+        connected: Boolean(envC || dbRow),
+        source: envC ? "env" : dbRow ? "db" : "none",
       });
+    }
+
+    if (pathname === "/api/admin/vrc/auth" && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const body = await readBody(req);
+      let finalCookie = "";
+      let displayName = "";
+      if (body.cookie) {
+        const chk = await testVrcAuthCookie(body.cookie);
+        if (!chk.ok) return sendJson(res, 400, { error: chk.error });
+        finalCookie = String(body.cookie).trim();
+        displayName = chk.displayName;
+      } else {
+        const lr = await loginVrcServiceAccount({
+          username: body.username,
+          password: body.password,
+          twoFactorCode: body.twoFactorCode,
+          twoFactorType: body.twoFactorType,
+          existingCookie: body.tempCookie,
+        });
+        if (lr.needs2fa) {
+          return sendJson(res, 200, { ok: false, needs2fa: true, twoFactorTypes: lr.twoFactorTypes, tempCookie: lr.cookie });
+        }
+        if (!lr.ok) return sendJson(res, 400, { error: lr.error || "VRChat 登录失败" });
+        finalCookie = lr.cookie;
+        displayName = lr.displayName;
+      }
+      db.prepare(
+        "INSERT INTO site_secrets (k, v, updated_at) VALUES ('vrchat_auth_cookie', ?, CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = CURRENT_TIMESTAMP"
+      ).run(finalCookie);
+      clearVrcLiveCache();
+      return sendJson(res, 200, { ok: true, connected: true, displayName });
+    }
+
+    if (pathname === "/api/admin/vrc/auth" && method === "DELETE") {
+      if (!requireAdmin(req, res)) return;
+      db.prepare("DELETE FROM site_secrets WHERE k = 'vrchat_auth_cookie'").run();
+      clearVrcLiveCache();
+      return sendJson(res, 200, { ok: true, connected: false });
     }
 
     if (pathname === "/api/auth/vrc-status" && method === "PATCH") {

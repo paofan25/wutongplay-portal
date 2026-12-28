@@ -206,38 +206,58 @@ export async function parseVrcInput(input) {
 
 const vrcLiveCache = new Map();
 
-export async function fetchLiveVrcUserStatus(vrcProfileUrl) {
+export function clearVrcLiveCache() {
+  vrcLiveCache.clear();
+}
+
+export async function fetchLiveVrcUserStatus(vrcProfileUrl, authCookie = "") {
+  const cookie = String(authCookie || process.env.VRCHAT_AUTH_COOKIE || "").trim();
   const ent = extractVrcEntity(vrcProfileUrl);
-  if (!ent || ent.type !== "user" || !process.env.VRCHAT_AUTH_COOKIE) {
+  if (!ent || ent.type !== "user" || !cookie) {
     return { liveApi: false };
   }
   const cached = vrcLiveCache.get(ent.id);
-  if (cached && Date.now() - cached.ts < 60000) {
+  if (cached && Date.now() - cached.ts < 45000) {
     return cached.data;
   }
   try {
     const res = await fetch(`https://api.vrchat.cloud/api/1/users/${encodeURIComponent(ent.id)}`, {
       headers: {
         "User-Agent": "WutongPlayPortal/1.0 (+https://wutongplay.top)",
-        Cookie: process.env.VRCHAT_AUTH_COOKIE,
+        Cookie: cookie,
       },
       signal: AbortSignal.timeout(7000),
     });
     if (!res.ok) return { liveApi: false };
     const u = await res.json();
+    const rawState = String(u.state || "offline").toLowerCase();
+    const rawStatus = String(u.status || "offline").toLowerCase();
+    const rawLoc = String(u.location || "offline").trim();
+    const isInGame = (rawState === "online" || rawState === "traveling") && rawStatus !== "offline" && rawLoc.toLowerCase() !== "offline";
+    const isWebActive = !isInGame && rawState === "active" && rawStatus !== "offline";
+    const vrcOnline = isInGame || isWebActive;
+
     const statusMap = {
       "join me": "Join Me",
       active: "Active",
       "ask me": "Ask Me",
-      busy: "Do Not Disturb",
+      busy: "勿扰",
     };
-    const statusLabel = statusMap[String(u.status || "").toLowerCase()] || "Active";
+    const statusLabel = isInGame
+      ? (statusMap[rawStatus] || "在线")
+      : isWebActive
+      ? "网页在线"
+      : "不在线";
+    const statusColorKey = isInGame ? rawStatus : isWebActive ? "web" : "offline";
+
     let worldName = "";
     let worldUrl = "";
-    if (u.worldId && String(u.worldId).startsWith("wrld_")) {
-      worldUrl = `https://vrchat.com/home/world/${u.worldId}`;
+    const widMatch = rawLoc.match(/wrld_[0-9a-f-]{36}/i) || (u.worldId && String(u.worldId).match(/wrld_[0-9a-f-]{36}/i));
+    if (isInGame && widMatch) {
+      const wid = widMatch[0];
+      worldUrl = `https://vrchat.com/home/world/${wid}`;
       try {
-        const wRes = await fetch(`https://api.vrchat.cloud/api/1/worlds/${encodeURIComponent(u.worldId)}`, {
+        const wRes = await fetch(`https://api.vrchat.cloud/api/1/worlds/${encodeURIComponent(wid)}`, {
           headers: { "User-Agent": "WutongPlayPortal/1.0 (+https://wutongplay.top)" },
           signal: AbortSignal.timeout(5000),
         });
@@ -246,12 +266,20 @@ export async function fetchLiveVrcUserStatus(vrcProfileUrl) {
           worldName = w.name || "";
         }
       } catch {}
+    } else if (isInGame && rawLoc.toLowerCase() === "private") {
+      worldName = "私密房间中";
     }
+
     const data = {
       liveApi: true,
-      state: u.state || "offline",
+      vrcOnline,
+      isInGame,
+      isWebActive,
+      state: isInGame ? "online" : isWebActive ? "active" : "offline",
       statusLabel,
+      statusColorKey,
       statusDescription: u.statusDescription || "",
+      displayName: u.displayName || "",
       platformLabel: u.last_platform === "android" ? "Quest" : "PCVR",
       worldName,
       worldUrl,
@@ -260,5 +288,74 @@ export async function fetchLiveVrcUserStatus(vrcProfileUrl) {
     return data;
   } catch {
     return { liveApi: false };
+  }
+}
+
+export async function testVrcAuthCookie(cookie) {
+  const c = String(cookie || "").trim();
+  if (!c) return { ok: false, error: "Cookie 不能为空" };
+  try {
+    const res = await fetch("https://api.vrchat.cloud/api/1/auth/user", {
+      headers: {
+        "User-Agent": "WutongPlayPortal/1.0 (+https://wutongplay.top)",
+        Cookie: c,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.id) {
+      return { ok: false, error: j?.error?.message || `VRChat 验证失败 (HTTP ${res.status})` };
+    }
+    return { ok: true, id: j.id, displayName: j.displayName || j.username || "VRChat" };
+  } catch (err) {
+    return { ok: false, error: err?.message || "连接 VRChat 失败" };
+  }
+}
+
+export async function loginVrcServiceAccount({ username = "", password = "", twoFactorCode = "", twoFactorType = "", existingCookie = "" }) {
+  try {
+    if (twoFactorCode && existingCookie) {
+      const ep = String(twoFactorType || "").toLowerCase().includes("email") ? "emailotp" : "totp";
+      const vRes = await fetch(`https://api.vrchat.cloud/api/1/auth/twofactorauth/${ep}/verify`, {
+        method: "POST",
+        headers: {
+          "User-Agent": "WutongPlayPortal/1.0 (+https://wutongplay.top)",
+          "Content-Type": "application/json",
+          Cookie: existingCookie,
+        },
+        body: JSON.stringify({ code: String(twoFactorCode).trim() }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const vj = await vRes.json().catch(() => ({}));
+      if (!vRes.ok || !vj.verified) {
+        return { ok: false, error: vj?.error?.message || "两步验证码错误" };
+      }
+      const setCookies = typeof vRes.headers.getSetCookie === "function" ? vRes.headers.getSetCookie() : [];
+      const merged = [existingCookie, ...setCookies.map((s) => s.split(";")[0])].filter(Boolean).join("; ");
+      const check = await testVrcAuthCookie(merged);
+      if (!check.ok) return { ok: false, error: check.error };
+      return { ok: true, cookie: merged, displayName: check.displayName };
+    }
+
+    const authHeader = "Basic " + Buffer.from(`${encodeURIComponent(username)}:${encodeURIComponent(password)}`).toString("base64");
+    const res = await fetch("https://api.vrchat.cloud/api/1/auth/user", {
+      headers: {
+        "User-Agent": "WutongPlayPortal/1.0 (+https://wutongplay.top)",
+        Authorization: authHeader,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    const j = await res.json().catch(() => ({}));
+    const setCookies = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
+    const cookieStr = setCookies.map((s) => s.split(";")[0]).join("; ");
+    if (res.ok && Array.isArray(j.requiresTwoFactorAuth) && j.requiresTwoFactorAuth.length) {
+      return { ok: false, needs2fa: true, twoFactorTypes: j.requiresTwoFactorAuth, cookie: cookieStr };
+    }
+    if (!res.ok || !j.id) {
+      return { ok: false, error: j?.error?.message || `VRChat 登录失败 (HTTP ${res.status})` };
+    }
+    return { ok: true, cookie: cookieStr, displayName: j.displayName || j.username || "VRChat" };
+  } catch (err) {
+    return { ok: false, error: err?.message || "VRChat 登录请求失败" };
   }
 }

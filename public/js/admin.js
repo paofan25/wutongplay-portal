@@ -382,6 +382,24 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
     if (activeTab === "vrc") {
       const data = await api("/api/vrc");
       bodyEl.innerHTML = `
+        <div style="padding:12px;background:var(--paper);border:1px solid var(--border);border-radius:8px;margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <strong>VRChat 真实在线状态同步</strong>
+            <span class="status-badge" id="adm-vrc-auth-badge">检测中...</span>
+          </div>
+          <p style="margin:0 0 8px;font-size:12px;color:var(--ink-soft);">绑定一个 VRChat 账号（或粘贴 <code>auth=authcookie_...</code>）后，即可自动同步所有填了 VRChat 主页链接社员的真实游戏在线/不在线状态与所在世界。</p>
+          <form id="adm-vrc-cookie-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <input class="input-field" name="cookie" placeholder="粘贴 VRChat auth=authcookie_..." style="flex:1;min-width:200px;" />
+            <button class="btn btn-sm btn-primary" type="submit">验证并保存 Cookie</button>
+            <button type="button" class="btn btn-sm btn-outline" id="adm-vrc-disconn" style="display:none;">断开</button>
+          </form>
+          <form id="adm-vrc-login-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input class="input-field" name="username" placeholder="VRChat 账号" style="flex:1;min-width:140px;" required />
+            <input class="input-field" name="password" type="password" placeholder="密码" style="flex:1;min-width:140px;" required />
+            <input class="input-field" id="adm-vrc-2fa" name="twoFactorCode" placeholder="两步验证码 (如有)" style="width:140px;display:none;" />
+            <button class="btn btn-sm btn-outline" type="submit">登录并开启同步</button>
+          </form>
+        </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <h2 style="margin:0;">🌐 VRChat 地图管理 (${data.worlds.length})</h2>
           <button class="btn btn-gold btn-sm" id="adm-add-vrc">➕ 添加 VRC 地图</button>
@@ -403,6 +421,57 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
           </tbody>
         </table>
       `;
+      api("/api/admin/vrc/auth-status").then((st) => {
+        const b = document.getElementById("adm-vrc-auth-badge");
+        const d = document.getElementById("adm-vrc-disconn");
+        if (b) {
+          b.className = `status-badge ${st.connected ? "status-active" : "status-muted"}`;
+          b.textContent = st.connected ? "已连接 VRChat 官方 API" : "未连接 · 离线显示不在线";
+        }
+        if (d && st.connected) d.style.display = "inline-block";
+      }).catch(() => {});
+      let vrcTempCookie = "";
+      let vrcTwoFactorType = "";
+      document.getElementById("adm-vrc-cookie-form").onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const r = await api("/api/admin/vrc/auth", { method: "POST", body: JSON.stringify({ cookie: new FormData(e.target).get("cookie") }) });
+          toast(`已连接 VRChat：${r.displayName}`);
+          renderTab();
+        } catch (err) { toast(err.message); }
+      };
+      document.getElementById("adm-vrc-disconn").onclick = async () => {
+        await api("/api/admin/vrc/auth", { method: "DELETE" });
+        toast("已断开 VRChat 同步");
+        renderTab();
+      };
+      document.getElementById("adm-vrc-login-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        try {
+          const r = await api("/api/admin/vrc/auth", {
+            method: "POST",
+            body: JSON.stringify({
+              username: fd.get("username"),
+              password: fd.get("password"),
+              twoFactorCode: fd.get("twoFactorCode"),
+              twoFactorType: vrcTwoFactorType,
+              tempCookie: vrcTempCookie,
+            }),
+          });
+          if (r.needs2fa) {
+            vrcTempCookie = r.tempCookie || "";
+            vrcTwoFactorType = (r.twoFactorTypes || [])[0] || "totp";
+            const box = document.getElementById("adm-vrc-2fa");
+            box.style.display = "inline-block";
+            box.focus();
+            toast(`请输入 VRChat 两步验证码 (${vrcTwoFactorType})`);
+            return;
+          }
+          toast(`已连接 VRChat：${r.displayName}`);
+          renderTab();
+        } catch (err) { toast(err.message); }
+      };
       document.getElementById("adm-add-vrc").onclick = async () => {
         const title = prompt("地图名称：");
         if (!title) return;
