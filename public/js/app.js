@@ -11,6 +11,8 @@ import { renderRichContent, mountStickerPopover, insertAtCursor, formatPreviewTe
 import { svgIcon, stripEmoji } from "./icons.js";
 import { renderChatCenter } from "./chat.js";
 import { openGiftShopModal, renderStoreHub, renderLiveHub } from "./economy.js";
+import { renderDiscoverPage } from "./social_match.js";
+import { renderXiangqiPage, renderXiangqiHomeCard } from "./xiangqi.js";
 
 const state = {
   siteConfig: {},
@@ -268,6 +270,8 @@ function renderHeader() {
   const navLeft = [
     { path: "/", label: "社区主页" },
     { path: "/footprints", label: "印迹广场" },
+    { path: "/discover", label: "偶遇划卡" },
+    { path: "/xiangqi", label: "象棋" },
     { path: "/forum", label: "论坛板块" },
     { path: "/rankings", label: "排行榜" },
   ];
@@ -1093,11 +1097,15 @@ async function renderHome() {
                    <a href="/arcade" data-nav class="btn btn-outline">${svgIcon("play", 15)} 免费试玩游戏</a>
                    <a href="/api/download-apk" class="btn btn-outline">${svgIcon("smartphone", 15)} 下载安卓 App</a>
                    <a href="/vrc" data-nav class="btn btn-outline">${svgIcon("globe", 15)} VRC 地图馆</a>
+                   <a href="/discover" data-nav class="btn btn-outline">划卡 / 随机对话</a>
+                   <a href="/xiangqi" data-nav class="btn btn-outline">相弈象棋</a>
                    <a href="/footprints" data-nav class="btn btn-outline">${svgIcon("footprint", 15)} 写一条印迹</a>`}
             </div>
           </div>
           <img src="/assets/kawaii/hero_chiffon_cutout.png" alt="戚风看板娘" class="banner-mascot" />
         </section>
+
+        <div id="home-xiangqi-widget" style="margin-bottom:16px;"></div>
 
         <div class="forum-main-grid">
           <div class="main-col">
@@ -1376,6 +1384,7 @@ async function renderHome() {
     `;
 
     const upGameBtn = document.getElementById("btn-upload-my-game");
+    renderXiangqiHomeCard({ state, api, esc, navigate });
     if (upGameBtn) {
       upGameBtn.onclick = () => {
         if (!state.user) return navigate("/login");
@@ -1606,131 +1615,218 @@ async function renderHome() {
 }
 
 async function renderFootprintsPage() {
-  const data = await api("/api/footprints");
-  let myBadges = [];
-  if (state.user) { try { myBadges = JSON.parse(state.user.badges_json || "[]"); } catch {} }
-
-  const moods = ["VRC跑图", "镜前贴贴", "改模中", "挂机听雨", "摸鱼", "3D漫游", "脑洞"];
-  let selectedMood = moods[0];
-  let activeMoodFilter = "";
+  let activeTab = "latest";
+  let visibility = "public";
 
   document.getElementById("main-content").innerHTML = `
-    <div class="container section-block grid-12">
-      <div class="span-8">
-        <div class="panel bk-fp-composer" style="margin-bottom:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <h1 style="margin:0;font-size:19px;">印迹广场</h1>
-            <span style="font-size:12px;color:var(--ink-muted);">共 ${(data.footprints || []).length} 条动态</span>
-          </div>
-          <form id="fp-page-form" style="display:flex;flex-direction:column;gap:9px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div class="bk-mood-pills" id="fp-composer-moods">
-                ${moods.map((m, i) => `<button type="button" class="bk-mood-pill ${i === 0 ? "active" : ""}" data-cmood="${esc(m)}">${esc(m)}</button>`).join("")}
-              </div>
-              <input class="input-field" name="location_tag" placeholder="所在世界/作品标签（可选）" style="max-width:190px;padding:4px 9px;font-size:12px;" />
-            </div>
-            <textarea class="input-field" id="fp-page-ta" name="content" rows="2" placeholder="${state.user ? "记录此刻的 VRC 跑图日常、改模进度或游玩截图..." : "请先登录后发布印迹"}"></textarea>
-            <div class="composer-toolbar" style="justify-content:space-between;">
-              <div style="display:flex;gap:6px;align-items:center;">
-                <button type="button" class="btn btn-sm btn-outline" id="btn-fp-page-stk">${svgIcon("smile", 14)} 表情包</button>
-                <label class="upload-chip">${svgIcon("image", 14)} <span id="fp-img-lbl">发图 (最多4张)</span> <input type="file" id="fp-img-input" accept="image/*" multiple style="display:none;" /></label>
-              </div>
-              <button class="btn btn-sm btn-primary" type="submit">发布印迹 (+5积分)</button>
-            </div>
-          </form>
-        </div>
-
-        <div id="fp-list"></div>
+    <div class="container section-block" id="bk3-fp-root">
+      <div class="bk3-breadcrumb">
+        <a href="/" data-nav>${svgIcon("home", 14)}</a>
+        <span>&gt;</span>
+        <span>印迹</span>
       </div>
+      <div class="bk3-layout">
+        <aside class="bk3-left-nav">
+          <div class="bk3-nav-card">
+            <button type="button" class="bk3-nav-btn" data-fptab="following">关注</button>
+            <button type="button" class="bk3-nav-btn" data-fptab="mine">我的印迹</button>
+            <button type="button" class="bk3-nav-btn" data-fptab="hot">热门</button>
+            <button type="button" class="bk3-nav-btn active" data-fptab="latest">最新</button>
+          </div>
+        </aside>
 
-      <div class="span-4">
-        <div class="panel" style="margin-bottom:14px;">
-          <h2 style="margin:0 0 10px;font-size:15.5px;">心情筛选</h2>
-          <div class="bk-mood-pills" id="fp-filter-moods"></div>
-        </div>
-        <div class="panel">
-          <div class="panel-head">
-            <h2 style="margin:0;font-size:15.5px;">社员印记图鉴 (${myBadges.length}/10)</h2>
+        <main class="bk3-center">
+          <div class="bk3-composer">
+            <form id="fp-page-form">
+              <textarea class="bk3-textarea" id="fp-page-ta" name="content" maxlength="420" placeholder="${state.user ? "春天留下一条印迹，秋天收获一只同好" : "请先登录后发布印迹"}"></textarea>
+              <div class="bk3-composer-bar">
+                <div class="bk3-composer-icons">
+                  <button type="button" class="bk3-icon-btn" id="btn-fp-page-stk" title="表情包">${svgIcon("smile", 18)}</button>
+                  <label class="bk3-icon-btn" title="发图 (最多4张)" style="cursor:pointer;">
+                    ${svgIcon("image", 18)}
+                    <input type="file" id="fp-img-input" accept="image/*" multiple style="display:none;" />
+                  </label>
+                  <a href="/discover?tab=random" data-nav class="bk3-icon-btn" title="随机对话">${svgIcon("message", 18)}</a>
+                  <button type="button" class="bk3-icon-btn" id="btn-fp-loc-toggle" title="添加地点/世界标签">${svgIcon("link", 18)}</button>
+                  <span id="fp-img-lbl" style="font-size:11.5px;color:var(--ink-muted);"></span>
+                </div>
+                <div class="bk3-composer-right">
+                  <span class="bk3-char-left" id="fp-char-left">420</span>
+                  <select class="bk3-vis-select" id="fp-vis-select" name="visibility">
+                    <option value="public">公开 ∨</option>
+                    <option value="friends">仅好友 ∨</option>
+                    <option value="private">仅自己 ∨</option>
+                  </select>
+                  <button class="bk3-pub-btn" type="submit">发布</button>
+                </div>
+              </div>
+              <div id="fp-loc-row" style="display:none;margin-top:8px;">
+                <input class="input-field" name="location_tag" placeholder="所在世界 / 地点（如：浙江 · VRC 落日咖啡馆）" style="font-size:12.5px;padding:6px 10px;" />
+              </div>
+            </form>
           </div>
-          <div class="seal-grid">
-            ${state.badgesCatalog.map((b) => {
-              const has = myBadges.includes(b.id);
-              return `<div class="seal-item ${has ? "unlocked" : "locked"}" data-seal-tip="${esc(b.name)}：${esc(b.desc)}" title="${esc(b.name)}：${esc(b.desc)}"><span style="font-size:17px;">${b.icon}</span><span>${esc(b.name.slice(0, 4))}</span></div>`;
-            }).join("")}
+          <div id="fp-list"></div>
+        </main>
+
+        <aside class="bk3-right">
+          <div id="bk3-user-card"></div>
+          <div class="bk3-rec-card">
+            <div class="bk3-rec-head"><span class="bk3-rec-bar"></span>可能感兴趣的社员</div>
+            <div id="bk3-rec-list"></div>
           </div>
-          <div id="fp-seal-tip" style="margin-top:8px;font-size:12px;color:var(--ink-muted);">悬停或点击印记查看解锁条件</div>
-        </div>
+        </aside>
       </div>
     </div>
   `;
 
-  function drawFootprints() {
-    const allFps = data.footprints || [];
-    const filterEl = document.getElementById("fp-filter-moods");
-    if (filterEl) {
-      filterEl.innerHTML = `
-        <button type="button" class="bk-mood-pill ${activeMoodFilter === "" ? "active" : ""}" data-fmood="">全部 (${allFps.length})</button>
-        ${moods.map((m) => {
-          const cnt = allFps.filter((f) => stripEmoji(f.mood) === m).length;
-          return `<button type="button" class="bk-mood-pill ${activeMoodFilter === m ? "active" : ""}" data-fmood="${esc(m)}">${esc(m)}${cnt ? ` (${cnt})` : ""}</button>`;
-        }).join("")}
-      `;
-      filterEl.querySelectorAll("[data-fmood]").forEach((b) => {
-        b.onclick = () => { activeMoodFilter = b.dataset.fmood; drawFootprints(); };
+  const ta = document.getElementById("fp-page-ta");
+  const charLeft = document.getElementById("fp-char-left");
+  ta.oninput = () => {
+    charLeft.textContent = String(Math.max(0, 420 - ta.value.length));
+  };
+  document.getElementById("btn-fp-loc-toggle").onclick = () => {
+    const r = document.getElementById("fp-loc-row");
+    r.style.display = r.style.display === "none" ? "block" : "none";
+  };
+  document.getElementById("fp-img-input").onchange = (e) => {
+    const n = Math.min(4, e.target.files?.length || 0);
+    document.getElementById("fp-img-lbl").textContent = n ? `已选 ${n} 张` : "";
+  };
+  mountStickerPopover(document.getElementById("btn-fp-page-stk"), ta);
+
+  function fmtRelTime(ts) {
+    if (!ts) return "刚刚";
+    const d = new Date(String(ts).replace(" ", "T") + (String(ts).includes("Z") ? "" : "Z"));
+    const sec = Math.floor((Date.now() - d.getTime()) / 1000);
+    if (!Number.isFinite(sec) || sec < 60) return "刚刚";
+    if (sec < 3600) return `${Math.floor(sec / 60)} 分钟前`;
+    if (sec < 86400) return `${Math.floor(sec / 3600)} 小时前`;
+    return String(ts).slice(0, 10);
+  }
+
+  async function loadAndDraw() {
+    const data = await api(`/api/footprints?tab=${activeTab}`);
+    const fps = data.footprints || [];
+    const st = data.myStats || { footprints_count: 0, following_count: 0, followers_count: 0 };
+    const recs = data.recommendedUsers || [];
+
+    const uCard = document.getElementById("bk3-user-card");
+    if (uCard) {
+      if (state.user) {
+        uCard.innerHTML = `
+          <div class="bk3-user-card">
+            <div class="bk3-user-banner" style="${state.user.banner_url ? `background-image:url('${esc(state.user.banner_url)}');` : ""}"></div>
+            <div class="bk3-user-av">${avatarHtml(state.user, 60)}</div>
+            <a href="/profile" data-nav class="bk3-user-name">${esc(state.user.nickname)}</a>
+            <div class="bk3-user-stats">
+              <a href="/footprints" data-nav><strong>${st.footprints_count}</strong><span>印迹</span></a>
+              <a href="/profile?tab=following" data-nav><strong>${st.following_count}</strong><span>关注</span></a>
+              <a href="/profile?tab=followers" data-nav><strong>${st.followers_count}</strong><span>粉丝</span></a>
+            </div>
+          </div>
+        `;
+      } else {
+        uCard.innerHTML = `
+          <div class="bk3-user-card" style="padding:18px;text-align:center;">
+            <div style="font-weight:700;margin-bottom:6px;">加入梧桐游研社</div>
+            <div style="font-size:12px;color:var(--ink-muted);margin-bottom:12px;">登录后即可发布印迹、关注同好</div>
+            <a href="/login" data-nav class="bk3-pub-btn" style="display:inline-block;">立即登录</a>
+          </div>
+        `;
+      }
+    }
+
+    const recEl = document.getElementById("bk3-rec-list");
+    if (recEl) {
+      recEl.innerHTML = recs.length ? recs.map((r) => `
+        <div class="bk3-rec-row">
+          <a href="/user/${esc(r.username)}" data-nav style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+            ${avatarHtml(r, 34)}
+            <span style="font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.nickname)}</span>
+          </a>
+          <button type="button" class="bk3-follow-btn" data-rec-follow="${esc(r.username)}">+ 关注</button>
+        </div>
+      `).join("") : `<div style="padding:12px 0;font-size:12px;color:var(--ink-muted);text-align:center;">暂无更多推荐</div>`;
+      recEl.querySelectorAll("[data-rec-follow]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!state.user) return navigate("/login");
+          await api(`/api/users/${encodeURIComponent(btn.dataset.recFollow)}/follow`, { method: "POST" });
+          toast("关注成功！");
+          loadAndDraw();
+        };
       });
     }
 
-    const shown = activeMoodFilter ? allFps.filter((f) => stripEmoji(f.mood) === activeMoodFilter) : allFps;
     const listEl = document.getElementById("fp-list");
     if (!listEl) return;
-    listEl.innerHTML = shown.length ? `
-      <div class="bk-fp-stream">
-        ${shown.map((f) => {
-          let imgs = [];
-          try { imgs = JSON.parse(f.images_json || "[]"); } catch {}
-          if (!imgs.length && f.image_url) imgs = [f.image_url];
-          const comments = f.comments || [];
-          return `
-            <div class="bk-fp-row">
+    listEl.innerHTML = fps.length ? fps.map((f) => {
+      let imgs = [];
+      try { imgs = JSON.parse(f.images_json || "[]"); } catch {}
+      if (!imgs.length && f.image_url) imgs = [f.image_url];
+      const comments = f.comments || [];
+      let badges = [];
+      try { badges = JSON.parse(f.badges_json || "[]"); } catch {}
+      const sealObj = (state.badgesCatalog || []).find((b) => b.id === badges[badges.length - 1]);
+      const isOwner = state.user && (state.user.id === f.user_id || state.user.role === "admin");
+      const visLabel = f.visibility === "friends" ? "仅好友" : f.visibility === "private" ? "仅自己" : "公开";
+
+      return `
+        <article class="bk3-card">
+          <div class="bk3-card-top">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
               <a href="/user/${esc(f.username)}" data-nav style="flex-shrink:0;">${avatarHtml(f, 44)}</a>
-              <div class="bk-fp-main">
-                <div class="bk-fp-meta">
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <a href="/user/${esc(f.username)}" data-nav style="font-weight:700;font-size:14px;color:var(--ink);">${esc(f.nickname)}</a>
-                    <span class="fp-mood">${esc(stripEmoji(f.mood))}</span>
-                    ${f.location_tag ? `<small style="color:var(--accent);font-size:12px;">@${esc(f.location_tag)}</small>` : ""}
-                  </div>
-                  <small style="color:var(--ink-muted);font-family:var(--font-mono);font-size:11.5px;">${esc(f.created_at)}</small>
-                </div>
-                <div class="bk-fp-content">${renderRichContent(f.content, "text")}</div>
-                ${imgs.length ? `<div class="bk-fp-gallery">${imgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="${imgs.length === 1 ? "max-height:220px;" : "width:112px;height:112px;object-fit:cover;"}border-radius:8px;cursor:pointer;" />`).join("")}</div>` : ""}
-                <div class="bk-fp-actions">
-                  <button type="button" class="bk-fp-act ${f.likedByMe ? "liked" : ""}" data-fp-like="${f.id}">${svgIcon("heart", 13)} 赞 (${f.likes_count})</button>
-                  <button type="button" class="bk-fp-act" data-fp-reply-toggle="${f.id}">${svgIcon("message", 13)} 回复 (${comments.length})</button>
-                  ${state.user && (state.user.id === f.user_id || state.user.role === "admin") ? `<button type="button" class="bk-fp-act danger" data-fp-del="${f.id}">删除</button>` : ""}
-                </div>
-                <div class="bk-fp-replies" id="fp-replies-${f.id}" style="${comments.length ? "" : "display:none;"}">
-                  ${comments.map((c) => `<div class="bk-fp-reply-row"><strong style="color:var(--ink);">${esc(c.nickname)}：</strong>${renderRichContent(c.content, "text")}${c.image_url ? `<br><img src="${esc(c.image_url)}" data-lightbox="${esc(c.image_url)}" style="max-height:100px;border-radius:6px;margin-top:4px;cursor:pointer;" />` : ""}</div>`).join("")}
-                  <form class="fp-c-form" data-fp-cid="${f.id}" style="display:flex;gap:6px;margin-top:${comments.length ? "8px" : "0"};align-items:center;flex-wrap:wrap;">
-                    <input class="input-field" id="fp-c-in-${f.id}" name="content" placeholder="回复 ${esc(f.nickname)}..." style="padding:5px 8px;font-size:12.5px;flex:1;min-width:140px;" />
-                    <button type="button" class="btn btn-sm btn-outline fp-c-stk" data-target="fp-c-in-${f.id}">${svgIcon("smile", 14)}</button>
-                    <label class="upload-chip">${svgIcon("image", 14)} <input type="file" class="fp-c-img" accept="image/*" style="display:none;" /></label>
-                    <button class="btn btn-sm btn-secondary" type="submit">回复</button>
-                  </form>
+              <div style="min-width:0;">
+                <a href="/user/${esc(f.username)}" data-nav class="bk3-author">${esc(f.nickname)}</a>
+                <div class="bk3-submeta">
+                  <span>${fmtRelTime(f.created_at)}</span>
+                  ${f.location_tag ? `<span>${esc(f.location_tag)}</span>` : ""}
+                  ${f.visibility && f.visibility !== "public" ? `<span>· ${visLabel}</span>` : ""}
+                  ${isOwner ? ` · <button type="button" class="bk3-link-btn" data-fp-del="${f.id}">删除</button> · <button type="button" class="bk3-link-btn" data-fp-vis="${f.id}" data-curvis="${esc(f.visibility || "public")}">修改权限</button>` : ""}
                 </div>
               </div>
-            </div>`;
-        }).join("")}
-      </div>
-    ` : `<div class="panel" style="text-align:center;padding:28px;color:var(--ink-muted);">该分类下暂无印迹动态~</div>`;
+            </div>
+            ${sealObj ? `<span class="bk3-seal" title="${esc(sealObj.name)}">${sealObj.icon}</span>` : ""}
+          </div>
+
+          <div class="bk3-card-body">
+            <div>${renderRichContent(f.content, "text")}</div>
+            ${imgs.length ? `<div class="bk-fp-gallery" style="margin-top:8px;">${imgs.map((u) => `<img src="${esc(u)}" data-lightbox="${esc(u)}" style="${imgs.length === 1 ? "max-height:220px;" : "width:112px;height:112px;object-fit:cover;"}border-radius:8px;cursor:pointer;" />`).join("")}</div>` : ""}
+          </div>
+
+          <div class="bk3-card-footer">
+            <button type="button" class="bk3-foot-btn" data-fp-reply-toggle="${f.id}">${svgIcon("message", 15)} <span>${comments.length}</span></button>
+            <button type="button" class="bk3-foot-btn ${f.likedByMe ? "liked" : ""}" data-fp-like="${f.id}">${svgIcon("heart", 15)} <span>${f.likes_count}</span></button>
+          </div>
+
+          <div class="bk-fp-replies" id="fp-replies-${f.id}" style="margin:0 16px 14px;${comments.length ? "" : "display:none;"}">
+            ${comments.map((c) => `<div class="bk-fp-reply-row"><strong style="color:var(--ink);">${esc(c.nickname)}：</strong>${renderRichContent(c.content, "text")}${c.image_url ? `<br><img src="${esc(c.image_url)}" data-lightbox="${esc(c.image_url)}" style="max-height:100px;border-radius:6px;margin-top:4px;cursor:pointer;" />` : ""}</div>`).join("")}
+            <form class="fp-c-form" data-fp-cid="${f.id}" style="display:flex;gap:6px;margin-top:${comments.length ? "8px" : "0"};align-items:center;flex-wrap:wrap;">
+              <input class="input-field" id="fp-c-in-${f.id}" name="content" placeholder="回复 ${esc(f.nickname)}..." style="padding:5px 8px;font-size:12.5px;flex:1;min-width:140px;" />
+              <button type="button" class="btn btn-sm btn-outline fp-c-stk" data-target="fp-c-in-${f.id}">${svgIcon("smile", 14)}</button>
+              <label class="upload-chip">${svgIcon("image", 14)} <input type="file" class="fp-c-img" accept="image/*" style="display:none;" /></label>
+              <button class="btn btn-sm btn-secondary" type="submit">回复</button>
+            </form>
+          </div>
+        </article>
+      `;
+    }).join("") : `<div class="bk3-card" style="padding:32px;text-align:center;color:var(--ink-muted);">这里还没有印迹动态~</div>`;
 
     listEl.querySelectorAll("[data-fp-like]").forEach((b) => (b.onclick = async () => {
+      if (!state.user) return navigate("/login");
       await api(`/api/footprints/${b.dataset.fpLike}/like`, { method: "POST" });
-      renderFootprintsPage();
+      loadAndDraw();
     }));
     listEl.querySelectorAll("[data-fp-del]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("确定删除这条印迹吗？")) return;
       await api(`/api/footprints/${b.dataset.fpDel}`, { method: "DELETE" });
-      renderFootprintsPage();
+      loadAndDraw();
+    }));
+    listEl.querySelectorAll("[data-fp-vis]").forEach((b) => (b.onclick = async () => {
+      const order = ["public", "friends", "private"];
+      const next = order[(order.indexOf(b.dataset.curvis) + 1) % order.length];
+      await api(`/api/footprints/${b.dataset.fpVis}/visibility`, { method: "POST", body: JSON.stringify({ visibility: next }) });
+      toast(`已切换为：${next === "friends" ? "仅好友可见" : next === "private" ? "仅自己可见" : "公开"}`);
+      loadAndDraw();
     }));
     listEl.querySelectorAll("[data-fp-reply-toggle]").forEach((b) => (b.onclick = () => {
       const box = document.getElementById(`fp-replies-${b.dataset.fpReplyToggle}`);
@@ -1746,26 +1842,19 @@ async function renderFootprintsPage() {
         const file = f.querySelector(".fp-c-img").files[0];
         const image_url = file ? await uploadImageFile(file) : "";
         await api(`/api/footprints/${f.dataset.fpCid}/comments`, { method: "POST", body: JSON.stringify({ content: new FormData(f).get("content"), image_url }) });
-        renderFootprintsPage();
+        loadAndDraw();
       };
     });
   }
 
-  document.querySelectorAll("#fp-composer-moods [data-cmood]").forEach((b) => {
+  document.querySelectorAll("[data-fptab]").forEach((b) => {
     b.onclick = () => {
-      selectedMood = b.dataset.cmood;
-      document.querySelectorAll("#fp-composer-moods [data-cmood]").forEach((x) => x.classList.toggle("active", x === b));
+      activeTab = b.dataset.fptab;
+      document.querySelectorAll("[data-fptab]").forEach((x) => x.classList.toggle("active", x === b));
+      loadAndDraw();
     };
   });
-  document.getElementById("fp-img-input").onchange = (e) => {
-    const n = Math.min(4, e.target.files?.length || 0);
-    document.getElementById("fp-img-lbl").textContent = n ? `已选 ${n} 张` : "发图 (最多4张)";
-  };
-  document.querySelectorAll("[data-seal-tip]").forEach((el) => {
-    el.onclick = () => { document.getElementById("fp-seal-tip").textContent = el.dataset.sealTip; };
-  });
 
-  mountStickerPopover(document.getElementById("btn-fp-page-stk"), document.getElementById("fp-page-ta"));
   document.getElementById("fp-page-form").onsubmit = async (e) => {
     e.preventDefault();
     if (!state.user) return navigate("/login");
@@ -1773,15 +1862,19 @@ async function renderFootprintsPage() {
     const files = [...document.getElementById("fp-img-input").files].slice(0, 4);
     const images = [];
     for (const f of files) images.push(await uploadImageFile(f));
+    visibility = document.getElementById("fp-vis-select").value;
     await api("/api/footprints", {
       method: "POST",
-      body: JSON.stringify({ mood: selectedMood, location_tag: fd.get("location_tag"), content: fd.get("content"), images }),
+      body: JSON.stringify({ mood: "日常", location_tag: fd.get("location_tag"), content: fd.get("content"), images, visibility }),
     });
+    e.target.reset();
+    charLeft.textContent = "420";
+    document.getElementById("fp-img-lbl").textContent = "";
     toast("印迹发布成功！");
-    renderFootprintsPage();
+    loadAndDraw();
   };
 
-  drawFootprints();
+  await loadAndDraw();
 }
 
 async function renderVrcPage() {
@@ -3547,6 +3640,8 @@ function renderRoute() {
   const p = window.location.pathname;
   if (p === "/") return renderHome();
   if (p === "/footprints") return renderFootprintsPage();
+  if (p === "/discover") return renderDiscoverPage({ state, api, toast, esc, avatarHtml, navigate, mountStickerPopover });
+  if (p === "/xiangqi") return renderXiangqiPage({ state, api, toast, esc, avatarHtml, navigate });
   if (p === "/vrc") return renderVrcPage();
   if (p === "/arcade" || p === "/play" || p === "/3d") return renderArcadePage();
   if (p === "/games") return renderGamesPage();
@@ -3659,6 +3754,11 @@ function connectEventStream() {
           window.dispatchEvent(new CustomEvent("wt:new_community_game", { detail: g }));
         }
       } catch {}
+    });
+    ["random_chat_matched", "random_chat_message", "random_chat_ended", "random_chat_revealed", "xiangqi_matched", "xiangqi_update"].forEach((evName) => {
+      es.addEventListener(evName, (ev) => {
+        try { window.dispatchEvent(new CustomEvent(`wt:${evName}`, { detail: JSON.parse(ev.data) })); } catch {}
+      });
     });
   } catch {}
 }

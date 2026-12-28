@@ -163,6 +163,16 @@ db.exec(`
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS user_swipes (
+    user_id INTEGER NOT NULL,
+    target_id INTEGER NOT NULL,
+    action TEXT NOT NULL DEFAULT 'pass',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, target_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (target_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
   CREATE TABLE IF NOT EXISTS site_secrets (
     k TEXT PRIMARY KEY,
     v TEXT NOT NULL,
@@ -618,6 +628,8 @@ ensureColumn("user_games", "price_cny", "REAL DEFAULT 0");
 ensureColumn("user_games", "pay_url", "TEXT DEFAULT ''");
 ensureColumn("user_games", "pay_qr_url", "TEXT DEFAULT ''");
 ensureColumn("user_games", "pay_note", "TEXT DEFAULT ''");
+ensureColumn("footprints", "visibility", "TEXT DEFAULT 'public'");
+ensureColumn("users", "xiangqi_elo", "INTEGER DEFAULT 1200");
 ensureColumn("users", "invited_by", "INTEGER DEFAULT 0");
 
 ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");

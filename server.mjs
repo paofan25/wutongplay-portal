@@ -126,6 +126,33 @@ const onlineSessions = new Map();
 const nudgeCooldowns = new Map();
 const sseClients = new Set();
 
+const randomChatQueue = [];
+const randomChatRooms = new Map();
+const userRandomRoom = new Map();
+
+const xiangqiQueues = new Map([
+  ["blitz_5", []],
+  ["rapid_10", []],
+  ["classic_20", []],
+]);
+const xiangqiGames = new Map();
+const userXiangqiGame = new Map();
+
+function createInitialXiangqiBoard() {
+  return [
+    ["r", "n", "b", "a", "k", "a", "b", "n", "r"],
+    ["", "", "", "", "", "", "", "", ""],
+    ["", "c", "", "", "", "", "", "c", ""],
+    ["p", "", "p", "", "p", "", "p", "", "p"],
+    ["", "", "", "", "", "", "", "", ""],
+    ["", "", "", "", "", "", "", "", ""],
+    ["P", "", "P", "", "P", "", "P", "", "P"],
+    ["", "C", "", "", "", "", "", "C", ""],
+    ["", "", "", "", "", "", "", "", ""],
+    ["R", "N", "B", "A", "K", "A", "B", "N", "R"],
+  ];
+}
+
 function broadcastEvent(eventName, payload) {
   const frame = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
   for (const client of sseClients) {
@@ -486,6 +513,8 @@ function renderIndexWithMeta(pathname) {
     "/games": { title: `全部自研游戏库 - ${cfg.siteName}`, desc: "浏览并下载全系列 2D/3D 独立游戏" },
     "/play": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "即点即玩网页小游戏与 3D WebGL 作品" },
     "/forum": { title: `同好交流论坛 - ${cfg.siteName}`, desc: "VRC 跑图改模、攻略评测与玩家交流" },
+    "/discover": { title: `偶遇划卡与随机对话 - ${cfg.siteName}`, desc: "划卡交友、匿名随机对话与互关配对" },
+    "/xiangqi": { title: `相弈象棋 · 在线匹配对弈 - ${cfg.siteName}`, desc: "在线天梯匹配、好友邀战与人机对弈" },
     "/store": { title: `支持创作与作品合集 - ${cfg.siteName}`, desc: "单品支持、全站合集与独立开发支持" },
     "/support": { title: `联系我们 - ${cfg.siteName}`, desc: `客服邮箱 ${cfg.supportEmail}` },
     "/footprints": { title: `印迹广场与印记图鉴 - ${cfg.siteName}`, desc: "社员动态、每日打卡与印记收集" },
@@ -2900,26 +2929,68 @@ function evaluateUserTasks(user) {
     if (pathname === "/api/footprints" && method === "GET") {
       const user = getSessionUser(req);
       const uname = (urlObj.searchParams.get("user") || "").trim();
+      const tab = (urlObj.searchParams.get("tab") || "latest").trim();
       const rows = uname
-        ? db.prepare(`SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.badges_json FROM footprints f JOIN users u ON u.id = f.user_id WHERE u.username = ? ORDER BY f.created_at DESC LIMIT 50`).all(uname)
-        : db.prepare(`SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.badges_json FROM footprints f JOIN users u ON u.id = f.user_id ORDER BY f.created_at DESC LIMIT 50`).all();
+        ? db.prepare(`SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.badges_json FROM footprints f JOIN users u ON u.id = f.user_id WHERE u.username = ? ORDER BY f.id DESC LIMIT 80`).all(uname)
+        : db.prepare(`SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.badges_json FROM footprints f JOIN users u ON u.id = f.user_id ORDER BY f.id DESC LIMIT 100`).all();
 
-      const footprints = rows.map((f) => {
-        const likedByMe = user ? Boolean(db.prepare("SELECT 1 FROM footprint_likes WHERE user_id = ? AND footprint_id = ?").get(user.id, f.id)) : false;
-        const favoritedByMe = user ? Boolean(db.prepare("SELECT 1 FROM footprint_favorites WHERE user_id = ? AND footprint_id = ?").get(user.id, f.id)) : false;
-        const comments = db.prepare(`SELECT c.*, u.username, u.nickname, u.avatar_url FROM footprint_comments c JOIN users u ON u.id = c.user_id WHERE c.footprint_id = ? ORDER BY c.created_at ASC`).all(f.id);
-        return { ...f, likedByMe, favoritedByMe, comments };
+      const friendIds = user ? new Set(getCombinedFriends(user.id).map((x) => x.uid)) : new Set();
+      const followingIds = user
+        ? new Set(db.prepare("SELECT following_id FROM user_follows WHERE follower_id = ?").all(user.id).map((r) => r.following_id))
+        : new Set();
+
+      let filtered = rows.filter((f) => {
+        const vis = f.visibility || "public";
+        if (vis === "public") return true;
+        if (!user) return false;
+        if (f.user_id === user.id || user.role === "admin") return true;
+        if (vis === "friends") return friendIds.has(f.user_id);
+        return false;
       });
-      return sendJson(res, 200, { footprints });
+
+      if (!uname) {
+        if (tab === "following") {
+          filtered = user ? filtered.filter((f) => followingIds.has(f.user_id) || f.user_id === user.id) : [];
+        } else if (tab === "mine") {
+          filtered = user ? filtered.filter((f) => f.user_id === user.id) : [];
+        } else if (tab === "hot") {
+          filtered = [...filtered].sort((a, b) => ((b.likes_count * 2 + b.replies_count) - (a.likes_count * 2 + a.replies_count)) || (b.id - a.id));
+        }
+      }
+
+      const footprints = filtered.slice(0, 50).map((f) => {
+        const likedByMe = user ? Boolean(db.prepare("SELECT 1 FROM footprint_likes WHERE user_id = ? AND footprint_id = ?").get(user.id, f.id)) : false;
+        const comments = db.prepare(`SELECT c.*, u.username, u.nickname, u.avatar_url FROM footprint_comments c JOIN users u ON u.id = c.user_id WHERE c.footprint_id = ? ORDER BY c.created_at ASC`).all(f.id);
+        return { ...f, likedByMe, comments };
+      });
+
+      const myStats = user
+        ? {
+            footprints_count: db.prepare("SELECT COUNT(*) AS c FROM footprints WHERE user_id = ?").get(user.id).c,
+            following_count: db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id = ?").get(user.id).c,
+            followers_count: db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE following_id = ?").get(user.id).c,
+          }
+        : { footprints_count: 0, following_count: 0, followers_count: 0 };
+
+      const recommendedUsers = db.prepare(
+        `SELECT id, username, nickname, avatar_url, avatar_frame, equipped_title, banner_url
+         FROM users WHERE status = 'active' ORDER BY points DESC, id DESC LIMIT 20`
+      ).all()
+        .filter((u) => (!user || (u.id !== user.id && !followingIds.has(u.id))))
+        .slice(0, 6)
+        .map((u) => ({ ...u, viewer_following: false }));
+
+      return sendJson(res, 200, { footprints, myStats, recommendedUsers });
     }
 
     if (pathname === "/api/footprints" && method === "POST") {
       const user = getSessionUser(req);
       if (!requireActivePoster(user, res)) return;
       const body = await readBody(req);
-      const mood = String(body.mood || "☕ 摸鱼").trim().slice(0, 20);
-      const content = String(body.content || "").trim();
+      const mood = String(body.mood || "日常").trim().slice(0, 20);
+      const content = String(body.content || "").trim().slice(0, 420);
       const location_tag = String(body.location_tag || "").trim().slice(0, 40);
+      const visibility = ["public", "friends", "private"].includes(body.visibility) ? body.visibility : "public";
       const images = Array.isArray(body.images)
         ? body.images.filter((x) => isSafeMediaUrl(x)).slice(0, 4)
         : [];
@@ -2928,13 +2999,27 @@ function evaluateUserTasks(user) {
       const images_json = JSON.stringify(images.length ? images : (singleImg ? [singleImg] : []));
       if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "请输入印迹内容或上传图片" });
 
-      const info = db.prepare("INSERT INTO footprints (user_id, mood, content, image_url, images_json, location_tag) VALUES (?, ?, ?, ?, ?, ?)").run(
-        user.id, mood, content, image_url, images_json, location_tag
+      const info = db.prepare("INSERT INTO footprints (user_id, mood, content, image_url, images_json, location_tag, visibility) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        user.id, mood, content, image_url, images_json, location_tag, visibility
       );
       db.prepare("UPDATE users SET points = points + 5 WHERE id = ?").run(user.id);
       grantBadge(user.id, "footprint_1");
-      const fp = db.prepare("SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title FROM footprints f JOIN users u ON u.id = f.user_id WHERE f.id = ?").get(info.lastInsertRowid);
+      const fp = db.prepare("SELECT f.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.badges_json FROM footprints f JOIN users u ON u.id = f.user_id WHERE f.id = ?").get(info.lastInsertRowid);
       return sendJson(res, 201, { footprint: { ...fp, likedByMe: false, comments: [] } });
+    }
+
+    const fpVisMatch = pathname.match(/^\/api\/footprints\/(\d+)\/visibility$/);
+    if (fpVisMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const id = Number(fpVisMatch[1]);
+      const fp = db.prepare("SELECT user_id FROM footprints WHERE id = ?").get(id);
+      if (!fp) return sendJson(res, 404, { error: "印迹不存在" });
+      if (fp.user_id !== user.id && user.role !== "admin") return sendJson(res, 403, { error: "无权修改" });
+      const body = await readBody(req);
+      const visibility = ["public", "friends", "private"].includes(body.visibility) ? body.visibility : "public";
+      db.prepare("UPDATE footprints SET visibility = ? WHERE id = ?").run(visibility, id);
+      return sendJson(res, 200, { ok: true, visibility });
     }
 
     const fpLikeMatch = pathname.match(/^\/api\/footprints\/(\d+)\/like$/);
@@ -2983,6 +3068,406 @@ function evaluateUserTasks(user) {
       db.prepare("UPDATE footprints SET replies_count = replies_count + 1 WHERE id = ?").run(id);
       db.prepare("UPDATE users SET points = points + 2 WHERE id = ?").run(user.id);
       return sendJson(res, 201, { ok: true });
+    }
+
+    // 4.5 Swipe Cards (偶遇划卡)
+    if (pathname === "/api/discover/cards" && method === "GET") {
+      const user = getSessionUser(req);
+      if (user && urlObj.searchParams.get("reset") === "1") {
+        db.prepare("DELETE FROM user_swipes WHERE user_id = ? AND action = 'pass'").run(user.id);
+      }
+      const swipedSet = user
+        ? new Set(db.prepare("SELECT target_id FROM user_swipes WHERE user_id = ?").all(user.id).map((r) => r.target_id))
+        : new Set();
+      const followSet = user
+        ? new Set(db.prepare("SELECT following_id FROM user_follows WHERE follower_id = ?").all(user.id).map((r) => r.following_id))
+        : new Set();
+      const rows = db.prepare(
+        `SELECT id, username, nickname, avatar_url, avatar_frame, banner_url, bio, signature, equipped_title, vrc_name, vrc_rank, favorite_tags, points
+         FROM users WHERE status = 'active' ORDER BY points DESC, id DESC LIMIT 60`
+      ).all();
+      const cards = rows
+        .filter((u) => (!user || (u.id !== user.id && !swipedSet.has(u.id) && !followSet.has(u.id))))
+        .slice(0, 20)
+        .map((u) => ({
+          ...u,
+          followers_count: db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE following_id = ?").get(u.id).c,
+          is_online: isUserOnline(u.id),
+        }));
+      return sendJson(res, 200, { ok: true, cards });
+    }
+
+    if (pathname === "/api/discover/swipe" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const target = db.prepare("SELECT id, username, nickname, avatar_url, avatar_frame FROM users WHERE username = ?").get(String(body.target_username || "").trim());
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      if (target.id === user.id) return sendJson(res, 400, { error: "不能划自己" });
+      const action = body.action === "like" ? "like" : "pass";
+      db.prepare("INSERT INTO user_swipes (user_id, target_id, action) VALUES (?, ?, ?) ON CONFLICT(user_id, target_id) DO UPDATE SET action = excluded.action").run(
+        user.id, target.id, action
+      );
+      let matched = false;
+      if (action === "like") {
+        db.prepare("INSERT OR IGNORE INTO user_follows (follower_id, following_id) VALUES (?, ?)").run(user.id, target.id);
+        matched = areMutualFollowers(user.id, target.id);
+        if (matched) {
+          db.prepare("UPDATE friend_requests SET status = 'accepted' WHERE status = 'pending' AND ((from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?))").run(user.id, target.id, target.id, user.id);
+          pushNotification({ userId: target.id, actorId: user.id, type: "friend", title: `${user.nickname} 在划卡中与你配对成功，已成为好友！`, link: `/user/${user.username}` });
+        } else {
+          pushNotification({ userId: target.id, actorId: user.id, type: "follow", title: `${user.nickname} 在划卡中关注了你`, link: `/user/${user.username}` });
+        }
+      }
+      return sendJson(res, 200, { ok: true, matched, partner: matched ? target : null });
+    }
+
+    // 4.6 Random Chat (随机匿名对话)
+    function formatRandomRoomFor(room, viewerId) {
+      const partner = room.users.find((u) => u.userId !== viewerId);
+      const bothRevealed = room.revealed.size >= 2;
+      const maskId = String((partner?.userId || 1) * 137 % 9000 + 1000);
+      return {
+        id: room.id,
+        topic: room.topic || "随便聊聊",
+        bothRevealed,
+        iRevealed: room.revealed.has(viewerId),
+        partner: bothRevealed && partner
+          ? { username: partner.username, nickname: partner.nickname, avatar_url: partner.avatar_url, avatar_frame: partner.avatar_frame }
+          : { username: "", nickname: `神秘社员 #${maskId}`, avatar_url: "/assets/kawaii/roles/role_2.png", avatar_frame: "" },
+        messages: room.messages.map((m) => ({ ...m, isMe: m.senderId === viewerId })),
+      };
+    }
+
+    if (pathname === "/api/random-chat/state" && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 200, { status: "idle", waitingCount: randomChatQueue.length, room: null });
+      const rid = userRandomRoom.get(user.id);
+      if (rid && randomChatRooms.has(rid)) {
+        return sendJson(res, 200, { status: "matched", waitingCount: randomChatQueue.length, room: formatRandomRoomFor(randomChatRooms.get(rid), user.id) });
+      }
+      const inQ = randomChatQueue.some((q) => q.userId === user.id);
+      return sendJson(res, 200, { status: inQ ? "waiting" : "idle", waitingCount: randomChatQueue.length, room: null });
+    }
+
+    if (pathname === "/api/random-chat/join" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const topic = String(body.topic || "随便聊聊").trim().slice(0, 20);
+      const existingRid = userRandomRoom.get(user.id);
+      if (existingRid && randomChatRooms.has(existingRid)) {
+        return sendJson(res, 200, { status: "matched", room: formatRandomRoomFor(randomChatRooms.get(existingRid), user.id) });
+      }
+      for (let i = randomChatQueue.length - 1; i >= 0; i--) {
+        if (randomChatQueue[i].userId === user.id) randomChatQueue.splice(i, 1);
+      }
+      const peerIdx = randomChatQueue.findIndex((q) => q.userId !== user.id);
+      if (peerIdx >= 0) {
+        const peer = randomChatQueue.splice(peerIdx, 1)[0];
+        const roomId = `rc_${crypto.randomBytes(4).toString("hex")}`;
+        const meObj = { userId: user.id, username: user.username, nickname: user.nickname, avatar_url: user.avatar_url, avatar_frame: user.avatar_frame };
+        const room = { id: roomId, topic: peer.topic || topic, users: [peer, meObj], revealed: new Set(), messages: [], createdAt: Date.now() };
+        randomChatRooms.set(roomId, room);
+        userRandomRoom.set(peer.userId, roomId);
+        userRandomRoom.set(user.id, roomId);
+        sendEventToUsers([peer.userId], "random_chat_matched", { room: formatRandomRoomFor(room, peer.userId) });
+        sendEventToUsers([user.id], "random_chat_matched", { room: formatRandomRoomFor(room, user.id) });
+        return sendJson(res, 200, { status: "matched", room: formatRandomRoomFor(room, user.id) });
+      }
+      randomChatQueue.push({ userId: user.id, username: user.username, nickname: user.nickname, avatar_url: user.avatar_url, avatar_frame: user.avatar_frame, topic, joinedAt: Date.now() });
+      return sendJson(res, 200, { status: "waiting", waitingCount: randomChatQueue.length });
+    }
+
+    if (pathname === "/api/random-chat/leave" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      for (let i = randomChatQueue.length - 1; i >= 0; i--) {
+        if (randomChatQueue[i].userId === user.id) randomChatQueue.splice(i, 1);
+      }
+      const rid = userRandomRoom.get(user.id);
+      if (rid && randomChatRooms.has(rid)) {
+        const room = randomChatRooms.get(rid);
+        const peer = room.users.find((u) => u.userId !== user.id);
+        randomChatRooms.delete(rid);
+        for (const u of room.users) userRandomRoom.delete(u.userId);
+        if (peer) sendEventToUsers([peer.userId], "random_chat_ended", { roomId: rid });
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/random-chat/message" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const rid = userRandomRoom.get(user.id);
+      const room = rid ? randomChatRooms.get(rid) : null;
+      if (!room) return sendJson(res, 404, { error: "当前不在随机对话中" });
+      const body = await readBody(req);
+      const content = String(body.content || "").trim().slice(0, 400);
+      if (!content) return sendJson(res, 400, { error: "消息不能为空" });
+      const msg = { id: Date.now(), senderId: user.id, content, createdAt: new Date().toISOString().slice(11, 16) };
+      room.messages.push(msg);
+      if (room.messages.length > 100) room.messages.shift();
+      for (const u of room.users) {
+        sendEventToUsers([u.userId], "random_chat_message", { roomId: rid, message: { ...msg, isMe: msg.senderId === u.userId } });
+      }
+      return sendJson(res, 201, { ok: true });
+    }
+
+    if (pathname === "/api/random-chat/reveal" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const rid = userRandomRoom.get(user.id);
+      const room = rid ? randomChatRooms.get(rid) : null;
+      if (!room) return sendJson(res, 404, { error: "当前不在随机对话中" });
+      room.revealed.add(user.id);
+      if (room.revealed.size >= 2) {
+        const [u1, u2] = room.users;
+        db.prepare("INSERT OR IGNORE INTO user_follows (follower_id, following_id) VALUES (?, ?)").run(u1.userId, u2.userId);
+        db.prepare("INSERT OR IGNORE INTO user_follows (follower_id, following_id) VALUES (?, ?)").run(u2.userId, u1.userId);
+      }
+      for (const u of room.users) {
+        sendEventToUsers([u.userId], "random_chat_revealed", { room: formatRandomRoomFor(room, u.userId) });
+      }
+      return sendJson(res, 200, { ok: true, room: formatRandomRoomFor(room, user.id) });
+    }
+
+    // 4.7 Xiangqi (相弈象棋 · 在线匹配与对弈)
+    function sanitizeXiangqiGame(g) {
+      let redMs = g.redMs;
+      let blackMs = g.blackMs;
+      if (g.status === "playing" && g.lastMoveAt) {
+        const elapsed = Date.now() - g.lastMoveAt;
+        if (g.turn === "red") redMs = Math.max(0, redMs - elapsed);
+        else blackMs = Math.max(0, blackMs - elapsed);
+      }
+      return { ...g, redMs, blackMs };
+    }
+
+    function finishXiangqiGame(g, winnerSide, reason) {
+      if (g.status === "finished") return;
+      g.status = "finished";
+      g.winner = winnerSide;
+      g.reason = reason;
+      if (g.red?.userId && g.black?.userId && g.red.userId !== g.black.userId) {
+        const winUid = winnerSide === "red" ? g.red.userId : g.black.userId;
+        const loseUid = winnerSide === "red" ? g.black.userId : g.red.userId;
+        db.prepare("UPDATE users SET xiangqi_elo = COALESCE(xiangqi_elo, 1200) + 16, wins_count = wins_count + 1, matches_count = matches_count + 1 WHERE id = ?").run(winUid);
+        db.prepare("UPDATE users SET xiangqi_elo = MAX(800, COALESCE(xiangqi_elo, 1200) - 16), matches_count = matches_count + 1 WHERE id = ?").run(loseUid);
+      }
+    }
+
+    if (pathname === "/api/xiangqi/lobby" && method === "GET") {
+      const user = getSessionUser(req);
+      let myQueue = "";
+      if (user) {
+        for (const [tc, q] of xiangqiQueues.entries()) {
+          if (q.some((x) => x.userId === user.id)) myQueue = tc;
+        }
+      }
+      const myGid = user ? (userXiangqiGame.get(user.id) || "") : "";
+      const activeGame = myGid && xiangqiGames.has(myGid) && xiangqiGames.get(myGid).status !== "finished" ? myGid : "";
+      const topPlayers = db.prepare(
+        "SELECT username, nickname, avatar_url, avatar_frame, COALESCE(xiangqi_elo, 1200) AS xiangqi_elo FROM users WHERE status = 'active' ORDER BY xiangqi_elo DESC, id ASC LIMIT 10"
+      ).all();
+      return sendJson(res, 200, {
+        ok: true,
+        queues: {
+          blitz_5: (xiangqiQueues.get("blitz_5") || []).length,
+          rapid_10: (xiangqiQueues.get("rapid_10") || []).length,
+          classic_20: (xiangqiQueues.get("classic_20") || []).length,
+        },
+        activeGamesCount: [...xiangqiGames.values()].filter((g) => g.status === "playing").length,
+        myGameId: activeGame,
+        myQueue,
+        topPlayers,
+      });
+    }
+
+    if (pathname === "/api/xiangqi/match/join" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const tc = ["blitz_5", "rapid_10", "classic_20"].includes(body.timeControl) ? body.timeControl : "rapid_10";
+      const tcMap = { blitz_5: [300, 0], rapid_10: [600, 5], classic_20: [1200, 0] };
+      const [baseSec, incSec] = tcMap[tc];
+
+      for (const q of xiangqiQueues.values()) {
+        for (let i = q.length - 1; i >= 0; i--) {
+          if (q[i].userId === user.id) q.splice(i, 1);
+        }
+      }
+      const q = xiangqiQueues.get(tc);
+      const peerIdx = q.findIndex((x) => x.userId !== user.id);
+      const meObj = {
+        userId: user.id,
+        username: user.username,
+        nickname: user.nickname,
+        avatar_url: user.avatar_url,
+        avatar_frame: user.avatar_frame,
+        elo: user.xiangqi_elo || 1200,
+        joinedAt: Date.now(),
+      };
+      if (peerIdx >= 0) {
+        const peer = q.splice(peerIdx, 1)[0];
+        const gameId = `xq_${crypto.randomBytes(4).toString("hex")}`;
+        const redFirst = Math.random() < 0.5;
+        const game = {
+          id: gameId,
+          timeControl: tc,
+          baseSec,
+          incSec,
+          red: redFirst ? meObj : peer,
+          black: redFirst ? peer : meObj,
+          board: createInitialXiangqiBoard(),
+          turn: "red",
+          moves: [],
+          redMs: baseSec * 1000,
+          blackMs: baseSec * 1000,
+          lastMoveAt: Date.now(),
+          status: "playing",
+          winner: "",
+          reason: "",
+          chat: [],
+          createdAt: Date.now(),
+        };
+        xiangqiGames.set(gameId, game);
+        userXiangqiGame.set(peer.userId, gameId);
+        userXiangqiGame.set(user.id, gameId);
+        sendEventToUsers([peer.userId, user.id], "xiangqi_matched", { game: sanitizeXiangqiGame(game) });
+        return sendJson(res, 200, { status: "matched", game: sanitizeXiangqiGame(game) });
+      }
+      q.push(meObj);
+      return sendJson(res, 200, { status: "waiting", timeControl: tc });
+    }
+
+    if (pathname === "/api/xiangqi/match/cancel" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      for (const q of xiangqiQueues.values()) {
+        for (let i = q.length - 1; i >= 0; i--) {
+          if (q[i].userId === user.id) q.splice(i, 1);
+        }
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/xiangqi/room/create" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const gameId = `xq_${crypto.randomBytes(4).toString("hex")}`;
+      const game = {
+        id: gameId,
+        timeControl: "rapid_10",
+        baseSec: 600,
+        incSec: 5,
+        red: { userId: user.id, username: user.username, nickname: user.nickname, avatar_url: user.avatar_url, avatar_frame: user.avatar_frame, elo: user.xiangqi_elo || 1200 },
+        black: null,
+        board: createInitialXiangqiBoard(),
+        turn: "red",
+        moves: [],
+        redMs: 600000,
+        blackMs: 600000,
+        lastMoveAt: 0,
+        status: "waiting_friend",
+        winner: "",
+        reason: "",
+        chat: [],
+        createdAt: Date.now(),
+      };
+      xiangqiGames.set(gameId, game);
+      userXiangqiGame.set(user.id, gameId);
+      return sendJson(res, 201, { game: sanitizeXiangqiGame(game) });
+    }
+
+    const xqJoinMatch = pathname.match(/^\/api\/xiangqi\/room\/([^/]+)\/join$/);
+    if (xqJoinMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const g = xiangqiGames.get(xqJoinMatch[1]);
+      if (!g) return sendJson(res, 404, { error: "棋局不存在" });
+      if (g.status !== "waiting_friend" || g.black) return sendJson(res, 409, { error: "该棋局已满员或已开始" });
+      if (g.red.userId === user.id) return sendJson(res, 200, { game: sanitizeXiangqiGame(g) });
+      g.black = { userId: user.id, username: user.username, nickname: user.nickname, avatar_url: user.avatar_url, avatar_frame: user.avatar_frame, elo: user.xiangqi_elo || 1200 };
+      g.status = "playing";
+      g.lastMoveAt = Date.now();
+      userXiangqiGame.set(user.id, g.id);
+      sendEventToUsers([g.red.userId, g.black.userId], "xiangqi_matched", { game: sanitizeXiangqiGame(g) });
+      return sendJson(res, 200, { game: sanitizeXiangqiGame(g) });
+    }
+
+    const xqGameMatch = pathname.match(/^\/api\/xiangqi\/game\/([^/]+)$/);
+    if (xqGameMatch && method === "GET") {
+      const g = xiangqiGames.get(xqGameMatch[1]);
+      if (!g) return sendJson(res, 404, { error: "棋局不存在" });
+      return sendJson(res, 200, { game: sanitizeXiangqiGame(g) });
+    }
+
+    const xqMoveMatch = pathname.match(/^\/api\/xiangqi\/game\/([^/]+)\/move$/);
+    if (xqMoveMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const g = xiangqiGames.get(xqMoveMatch[1]);
+      if (!g || g.status !== "playing") return sendJson(res, 404, { error: "棋局未在进行中" });
+      const mySide = g.red?.userId === user.id ? "red" : g.black?.userId === user.id ? "black" : "";
+      if (!mySide || mySide !== g.turn) return sendJson(res, 403, { error: "当前不是你的回合" });
+      const body = await readBody(req);
+      if (!Array.isArray(body.nextBoard) || body.nextBoard.length !== 10) return sendJson(res, 400, { error: "棋盘数据无效" });
+      const now = Date.now();
+      const elapsed = g.lastMoveAt ? now - g.lastMoveAt : 0;
+      if (mySide === "red") {
+        g.redMs = Math.max(0, g.redMs - elapsed) + (g.incSec * 1000);
+      } else {
+        g.blackMs = Math.max(0, g.blackMs - elapsed) + (g.incSec * 1000);
+      }
+      g.lastMoveAt = now;
+      g.board = body.nextBoard;
+      g.moves.push({
+        side: mySide,
+        fromR: Number(body.fromR),
+        fromC: Number(body.fromC),
+        toR: Number(body.toR),
+        toC: Number(body.toC),
+        notation: String(body.notation || "").slice(0, 20),
+        inCheck: Boolean(body.inCheck),
+      });
+      g.turn = mySide === "red" ? "black" : "red";
+      if (body.checkmate) {
+        finishXiangqiGame(g, mySide, "绝杀");
+      }
+      const snap = sanitizeXiangqiGame(g);
+      sendEventToUsers([g.red?.userId, g.black?.userId].filter(Boolean), "xiangqi_update", { game: snap });
+      return sendJson(res, 200, { game: snap });
+    }
+
+    const xqResignMatch = pathname.match(/^\/api\/xiangqi\/game\/([^/]+)\/resign$/);
+    if (xqResignMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const g = xiangqiGames.get(xqResignMatch[1]);
+      if (!g || g.status !== "playing") return sendJson(res, 404, { error: "棋局未在进行中" });
+      const mySide = g.red?.userId === user.id ? "red" : g.black?.userId === user.id ? "black" : "";
+      if (!mySide) return sendJson(res, 403, { error: "你不是该局棋手" });
+      finishXiangqiGame(g, mySide === "red" ? "black" : "red", "认输");
+      const snap = sanitizeXiangqiGame(g);
+      sendEventToUsers([g.red?.userId, g.black?.userId].filter(Boolean), "xiangqi_update", { game: snap });
+      return sendJson(res, 200, { game: snap });
+    }
+
+    const xqChatMatch = pathname.match(/^\/api\/xiangqi\/game\/([^/]+)\/chat$/);
+    if (xqChatMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const g = xiangqiGames.get(xqChatMatch[1]);
+      if (!g) return sendJson(res, 404, { error: "棋局不存在" });
+      const body = await readBody(req);
+      const text = String(body.text || "").trim().slice(0, 120);
+      if (!text) return sendJson(res, 400, { error: "消息不能为空" });
+      g.chat.push({ sender: user.nickname, text, ts: new Date().toISOString().slice(11, 16) });
+      if (g.chat.length > 50) g.chat.shift();
+      const snap = sanitizeXiangqiGame(g);
+      sendEventToUsers([g.red?.userId, g.black?.userId].filter(Boolean), "xiangqi_update", { game: snap });
+      return sendJson(res, 200, { game: snap });
     }
 
     const fpDelMatch = pathname.match(/^\/api\/footprints\/(\d+)$/);
