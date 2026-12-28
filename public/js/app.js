@@ -678,67 +678,6 @@ async function renderHome() {
   let taskState = tasksRes;
 
   let myBadges = [];
-  const onlineBtn = document.getElementById("btn-online-pill");
-  const onlinePop = document.getElementById("online-popover");
-  if (onlineBtn && onlinePop) {
-    const renderOnlinePopover = () => {
-      const pr = state.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] };
-      const members = pr.onlineMembers || [];
-      const guests = Math.max(0, (pr.onlineTotal || 1) - members.length);
-      onlinePop.innerHTML = `
-        <div class="notif-pop-head">
-          <strong style="font-size:13px;">当前在线 ${pr.onlineTotal || 1} 人</strong>
-          <span style="font-size:11.5px;color:var(--ink-muted);">社员 ${members.length} · 访客 ${guests}</span>
-        </div>
-        <div class="notif-pop-list">
-          ${members.length ? members.map((m) => `
-            <div class="notif-item" data-online-user="${esc(m.username)}">
-              ${avatarHtml(m, 30)}
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:12.5px;font-weight:700;color:var(--ink);">${esc(m.nickname)}</div>
-                <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
-              </div>
-              ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
-              <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:2px 7px;font-size:11px;flex-shrink:0;">名片</button>
-            </div>
-          `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
-        </div>
-      `;
-      onlinePop.querySelectorAll("[data-online-user]").forEach((el) => {
-        el.onclick = () => {
-          onlinePop.style.display = "none";
-          navigate(`/user/${el.dataset.onlineUser}`);
-        };
-      });
-    };
-    onlineBtn.onclick = async (e) => {
-      e.stopPropagation();
-      const notifPop = document.getElementById("notif-popover");
-      if (notifPop) notifPop.style.display = "none";
-      const open = onlinePop.style.display === "block";
-      onlinePop.style.display = open ? "none" : "block";
-      if (!open) {
-        renderOnlinePopover();
-        try {
-          const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid: localStorage.getItem("wt_cid") || "" }) });
-          state.presence = p;
-          document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
-          renderOnlinePopover();
-        } catch {}
-      }
-    };
-  }
-  if (!window.__wtOnlineOutsideBound) {
-    window.__wtOnlineOutsideBound = true;
-    document.addEventListener("click", (ev) => {
-      const oPop = document.getElementById("online-popover");
-      const oBtn = document.getElementById("btn-online-pill");
-      if (oPop && oPop.style.display === "block" && !oPop.contains(ev.target) && !oBtn?.contains(ev.target)) {
-        oPop.style.display = "none";
-      }
-    });
-  }
-
   if (state.user) {
     try { myBadges = JSON.parse(state.user.badges_json || "[]"); } catch {}
   }
@@ -929,32 +868,14 @@ async function renderHome() {
             <div class="panel" style="margin-top:16px;" id="home-community-games-panel">
               <div class="panel-head">
                 <h3 class="panel-title">玩家自研作品 · 社员投稿 (${(state.communityGames || []).length})</h3>
-                <button type="button" class="btn btn-sm btn-primary" id="btn-upload-my-game">+ 上传我的游戏 (+25点)</button>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <a href="/games?tab=community" data-nav class="panel-more">游戏库全部 ${svgIcon("arrowRight", 13)}</a>
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-upload-my-game">+ 上传我的游戏 (+25点)</button>
+                </div>
               </div>
               ${(state.communityGames || []).length ? `
                 <div class="free-trial-grid">
-                  ${(state.communityGames || []).slice(0, 8).map((cg) => `
-                    <div class="game-card">
-                      <div class="game-cover-wrap" ${cg.play_url ? `data-cg-play="${cg.id}" style="cursor:pointer;"` : ""}>
-                        <img src="${esc(cg.cover_url || "/assets/kawaii/roles/role_1.png")}" alt="${esc(cg.title)}" loading="lazy" />
-                        <span class="game-badge">${esc(cg.dimension || "2D")}</span>
-                        <span class="game-badge-right">玩家自研</span>
-                      </div>
-                      <div class="game-body" style="padding:10px;">
-                        <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(cg.title)}</div>
-                        <div style="font-size:11.5px;color:var(--ink-muted);display:flex;align-items:center;gap:4px;margin:2px 0 4px;">
-                          <span data-user-card="${esc(cg.username)}" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">${avatarHtml({ avatar_url: cg.author_avatar, avatar_frame: cg.author_frame }, 16)} ${esc(cg.author_name)}</span>
-                        </div>
-                        <div style="font-size:11.5px;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px;">${esc(cg.summary)}</div>
-                        <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;">
-                          ${cg.play_url ? `<button type="button" class="btn btn-sm btn-primary" data-cg-play="${cg.id}" style="flex:1;padding:3px 6px;font-size:11.5px;">在线试玩</button>` : ""}
-                          ${cg.download_url ? `<a href="${esc(cg.download_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline" style="flex:1;padding:3px 6px;font-size:11.5px;text-align:center;">下载</a>` : ""}
-                          <button type="button" class="btn btn-sm btn-outline" data-cg-like="${cg.id}" style="padding:3px 7px;font-size:11.5px;">♥ ${cg.likes_count || 0}</button>
-                          ${state.user && (state.user.id === cg.author_id || state.user.role === "admin") ? `<button type="button" class="btn btn-sm btn-outline" data-cg-del="${cg.id}" style="padding:3px 6px;font-size:11px;">删</button>` : ""}
-                        </div>
-                      </div>
-                    </div>
-                  `).join("")}
+                  ${(state.communityGames || []).slice(0, 8).map(renderCommunityGameCard).join("")}
                 </div>
               ` : `<div style="padding:18px;text-align:center;color:var(--ink-muted);font-size:13px;">还没有社员投稿作品，点击右上角「+ 上传我的游戏」发布你的第一款作品吧~</div>`}
             </div>
@@ -1123,32 +1044,7 @@ async function renderHome() {
         openUploadGameModal(() => drawHome());
       };
     }
-    document.querySelectorAll("[data-cg-play]").forEach((el) => {
-      el.onclick = () => {
-        const g = (state.communityGames || []).find((x) => x.id === Number(el.dataset.cgPlay));
-        if (g) openCommunityGamePlayerModal(g);
-      };
-    });
-    document.querySelectorAll("[data-cg-like]").forEach((el) => {
-      el.onclick = async () => {
-        if (!state.user) return navigate("/login");
-        try {
-          const r = await api(`/api/community-games/${el.dataset.cgLike}/like`, { method: "POST" });
-          const g = (state.communityGames || []).find((x) => x.id === Number(el.dataset.cgLike));
-          if (g) g.likes_count = r.likes_count;
-          drawHome();
-        } catch (err) { toast(err.message); }
-      };
-    });
-    document.querySelectorAll("[data-cg-del]").forEach((el) => {
-      el.onclick = async () => {
-        if (!confirm("确定删除这款投稿作品吗？")) return;
-        await api(`/api/community-games/${el.dataset.cgDel}`, { method: "DELETE" });
-        state.communityGames = (state.communityGames || []).filter((x) => x.id !== Number(el.dataset.cgDel));
-        toast("已删除作品");
-        drawHome();
-      };
-    });
+    bindCommunityGameActions(document.getElementById("home-community-games-panel"), drawHome);
     if (window.__wtHomeCgListener) window.removeEventListener("wt:new_community_game", window.__wtHomeCgListener);
     window.__wtHomeCgListener = () => {
       if (document.getElementById("home-community-games-panel") && !showComposer) drawHome();
@@ -1374,67 +1270,6 @@ async function renderHome() {
 async function renderFootprintsPage() {
   const data = await api("/api/footprints");
   let myBadges = [];
-  const onlineBtn = document.getElementById("btn-online-pill");
-  const onlinePop = document.getElementById("online-popover");
-  if (onlineBtn && onlinePop) {
-    const renderOnlinePopover = () => {
-      const pr = state.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] };
-      const members = pr.onlineMembers || [];
-      const guests = Math.max(0, (pr.onlineTotal || 1) - members.length);
-      onlinePop.innerHTML = `
-        <div class="notif-pop-head">
-          <strong style="font-size:13px;">当前在线 ${pr.onlineTotal || 1} 人</strong>
-          <span style="font-size:11.5px;color:var(--ink-muted);">社员 ${members.length} · 访客 ${guests}</span>
-        </div>
-        <div class="notif-pop-list">
-          ${members.length ? members.map((m) => `
-            <div class="notif-item" data-online-user="${esc(m.username)}">
-              ${avatarHtml(m, 30)}
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:12.5px;font-weight:700;color:var(--ink);">${esc(m.nickname)}</div>
-                <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
-              </div>
-              ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
-              <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:2px 7px;font-size:11px;flex-shrink:0;">名片</button>
-            </div>
-          `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
-        </div>
-      `;
-      onlinePop.querySelectorAll("[data-online-user]").forEach((el) => {
-        el.onclick = () => {
-          onlinePop.style.display = "none";
-          navigate(`/user/${el.dataset.onlineUser}`);
-        };
-      });
-    };
-    onlineBtn.onclick = async (e) => {
-      e.stopPropagation();
-      const notifPop = document.getElementById("notif-popover");
-      if (notifPop) notifPop.style.display = "none";
-      const open = onlinePop.style.display === "block";
-      onlinePop.style.display = open ? "none" : "block";
-      if (!open) {
-        renderOnlinePopover();
-        try {
-          const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid: localStorage.getItem("wt_cid") || "" }) });
-          state.presence = p;
-          document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
-          renderOnlinePopover();
-        } catch {}
-      }
-    };
-  }
-  if (!window.__wtOnlineOutsideBound) {
-    window.__wtOnlineOutsideBound = true;
-    document.addEventListener("click", (ev) => {
-      const oPop = document.getElementById("online-popover");
-      const oBtn = document.getElementById("btn-online-pill");
-      if (oPop && oPop.style.display === "block" && !oPop.contains(ev.target) && !oBtn?.contains(ev.target)) {
-        oPop.style.display = "none";
-      }
-    });
-  }
-
   if (state.user) { try { myBadges = JSON.parse(state.user.badges_json || "[]"); } catch {} }
 
   document.getElementById("main-content").innerHTML = `
@@ -1681,68 +1516,7 @@ function renderArcadePage() {
   function startPlaytimeTracker(gameId, gameTitle) {
     if (window.__wtPlayTimer) clearInterval(window.__wtPlayTimer);
     playStartMs = Date.now();
-    const onlineBtn = document.getElementById("btn-online-pill");
-  const onlinePop = document.getElementById("online-popover");
-  if (onlineBtn && onlinePop) {
-    const renderOnlinePopover = () => {
-      const pr = state.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] };
-      const members = pr.onlineMembers || [];
-      const guests = Math.max(0, (pr.onlineTotal || 1) - members.length);
-      onlinePop.innerHTML = `
-        <div class="notif-pop-head">
-          <strong style="font-size:13px;">当前在线 ${pr.onlineTotal || 1} 人</strong>
-          <span style="font-size:11.5px;color:var(--ink-muted);">社员 ${members.length} · 访客 ${guests}</span>
-        </div>
-        <div class="notif-pop-list">
-          ${members.length ? members.map((m) => `
-            <div class="notif-item" data-online-user="${esc(m.username)}">
-              ${avatarHtml(m, 30)}
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:12.5px;font-weight:700;color:var(--ink);">${esc(m.nickname)}</div>
-                <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
-              </div>
-              ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
-              <button type="button" class="btn btn-sm btn-outline" data-user-card="${esc(m.username)}" style="padding:2px 7px;font-size:11px;flex-shrink:0;">名片</button>
-            </div>
-          `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
-        </div>
-      `;
-      onlinePop.querySelectorAll("[data-online-user]").forEach((el) => {
-        el.onclick = () => {
-          onlinePop.style.display = "none";
-          navigate(`/user/${el.dataset.onlineUser}`);
-        };
-      });
-    };
-    onlineBtn.onclick = async (e) => {
-      e.stopPropagation();
-      const notifPop = document.getElementById("notif-popover");
-      if (notifPop) notifPop.style.display = "none";
-      const open = onlinePop.style.display === "block";
-      onlinePop.style.display = open ? "none" : "block";
-      if (!open) {
-        renderOnlinePopover();
-        try {
-          const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid: localStorage.getItem("wt_cid") || "" }) });
-          state.presence = p;
-          document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
-          renderOnlinePopover();
-        } catch {}
-      }
-    };
-  }
-  if (!window.__wtOnlineOutsideBound) {
-    window.__wtOnlineOutsideBound = true;
-    document.addEventListener("click", (ev) => {
-      const oPop = document.getElementById("online-popover");
-      const oBtn = document.getElementById("btn-online-pill");
-      if (oPop && oPop.style.display === "block" && !oPop.contains(ev.target) && !oBtn?.contains(ev.target)) {
-        oPop.style.display = "none";
-      }
-    });
-  }
-
-  if (state.user) {
+    if (state.user) {
       setTimeout(() => {
         if (!document.hidden) {
           api("/api/playtime/heartbeat", {
@@ -1855,6 +1629,64 @@ function renderGameCard(g) {
   `;
 }
 
+function renderCommunityGameCard(cg) {
+  return `
+    <div class="game-card">
+      <div class="game-cover-wrap" ${cg.play_url ? `data-cg-play="${cg.id}" style="cursor:pointer;"` : ""}>
+        <img src="${esc(cg.cover_url || "/assets/kawaii/roles/role_1.png")}" alt="${esc(cg.title)}" loading="lazy" />
+        <span class="game-badge">${esc(cg.dimension || "2D")}${cg.genre ? ` · ${esc(cg.genre)}` : ""}</span>
+        <span class="game-badge-right">玩家自研</span>
+      </div>
+      <div class="game-body" style="padding:10px;">
+        <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(cg.title)}</div>
+        <div style="font-size:11.5px;color:var(--ink-muted);display:flex;align-items:center;gap:4px;margin:2px 0 4px;">
+          <span data-user-card="${esc(cg.username)}" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">${avatarHtml({ avatar_url: cg.author_avatar, avatar_frame: cg.author_frame }, 16)} ${esc(cg.author_name)}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px;">${esc(cg.summary)}</div>
+        <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;">
+          ${cg.play_url ? `<button type="button" class="btn btn-sm btn-primary" data-cg-play="${cg.id}" style="flex:1;padding:3px 6px;font-size:11.5px;">在线试玩</button>` : ""}
+          ${cg.download_url ? `<a href="${esc(cg.download_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline" style="flex:1;padding:3px 6px;font-size:11.5px;text-align:center;">下载</a>` : ""}
+          <button type="button" class="btn btn-sm ${cg.likedByMe ? "btn-primary" : "btn-outline"}" data-cg-like="${cg.id}" style="padding:3px 7px;font-size:11.5px;">♥ ${cg.likes_count || 0}</button>
+          ${state.user && (state.user.id === cg.author_id || state.user.role === "admin") ? `<button type="button" class="btn btn-sm btn-outline" data-cg-del="${cg.id}" style="padding:3px 6px;font-size:11px;">删</button>` : ""}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindCommunityGameActions(containerEl, onChanged) {
+  if (!containerEl) return;
+  containerEl.querySelectorAll("[data-cg-play]").forEach((el) => {
+    el.onclick = () => {
+      const g = (state.communityGames || []).find((x) => x.id === Number(el.dataset.cgPlay));
+      if (g) openCommunityGamePlayerModal(g);
+    };
+  });
+  containerEl.querySelectorAll("[data-cg-like]").forEach((el) => {
+    el.onclick = async () => {
+      if (!state.user) return navigate("/login");
+      try {
+        const r = await api(`/api/community-games/${el.dataset.cgLike}/like`, { method: "POST" });
+        const g = (state.communityGames || []).find((x) => x.id === Number(el.dataset.cgLike));
+        if (g) {
+          g.likes_count = r.likes_count;
+          g.likedByMe = Boolean(r.liked);
+        }
+        onChanged();
+      } catch (err) { toast(err.message); }
+    };
+  });
+  containerEl.querySelectorAll("[data-cg-del]").forEach((el) => {
+    el.onclick = async () => {
+      if (!confirm("确定删除这款投稿作品吗？")) return;
+      await api(`/api/community-games/${el.dataset.cgDel}`, { method: "DELETE" });
+      state.communityGames = (state.communityGames || []).filter((x) => x.id !== Number(el.dataset.cgDel));
+      toast("已删除作品");
+      onChanged();
+    };
+  });
+}
+
 async function renderGameDetailPage(slug) {
   try {
     const data = await api(`/api/games/${slug}`);
@@ -1906,33 +1738,131 @@ async function renderGameDetailPage(slug) {
 
 function renderGamesPage() {
   const collections = [...new Set(state.games.map((g) => g.collection))];
-  const freeCount = state.games.filter((g) => g.webgl_playable || Number(g.price_cny) === 0).length;
-  let activeCol = "", query = "";
-  function draw() {
-    const filtered = state.games.filter((g) => {
-      const colOk = activeCol === "__free__" ? (g.webgl_playable || Number(g.price_cny) === 0) : (!activeCol || g.collection === activeCol);
-      return colOk && (!query || g.title_zh.toLowerCase().includes(query.toLowerCase()));
-    });
-    document.getElementById("main-content").innerHTML = `
-      <div class="container section-block">
-        <div class="white-card" style="margin-bottom:18px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-            <h1 style="margin:0;font-size:20px;">全部自研作品归档 (${filtered.length} 款)</h1>
-            <input class="input-field" id="games-search" value="${esc(query)}" placeholder="搜索作品..." style="max-width:240px;" />
-          </div>
-          <div class="tab-pills" style="margin-top:12px;">
-            <button class="tab-pill ${activeCol === "" ? "active" : ""}" data-col="">全部</button>
-            <button class="tab-pill ${activeCol === "__free__" ? "active" : ""}" data-col="__free__">免费试玩 (${freeCount})</button>
-            ${collections.map((c) => `<button class="tab-pill ${activeCol === c ? "active" : ""}" data-col="${esc(c)}">${esc(c)}</button>`).join("")}
+  const reqTab = new URLSearchParams(window.location.search).get("tab");
+  let activeCol = reqTab === "community" ? "__community__" : "";
+  let query = "";
+
+  document.getElementById("main-content").innerHTML = `
+    <div class="container section-block" id="games-page-root">
+      <div class="white-card" style="margin-bottom:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <h1 id="games-total-title" style="margin:0;font-size:20px;">全部作品归档</h1>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <input class="input-field" id="games-search" value="" placeholder="搜索作品或作者..." style="max-width:220px;" />
+            <button type="button" class="btn btn-sm btn-primary" id="btn-games-upload">+ 上传我的游戏 (+25点)</button>
           </div>
         </div>
-        <div class="grid-4">${filtered.map(renderGameCard).join("")}</div>
+        <div class="tab-pills" id="games-tab-pills" style="margin-top:12px;"></div>
       </div>
-    `;
-    document.getElementById("games-search").oninput = (e) => { query = e.target.value; draw(); };
-    document.querySelectorAll("[data-col]").forEach((b) => (b.onclick = () => { activeCol = b.dataset.col; draw(); }));
+      <div id="games-list-container"></div>
+    </div>
+  `;
+
+  function drawResults() {
+    const rootEl = document.getElementById("games-page-root");
+    if (!rootEl) return;
+    const communityList = state.communityGames || [];
+    const q = query.trim().toLowerCase();
+
+    const filteredCommunity = communityList.filter((cg) => {
+      const colOk = activeCol === "" || activeCol === "__community__" || (activeCol === "__free__" && (cg.play_url || cg.download_url));
+      if (!colOk) return false;
+      if (!q) return true;
+      return [cg.title, cg.summary, cg.author_name, cg.genre, cg.dimension].some((v) => String(v || "").toLowerCase().includes(q));
+    });
+
+    const filteredStudio = state.games.filter((g) => {
+      if (activeCol === "__community__") return false;
+      const colOk = activeCol === "__free__" ? (g.webgl_playable || Number(g.price_cny) === 0) : (!activeCol || g.collection === activeCol);
+      if (!colOk) return false;
+      if (!q) return true;
+      return [g.title_zh, g.title_en, g.collection].some((v) => String(v || "").toLowerCase().includes(q));
+    });
+
+    const totalAll = state.games.length + communityList.length;
+    const freeTotal = state.games.filter((g) => g.webgl_playable || Number(g.price_cny) === 0).length
+      + communityList.filter((cg) => cg.play_url || cg.download_url).length;
+
+    const titleEl = document.getElementById("games-total-title");
+    if (titleEl) titleEl.textContent = `全部作品归档 (${filteredStudio.length + filteredCommunity.length} 款)`;
+
+    const pillsEl = document.getElementById("games-tab-pills");
+    if (pillsEl) {
+      pillsEl.innerHTML = `
+        <button class="tab-pill ${activeCol === "" ? "active" : ""}" data-col="">全部 (${totalAll})</button>
+        <button class="tab-pill ${activeCol === "__community__" ? "active" : ""}" data-col="__community__">玩家自研 (${communityList.length})</button>
+        <button class="tab-pill ${activeCol === "__free__" ? "active" : ""}" data-col="__free__">免费试玩 (${freeTotal})</button>
+        ${collections.map((c) => `<button class="tab-pill ${activeCol === c ? "active" : ""}" data-col="${esc(c)}">${esc(c)}</button>`).join("")}
+      `;
+      pillsEl.querySelectorAll("[data-col]").forEach((b) => {
+        b.onclick = () => { activeCol = b.dataset.col; drawResults(); };
+      });
+    }
+
+    const listEl = document.getElementById("games-list-container");
+    if (!listEl) return;
+
+    if (activeCol === "__community__") {
+      listEl.innerHTML = filteredCommunity.length
+        ? `<div class="grid-4">${filteredCommunity.map(renderCommunityGameCard).join("")}</div>`
+        : `<div class="white-card" style="text-align:center;padding:32px;color:var(--ink-muted);">
+            <div style="margin-bottom:10px;">${q ? "没有找到匹配的社员投稿作品" : "还没有社员投稿作品，快来发布第一款吧~"}</div>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-games-upload-empty">+ 上传我的游戏 (+25点)</button>
+          </div>`;
+    } else if (activeCol === "" || activeCol === "__free__") {
+      if (filteredCommunity.length > 0) {
+        listEl.innerHTML = `
+          <div style="margin-bottom:22px;">
+            <h2 style="font-size:16px;margin:0 0 12px;color:var(--ink);">玩家自研投稿 (${filteredCommunity.length})</h2>
+            <div class="grid-4">${filteredCommunity.map(renderCommunityGameCard).join("")}</div>
+          </div>
+          ${filteredStudio.length ? `
+            <div>
+              <h2 style="font-size:16px;margin:0 0 12px;color:var(--ink);">站长自研与收录 (${filteredStudio.length})</h2>
+              <div class="grid-4">${filteredStudio.map(renderGameCard).join("")}</div>
+            </div>
+          ` : ""}
+        `;
+      } else if (filteredStudio.length > 0) {
+        listEl.innerHTML = `<div class="grid-4">${filteredStudio.map(renderGameCard).join("")}</div>`;
+      } else {
+        listEl.innerHTML = `<div class="white-card" style="text-align:center;padding:32px;color:var(--ink-muted);">没有找到匹配的作品</div>`;
+      }
+    } else {
+      listEl.innerHTML = filteredStudio.length
+        ? `<div class="grid-4">${filteredStudio.map(renderGameCard).join("")}</div>`
+        : `<div class="white-card" style="text-align:center;padding:32px;color:var(--ink-muted);">没有找到匹配的作品</div>`;
+    }
+
+    bindCommunityGameActions(listEl, drawResults);
+    const emptyUpBtn = document.getElementById("btn-games-upload-empty");
+    if (emptyUpBtn) {
+      emptyUpBtn.onclick = () => {
+        if (!state.user) return navigate("/login");
+        openUploadGameModal(() => drawResults());
+      };
+    }
   }
-  draw();
+
+  document.getElementById("games-search").oninput = (e) => { query = e.target.value; drawResults(); };
+  document.getElementById("btn-games-upload").onclick = () => {
+    if (!state.user) return navigate("/login");
+    openUploadGameModal(() => drawResults());
+  };
+
+  drawResults();
+
+  api("/api/community-games").then((res) => {
+    if (!document.getElementById("games-page-root") || !res?.ok) return;
+    state.communityGames = res.games || [];
+    drawResults();
+  }).catch(() => {});
+
+  if (window.__wtGamesCgListener) window.removeEventListener("wt:new_community_game", window.__wtGamesCgListener);
+  window.__wtGamesCgListener = () => {
+    if (document.getElementById("games-page-root")) drawResults();
+  };
+  window.addEventListener("wt:new_community_game", window.__wtGamesCgListener);
 }
 
 async function renderForumPage(postId = null) {
