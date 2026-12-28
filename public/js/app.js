@@ -37,6 +37,7 @@ const state = {
   followCounts: { followers_count: 0, following_count: 0 },
   presence: { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
   vrcMembers: [],
+  communityGames: [],
   miniRankings: { points: [], playtime: [], charm: [] },
   games: [],
 };
@@ -477,6 +478,183 @@ function renderFooter() {
   `;
 }
 
+function openUploadGameModal(onCreated) {
+  const root = document.getElementById("modal-root");
+  let coverUrl = "";
+  let uploadedPlayUrl = "";
+  let uploadedDlUrl = "";
+  let isHtmlSandbox = 0;
+  let fileSizeMb = 0;
+
+  root.innerHTML = `
+    <div class="modal-backdrop" id="ug-bg">
+      <div class="modal-box" style="max-width:520px;max-height:90vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h3 style="margin:0;">上传我的游戏（发布即展示在主页 · +25点）</h3>
+          <button class="btn btn-sm btn-outline" id="ug-close">${svgIcon("close", 14)}</button>
+        </div>
+        <form id="ug-form" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="grid-2" style="gap:8px;">
+            <input class="input-field" name="title" minlength="2" maxlength="40" placeholder="游戏名称" required />
+            <select class="input-field" name="dimension">
+              <option value="2D">2D 游戏</option>
+              <option value="3D">3D 游戏</option>
+              <option value="网页小游戏">网页小游戏</option>
+              <option value="VRC 世界">VRC 世界</option>
+              <option value="视觉小说">视觉小说</option>
+            </select>
+          </div>
+          <textarea class="input-field" name="summary" rows="2" minlength="4" maxlength="400" placeholder="一句话介绍玩法、操作或亮点..." required></textarea>
+          <input class="input-field" name="tags" maxlength="80" placeholder="标签（可选，逗号分隔，如：像素,解谜）" />
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label class="upload-chip" id="ug-cover-lbl">${svgIcon("image", 14)} <span>上传封面图 (可选)</span> <input type="file" id="ug-cover-file" accept="image/*" style="display:none;" /></label>
+            <img id="ug-cover-prev" style="display:none;height:38px;border-radius:6px;border:1px solid var(--border);" />
+          </div>
+          <div style="padding:10px;background:var(--paper);border:1px solid var(--border);border-radius:8px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:12.5px;font-weight:700;color:var(--ink-soft);">方式一：直接上传游戏文件（≤ 15MB）</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <label class="upload-chip" id="ug-html-lbl">${svgIcon("code", 14)} <span>上传 HTML5 单文件 (.html 可在线试玩)</span> <input type="file" id="ug-html-file" accept=".html,.htm" style="display:none;" /></label>
+              <label class="upload-chip" id="ug-pkg-lbl">${svgIcon("download", 14)} <span>上传压缩包/APK (.zip/.apk/.7z/.rar)</span> <input type="file" id="ug-pkg-file" accept=".zip,.apk,.7z,.rar" style="display:none;" /></label>
+            </div>
+            <div id="ug-file-status" style="font-size:11.5px;color:var(--mint);display:none;"></div>
+          </div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--ink-soft);">方式二：或填写外部试玩 / 下载链接</div>
+          <input class="input-field" name="play_url" id="ug-play-url" placeholder="在线试玩链接（可选，如 https://...）" />
+          <input class="input-field" name="download_url" id="ug-dl-url" placeholder="网盘 / GitHub / itch.io 下载链接（可选）" />
+          <button class="btn btn-primary" type="submit" id="ug-submit-btn">发布作品到主页</button>
+        </form>
+      </div>
+    </div>
+  `;
+
+  document.getElementById("ug-close").onclick = () => (root.innerHTML = "");
+  document.getElementById("ug-bg").onclick = (e) => { if (e.target.id === "ug-bg") root.innerHTML = ""; };
+
+  document.getElementById("ug-cover-file").onchange = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const lbl = document.querySelector("#ug-cover-lbl span");
+    if (lbl) lbl.textContent = "上传中...";
+    try {
+      coverUrl = await uploadImageFile(f, { maxWidth: 960, maxHeight: 540, quality: 0.85 });
+      const prev = document.getElementById("ug-cover-prev");
+      prev.src = coverUrl;
+      prev.style.display = "inline-block";
+      toast("封面图已上传");
+    } catch (err) {
+      toast("封面上传失败：" + err.message);
+    } finally {
+      if (lbl) lbl.textContent = "上传封面图 (可选)";
+      e.target.value = "";
+    }
+  };
+
+  const uploadGamePkg = async (file, isHtml) => {
+    if (file.size > 15 * 1024 * 1024) throw new Error("文件大小不能超过 15MB");
+    const dataUrl = await readFileAsDataUrl(file);
+    const res = await api("/api/upload/game-file", {
+      method: "POST",
+      body: JSON.stringify({ base64: dataUrl, filename: file.name }),
+    });
+    fileSizeMb = res.size_mb || 0;
+    const st = document.getElementById("ug-file-status");
+    st.style.display = "block";
+    if (isHtml) {
+      uploadedPlayUrl = res.url;
+      isHtmlSandbox = 1;
+      st.textContent = `已上传 HTML5 网页游戏：${file.name} (${fileSizeMb} MB · 支持站内沙盒试玩)`;
+    } else {
+      uploadedDlUrl = res.url;
+      st.textContent = `已上传游戏包：${file.name} (${fileSizeMb} MB)`;
+    }
+  };
+
+  document.getElementById("ug-html-file").onchange = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const lbl = document.querySelector("#ug-html-lbl span");
+    if (lbl) lbl.textContent = "上传中...";
+    try {
+      await uploadGamePkg(f, true);
+      toast("HTML5 游戏已上传！");
+    } catch (err) { toast(err.message); }
+    finally {
+      if (lbl) lbl.textContent = "上传 HTML5 单文件 (.html 可在线试玩)";
+      e.target.value = "";
+    }
+  };
+
+  document.getElementById("ug-pkg-file").onchange = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const lbl = document.querySelector("#ug-pkg-lbl span");
+    if (lbl) lbl.textContent = "上传中...";
+    try {
+      await uploadGamePkg(f, false);
+      toast("游戏安装包已上传！");
+    } catch (err) { toast(err.message); }
+    finally {
+      if (lbl) lbl.textContent = "上传压缩包/APK (.zip/.apk/.7z/.rar)";
+      e.target.value = "";
+    }
+  };
+
+  document.getElementById("ug-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const play_url = uploadedPlayUrl || String(fd.get("play_url") || "").trim();
+    const download_url = uploadedDlUrl || String(fd.get("download_url") || "").trim();
+    try {
+      const res = await api("/api/community-games", {
+        method: "POST",
+        body: JSON.stringify({
+          title: fd.get("title"),
+          dimension: fd.get("dimension"),
+          summary: fd.get("summary"),
+          tags: fd.get("tags"),
+          cover_url: coverUrl,
+          play_url,
+          download_url,
+          is_html_sandbox: isHtmlSandbox,
+          file_size_mb: fileSizeMb,
+        }),
+      });
+      if (state.user && res.points !== undefined) state.user.points = res.points;
+      if (!Array.isArray(state.communityGames)) state.communityGames = [];
+      if (!state.communityGames.some((x) => x.id === res.game.id)) state.communityGames.unshift(res.game);
+      root.innerHTML = "";
+      toast("作品发布成功！已展示在主页，积分 +25");
+      renderHeader();
+      if (onCreated) onCreated();
+    } catch (err) { toast(err.message); }
+  };
+}
+
+function openCommunityGamePlayerModal(game) {
+  api(`/api/community-games/${game.id}/play`, { method: "POST" }).catch(() => {});
+  if (!game.is_html_sandbox) {
+    window.open(game.play_url, "_blank", "noopener");
+    return;
+  }
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `
+    <div class="modal-backdrop" id="cgp-bg">
+      <div class="modal-box" style="max-width:960px;width:95vw;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div>
+            <strong style="font-size:16px;">${esc(game.title)}</strong>
+            <span style="font-size:12px;color:var(--ink-muted);margin-left:8px;">作者：${esc(game.author_name)}</span>
+          </div>
+          <button class="btn btn-sm btn-outline" id="cgp-close">${svgIcon("close", 14)}</button>
+        </div>
+        <iframe sandbox="allow-scripts allow-pointer-lock" src="/api/community-games/${game.id}/play-html" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:8px;background:#000;"></iframe>
+      </div>
+    </div>
+  `;
+  document.getElementById("cgp-close").onclick = () => (root.innerHTML = "");
+  document.getElementById("cgp-bg").onclick = (e) => { if (e.target.id === "cgp-bg") root.innerHTML = ""; };
+}
+
 async function renderHome() {
   let activeBoard = "";
   let sortMode = "latest";
@@ -736,6 +914,39 @@ async function renderHome() {
                 </div>
               </div>
             ` : ""}
+
+            <div class="panel" style="margin-top:16px;" id="home-community-games-panel">
+              <div class="panel-head">
+                <h3 class="panel-title">玩家自研作品 · 社员投稿 (${(state.communityGames || []).length})</h3>
+                <button type="button" class="btn btn-sm btn-primary" id="btn-upload-my-game">+ 上传我的游戏 (+25点)</button>
+              </div>
+              ${(state.communityGames || []).length ? `
+                <div class="free-trial-grid">
+                  ${(state.communityGames || []).slice(0, 8).map((cg) => `
+                    <div class="game-card">
+                      <div class="game-cover-wrap" ${cg.play_url ? `data-cg-play="${cg.id}" style="cursor:pointer;"` : ""}>
+                        <img src="${esc(cg.cover_url || "/assets/kawaii/roles/role_1.png")}" alt="${esc(cg.title)}" loading="lazy" />
+                        <span class="game-badge">${esc(cg.dimension || "2D")}</span>
+                        <span class="game-badge-right">玩家自研</span>
+                      </div>
+                      <div class="game-body" style="padding:10px;">
+                        <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(cg.title)}</div>
+                        <div style="font-size:11.5px;color:var(--ink-muted);display:flex;align-items:center;gap:4px;margin:2px 0 4px;">
+                          <span data-user-card="${esc(cg.username)}" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">${avatarHtml({ avatar_url: cg.author_avatar, avatar_frame: cg.author_frame }, 16)} ${esc(cg.author_name)}</span>
+                        </div>
+                        <div style="font-size:11.5px;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px;">${esc(cg.summary)}</div>
+                        <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;">
+                          ${cg.play_url ? `<button type="button" class="btn btn-sm btn-primary" data-cg-play="${cg.id}" style="flex:1;padding:3px 6px;font-size:11.5px;">在线试玩</button>` : ""}
+                          ${cg.download_url ? `<a href="${esc(cg.download_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline" style="flex:1;padding:3px 6px;font-size:11.5px;text-align:center;">下载</a>` : ""}
+                          <button type="button" class="btn btn-sm btn-outline" data-cg-like="${cg.id}" style="padding:3px 7px;font-size:11.5px;">♥ ${cg.likes_count || 0}</button>
+                          ${state.user && (state.user.id === cg.author_id || state.user.role === "admin") ? `<button type="button" class="btn btn-sm btn-outline" data-cg-del="${cg.id}" style="padding:3px 6px;font-size:11px;">删</button>` : ""}
+                        </div>
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : `<div style="padding:18px;text-align:center;color:var(--ink-muted);font-size:13px;">还没有社员投稿作品，点击右上角「+ 上传我的游戏」发布你的第一款作品吧~</div>`}
+            </div>
           </div>
 
           <aside class="side-col">
@@ -893,6 +1104,45 @@ async function renderHome() {
         </div>
       </div>
     `;
+
+    const upGameBtn = document.getElementById("btn-upload-my-game");
+    if (upGameBtn) {
+      upGameBtn.onclick = () => {
+        if (!state.user) return navigate("/login");
+        openUploadGameModal(() => drawHome());
+      };
+    }
+    document.querySelectorAll("[data-cg-play]").forEach((el) => {
+      el.onclick = () => {
+        const g = (state.communityGames || []).find((x) => x.id === Number(el.dataset.cgPlay));
+        if (g) openCommunityGamePlayerModal(g);
+      };
+    });
+    document.querySelectorAll("[data-cg-like]").forEach((el) => {
+      el.onclick = async () => {
+        if (!state.user) return navigate("/login");
+        try {
+          const r = await api(`/api/community-games/${el.dataset.cgLike}/like`, { method: "POST" });
+          const g = (state.communityGames || []).find((x) => x.id === Number(el.dataset.cgLike));
+          if (g) g.likes_count = r.likes_count;
+          drawHome();
+        } catch (err) { toast(err.message); }
+      };
+    });
+    document.querySelectorAll("[data-cg-del]").forEach((el) => {
+      el.onclick = async () => {
+        if (!confirm("确定删除这款投稿作品吗？")) return;
+        await api(`/api/community-games/${el.dataset.cgDel}`, { method: "DELETE" });
+        state.communityGames = (state.communityGames || []).filter((x) => x.id !== Number(el.dataset.cgDel));
+        toast("已删除作品");
+        drawHome();
+      };
+    });
+    if (window.__wtHomeCgListener) window.removeEventListener("wt:new_community_game", window.__wtHomeCgListener);
+    window.__wtHomeCgListener = () => {
+      if (document.getElementById("home-community-games-panel") && !showComposer) drawHome();
+    };
+    window.addEventListener("wt:new_community_game", window.__wtHomeCgListener);
 
     const composeBtn = document.getElementById("btn-toggle-compose");
     if (composeBtn) {
@@ -2999,6 +3249,16 @@ function connectEventStream() {
         window.dispatchEvent(new CustomEvent("wt:vrc_status_update", { detail: d }));
       } catch {}
     });
+    es.addEventListener("new_community_game", (ev) => {
+      try {
+        const g = JSON.parse(ev.data);
+        if (!Array.isArray(state.communityGames)) state.communityGames = [];
+        if (!state.communityGames.some((x) => x.id === g.id)) {
+          state.communityGames.unshift(g);
+          window.dispatchEvent(new CustomEvent("wt:new_community_game", { detail: g }));
+        }
+      } catch {}
+    });
   } catch {}
 }
 
@@ -3029,6 +3289,7 @@ async function init() {
     followCounts: boot.followCounts || { followers_count: 0, following_count: 0 },
     presence: boot.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
     vrcMembers: boot.vrcMembers || [],
+    communityGames: boot.communityGames || [],
     miniRankings: boot.miniRankings || { points: [], playtime: [], charm: [] },
     games: gamesRes.games,
   });

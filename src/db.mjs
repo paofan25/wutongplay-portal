@@ -131,6 +131,34 @@ db.exec(`
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS user_games (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    author_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    dimension TEXT DEFAULT '2D',
+    summary TEXT DEFAULT '',
+    tags TEXT DEFAULT '',
+    cover_url TEXT DEFAULT '',
+    play_url TEXT DEFAULT '',
+    download_url TEXT DEFAULT '',
+    file_size_mb REAL DEFAULT 0,
+    is_html_sandbox INTEGER DEFAULT 0,
+    plays_count INTEGER DEFAULT 0,
+    likes_count INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'published',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS user_game_likes (
+    game_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (game_id, user_id),
+    FOREIGN KEY (game_id) REFERENCES user_games(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT UNIQUE NOT NULL,

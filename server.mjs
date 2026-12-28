@@ -313,6 +313,15 @@ function isSafeMediaUrl(url) {
   return typeof url === "string" && (url.startsWith("/uploads/") || isCloudMediaUrl(url));
 }
 
+function isSafeExternalUrl(url) {
+  try {
+    const u = new URL(String(url || "").trim());
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 function sendJson(res, status, data, extraHeaders = {}) {
   const body = JSON.stringify(data);
   const headers = {
@@ -783,6 +792,11 @@ function fulfillOrderFromAfdian(afdianOrder) {
            FROM users WHERE status = 'active' AND (vrc_name != '' OR vrc_profile_url != '')
            ORDER BY last_login_at DESC LIMIT 8`
         ).all().map((m) => ({ ...m, is_online: isUserOnline(m.id) })),
+        communityGames: db.prepare(
+          `SELECT g.*, u.username, u.nickname AS author_name, u.avatar_url AS author_avatar, u.avatar_frame AS author_frame
+           FROM user_games g JOIN users u ON u.id = g.author_id
+           WHERE g.status = 'published' ORDER BY g.id DESC LIMIT 12`
+        ).all(),
         miniRankings: {
           points: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, points FROM users WHERE status = 'active' ORDER BY points DESC LIMIT 5").all(),
           playtime: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, playtime_seconds FROM users WHERE status = 'active' ORDER BY playtime_seconds DESC LIMIT 5").all(),
@@ -1717,6 +1731,155 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       }
       fs.writeFileSync(path.join(UPLOADS_DIR, fname), buf);
       return sendJson(res, 201, { url: `/uploads/${fname}` });
+    }
+
+    if (pathname === "/api/upload/game-file" && method === "POST") {
+      res._needsCloudSync = false;
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const body = await readBody(req, 22 * 1024 * 1024);
+      const rawName = String(body.filename || "game.zip").trim();
+      const ext = path.extname(rawName).toLowerCase().replace(/^\./, "");
+      if (!["html", "htm", "zip", "apk", "7z", "rar"].includes(ext)) {
+        return sendJson(res, 400, { error: "仅支持 .html / .htm / .zip / .apk / .7z / .rar 文件" });
+      }
+      const rawB64 = String(body.base64 || "").replace(/^data:[^;]+;base64,/, "");
+      if (!rawB64) return sendJson(res, 400, { error: "文件内容不能为空" });
+      const buf = Buffer.from(rawB64, "base64");
+      if (buf.length === 0 || buf.length > 15 * 1024 * 1024) {
+        return sendJson(res, 413, { error: "游戏文件大小需在 15MB 以内" });
+      }
+      const fname = `ug_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
+      const size_mb = Number((buf.length / (1024 * 1024)).toFixed(2));
+      if (isCloudEnabled()) {
+        try {
+          const url = await uploadMediaToCloud(fname, buf, "application/octet-stream");
+          return sendJson(res, 201, { url, ext, size_mb });
+        } catch (err) {
+          console.error("[UPLOAD_GAME]", err);
+          return sendJson(res, 502, { error: err.message || "云存储上传失败" });
+        }
+      }
+      fs.writeFileSync(path.join(UPLOADS_DIR, fname), buf);
+      return sendJson(res, 201, { url: `/uploads/${fname}`, ext, size_mb });
+    }
+
+    // 3.5 Community Player-Uploaded Games
+    if (pathname === "/api/community-games" && method === "GET") {
+      const user = getSessionUser(req);
+      const rows = db.prepare(
+        `SELECT g.*, u.username, u.nickname AS author_name, u.avatar_url AS author_avatar, u.avatar_frame AS author_frame
+         FROM user_games g JOIN users u ON u.id = g.author_id
+         WHERE g.status = 'published' ORDER BY g.id DESC LIMIT 30`
+      ).all();
+      const likedSet = user
+        ? new Set(db.prepare("SELECT game_id FROM user_game_likes WHERE user_id = ?").all(user.id).map((r) => r.game_id))
+        : new Set();
+      return sendJson(res, 200, { games: rows.map((r) => ({ ...r, likedByMe: likedSet.has(r.id) })) });
+    }
+
+    if (pathname === "/api/community-games" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const body = await readBody(req);
+      const title = String(body.title || "").trim().slice(0, 40);
+      const summary = String(body.summary || "").trim().slice(0, 400);
+      const dimension = ["2D", "3D", "网页小游戏", "VRC 世界", "视觉小说"].includes(body.dimension) ? body.dimension : "2D";
+      const tags = String(body.tags || "").trim().slice(0, 80);
+      const rawCover = String(body.cover_url || "").trim();
+      const cover_url = (rawCover.startsWith("/assets/") || isSafeMediaUrl(rawCover)) ? rawCover : "/assets/kawaii/roles/role_1.png";
+      const rawPlay = String(body.play_url || "").trim();
+      const play_url = (isSafeMediaUrl(rawPlay) || isSafeExternalUrl(rawPlay)) ? rawPlay : "";
+      const rawDl = String(body.download_url || "").trim();
+      const download_url = (isSafeMediaUrl(rawDl) || isSafeExternalUrl(rawDl)) ? rawDl : "";
+      const is_html_sandbox = body.is_html_sandbox ? 1 : 0;
+      const file_size_mb = Math.max(0, Number(body.file_size_mb || 0));
+
+      if (title.length < 2 || summary.length < 4) {
+        return sendJson(res, 400, { error: "游戏名称至少 2 个字，简介至少 4 个字" });
+      }
+      if (!play_url && !download_url) {
+        return sendJson(res, 400, { error: "请上传游戏文件或填写试玩/下载链接" });
+      }
+      const info = db.prepare(
+        `INSERT INTO user_games (author_id, title, dimension, summary, tags, cover_url, play_url, download_url, file_size_mb, is_html_sandbox)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(user.id, title, dimension, summary, tags, cover_url, play_url, download_url, file_size_mb, is_html_sandbox);
+      const ptsRes = addPointsCapped(user.id, 25);
+      const game = db.prepare(
+        `SELECT g.*, u.username, u.nickname AS author_name, u.avatar_url AS author_avatar, u.avatar_frame AS author_frame
+         FROM user_games g JOIN users u ON u.id = g.author_id WHERE g.id = ?`
+      ).get(info.lastInsertRowid);
+      broadcastEvent("new_community_game", game);
+      return sendJson(res, 201, { game, points: ptsRes.points });
+    }
+
+    const cgPlayHtmlMatch = pathname.match(/^\/api\/community-games\/(\d+)\/play-html$/);
+    if (cgPlayHtmlMatch && method === "GET") {
+      res._needsCloudSync = false;
+      const g = db.prepare("SELECT * FROM user_games WHERE id = ? AND status = 'published'").get(Number(cgPlayHtmlMatch[1]));
+      if (!g || !g.is_html_sandbox || !isSafeMediaUrl(g.play_url)) {
+        res.writeHead(404);
+        return res.end("Game not found");
+      }
+      let htmlBuf = null;
+      if (g.play_url.startsWith("/uploads/")) {
+        const fp = path.join(UPLOADS_DIR, path.basename(g.play_url));
+        if (fs.existsSync(fp)) htmlBuf = fs.readFileSync(fp);
+      } else {
+        const r = await fetch(g.play_url, { signal: AbortSignal.timeout(10000) }).catch(() => null);
+        if (r && r.ok) htmlBuf = Buffer.from(await r.arrayBuffer());
+      }
+      if (!htmlBuf) {
+        res.writeHead(404);
+        return res.end("Game file missing");
+      }
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": "sandbox allow-scripts allow-pointer-lock;",
+        "Cache-Control": "public, max-age=300",
+      });
+      return res.end(htmlBuf);
+    }
+
+    const cgLikeMatch = pathname.match(/^\/api\/community-games\/(\d+)\/like$/);
+    if (cgLikeMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const gid = Number(cgLikeMatch[1]);
+      const g = db.prepare("SELECT * FROM user_games WHERE id = ?").get(gid);
+      if (!g) return sendJson(res, 404, { error: "作品不存在" });
+      const exists = db.prepare("SELECT 1 FROM user_game_likes WHERE game_id = ? AND user_id = ?").get(gid, user.id);
+      if (exists) {
+        db.prepare("DELETE FROM user_game_likes WHERE game_id = ? AND user_id = ?").run(gid, user.id);
+        db.prepare("UPDATE user_games SET likes_count = MAX(0, likes_count - 1) WHERE id = ?").run(gid);
+      } else {
+        db.prepare("INSERT INTO user_game_likes (game_id, user_id) VALUES (?, ?)").run(gid, user.id);
+        db.prepare("UPDATE user_games SET likes_count = likes_count + 1 WHERE id = ?").run(gid);
+        pushNotification({ userId: g.author_id, actorId: user.id, type: "like", title: `${user.nickname} 赞了你的游戏《${g.title}》`, link: "/" });
+      }
+      const updated = db.prepare("SELECT likes_count FROM user_games WHERE id = ?").get(gid);
+      return sendJson(res, 200, { liked: !exists, likes_count: updated.likes_count });
+    }
+
+    const cgPlayMatch = pathname.match(/^\/api\/community-games\/(\d+)\/play$/);
+    if (cgPlayMatch && method === "POST") {
+      res._debounceCloudSync = true;
+      const gid = Number(cgPlayMatch[1]);
+      db.prepare("UPDATE user_games SET plays_count = plays_count + 1 WHERE id = ?").run(gid);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const cgDelMatch = pathname.match(/^\/api\/community-games\/(\d+)$/);
+    if (cgDelMatch && method === "DELETE") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const gid = Number(cgDelMatch[1]);
+      const g = db.prepare("SELECT * FROM user_games WHERE id = ?").get(gid);
+      if (!g) return sendJson(res, 404, { error: "作品不存在" });
+      if (g.author_id !== user.id && user.role !== "admin") return sendJson(res, 403, { error: "无权删除该作品" });
+      db.prepare("DELETE FROM user_games WHERE id = ?").run(gid);
+      return sendJson(res, 200, { ok: true });
     }
 
     // 4. Games & Reviews
