@@ -559,15 +559,64 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
 
   if (window.__wtXqClock) clearInterval(window.__wtXqClock);
 
-  const getCid = () => localStorage.getItem("wt_cid") || "";
+  const XQ_STORE_KEY = "wt_xiangqi_state_v1";
+  const getCid = () => {
+    let cid = localStorage.getItem("wt_cid");
+    if (!cid) {
+      cid = `c_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+      localStorage.setItem("wt_cid", cid);
+    }
+    return cid;
+  };
   const myActorKey = () => (state.user ? `u:${state.user.id}` : `g:${getCid()}`);
+
+  function loadSavedState() {
+    try {
+      const raw = localStorage.getItem(XQ_STORE_KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      if (!s || !Array.isArray(s.aiBoard) || s.aiBoard.length !== 10) return null;
+      return s;
+    } catch { return null; }
+  }
+
+  function saveLocalState() {
+    try {
+      localStorage.setItem(XQ_STORE_KEY, JSON.stringify({
+        mode,
+        aiLevel,
+        aiBoard,
+        aiTurn,
+        aiMoves,
+        aiHistory: aiHistory.slice(-40),
+        aiStatus,
+        aiWinner,
+        flipped,
+        pvpGameId: pvpGame?.id || "",
+      }));
+    } catch {}
+  }
+
+  const saved = loadSavedState();
+  if (saved) {
+    if (!reqMode && !reqRoom && !autoMatch && ["pvp", "ai", "invite"].includes(saved.mode)) mode = saved.mode;
+    if (Number(saved.aiLevel) >= 1 && Number(saved.aiLevel) <= 5) aiLevel = Number(saved.aiLevel);
+    aiBoard = saved.aiBoard;
+    aiTurn = saved.aiTurn === "black" ? "black" : "red";
+    aiMoves = Array.isArray(saved.aiMoves) ? saved.aiMoves : [];
+    aiHistory = Array.isArray(saved.aiHistory) ? saved.aiHistory : [];
+    aiStatus = saved.aiStatus === "finished" ? "finished" : "playing";
+    aiWinner = saved.aiWinner || "";
+    flipped = Boolean(saved.flipped);
+  }
 
   async function refreshLobby() {
     try { lobby = await api(`/api/xiangqi/lobby?cid=${encodeURIComponent(getCid())}`); } catch {}
-    if (lobby.myGameId && !pvpGame) {
+    const targetGid = lobby.myGameId || (saved?.pvpGameId || "");
+    if (targetGid && !pvpGame) {
       try {
-        const gRes = await api(`/api/xiangqi/game/${lobby.myGameId}`);
-        pvpGame = gRes.game;
+        const gRes = await api(`/api/xiangqi/game/${targetGid}`);
+        if (gRes?.game && gRes.game.status !== "finished") pvpGame = gRes.game;
       } catch {}
     }
   }
@@ -845,7 +894,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     `;
 
     rootEl.querySelectorAll("[data-xqmode]").forEach((b) => {
-      b.onclick = () => { mode = b.dataset.xqmode; selectedCell = null; legalTargets = []; draw(); };
+      b.onclick = () => { mode = b.dataset.xqmode; selectedCell = null; legalTargets = []; saveLocalState(); draw(); };
     });
     rootEl.querySelectorAll("[data-xqtc]").forEach((b) => {
       b.onclick = () => { selectedTc = b.dataset.xqtc; draw(); };
@@ -854,12 +903,13 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
       b.onclick = () => {
         aiLevel = Number(b.dataset.xqd);
         const lv = AI_LEVELS.find((x) => x.level === aiLevel) || AI_LEVELS[2];
+        saveLocalState();
         toast(`已切换人机难度：${lv.level}级 · ${lv.name}`);
         draw();
       };
     });
     const flipBtn = document.getElementById("btn-xq-flip");
-    if (flipBtn) flipBtn.onclick = () => { flipped = !flipped; draw(); };
+    if (flipBtn) flipBtn.onclick = () => { flipped = !flipped; saveLocalState(); draw(); };
 
     if (reviewState.active && reviewState.analysis) {
       const totalSteps = reviewState.analysis.snapshots.length - 1;
@@ -904,6 +954,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     async function finishAiMatch(winnerSide, pat) {
       aiStatus = "finished";
       aiWinner = winnerSide;
+      saveLocalState();
       draw();
       let aiReward = { isGuest: !state.user, pointsDelta: 0, eloDelta: 0 };
       try {
@@ -981,45 +1032,70 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
       onlineInvBtn.onclick = async () => {
         await refreshLobby();
         const actors = lobby.onlineActors || [];
+        window.__wtXqInvCd = window.__wtXqInvCd || {};
         const modalRoot = document.getElementById("modal-root");
-        modalRoot.innerHTML = `
-          <div class="modal-backdrop" id="xq-inv-bg">
-            <div class="modal-box" style="max-width:440px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                <h3 style="margin:0;font-size:16px;">邀请在线人员下象棋 (${actors.length} 人在线)</h3>
-                <button type="button" class="btn btn-sm btn-outline" id="xq-inv-close">✕</button>
-              </div>
-              <div style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
-                ${actors.length ? actors.map((a) => `
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--paper);">
-                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-                      ${avatarHtml(a, 32)}
-                      <div style="min-width:0;">
-                        <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(a.nickname)}</div>
-                        <div style="font-size:11px;color:var(--ink-muted);">${a.isGuest ? "未注册访客 · 可直接对战" : `@${esc(a.username)}`}</div>
+        let cdTimer = null;
+        const renderInvModal = () => {
+          const now = Date.now();
+          modalRoot.innerHTML = `
+            <div class="modal-backdrop" id="xq-inv-bg">
+              <div class="modal-box" style="max-width:440px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                  <h3 style="margin:0;font-size:16px;">邀请在线人员下象棋 (${actors.length} 人在线)</h3>
+                  <button type="button" class="btn btn-sm btn-outline" id="xq-inv-close">✕</button>
+                </div>
+                <div id="xq-inv-status" style="display:none;margin-bottom:10px;padding:7px 10px;border-radius:6px;background:var(--mint-soft);color:#1D6E55;font-size:12px;font-weight:600;"></div>
+                <div style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+                  ${actors.length ? actors.map((a) => {
+                    const rem = Math.max(0, Math.ceil(((window.__wtXqInvCd[a.actorKey] || 0) - now) / 1000));
+                    return `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--paper);">
+                      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                        ${avatarHtml(a, 32)}
+                        <div style="min-width:0;">
+                          <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(a.nickname)}</div>
+                          <div style="font-size:11px;color:var(--ink-muted);">${a.isGuest ? "未注册访客 · 可直接对战" : `@${esc(a.username)}`}</div>
+                        </div>
                       </div>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-primary" data-send-xqinv="${esc(a.actorKey)}">发起邀战</button>
-                  </div>
-                `).join("") : `<div style="padding:24px;text-align:center;color:var(--ink-muted);font-size:13px;">当前暂无其他在线人员，可复制邀战链接发给好友~</div>`}
+                      <button type="button" class="btn btn-sm ${rem > 0 ? "btn-outline" : "btn-primary"}" data-send-xqinv="${esc(a.actorKey)}" ${rem > 0 ? "disabled" : ""}>${rem > 0 ? `邀请已发送 (${rem}s)` : "发起邀战"}</button>
+                    </div>`;
+                  }).join("") : `<div style="padding:24px;text-align:center;color:var(--ink-muted);font-size:13px;">当前暂无其他在线人员，可复制邀战链接发给好友~</div>`}
+                </div>
               </div>
             </div>
-          </div>
-        `;
-        document.getElementById("xq-inv-close").onclick = () => (modalRoot.innerHTML = "");
-        document.getElementById("xq-inv-bg").onclick = (e) => { if (e.target.id === "xq-inv-bg") modalRoot.innerHTML = ""; };
-        modalRoot.querySelectorAll("[data-send-xqinv]").forEach((b) => {
-          b.onclick = async () => {
-            try {
-              const res = await api("/api/xiangqi/invite", { method: "POST", body: JSON.stringify({ targetActorKey: b.dataset.sendXqinv, cid: getCid() }) });
-              pvpGame = res.game;
-              mode = "invite";
-              modalRoot.innerHTML = "";
-              toast("已向对方发送弹窗邀战，等待对方接受...");
-              draw();
-            } catch (err) { toast(err.message); }
-          };
-        });
+          `;
+          const closeInv = () => { if (cdTimer) clearInterval(cdTimer); modalRoot.innerHTML = ""; };
+          document.getElementById("xq-inv-close").onclick = closeInv;
+          document.getElementById("xq-inv-bg").onclick = (e) => { if (e.target.id === "xq-inv-bg") closeInv(); };
+          modalRoot.querySelectorAll("[data-send-xqinv]").forEach((b) => {
+            b.onclick = async () => {
+              const targetKey = b.dataset.sendXqinv;
+              try {
+                const res = await api("/api/xiangqi/invite", { method: "POST", body: JSON.stringify({ targetActorKey: targetKey, cid: getCid() }) });
+                pvpGame = res.game;
+                mode = "invite";
+                saveLocalState();
+                window.__wtXqInvCd[targetKey] = Date.now() + ((res.cooldown_sec || 15) * 1000);
+                renderInvModal();
+                const stEl = document.getElementById("xq-inv-status");
+                if (stEl) { stEl.style.display = "block"; stEl.textContent = "邀请已发送！等待对方接受弹窗邀战..."; }
+                toast("邀请已发送！");
+                draw();
+              } catch (err) { toast(err.message); }
+            };
+          });
+        };
+        renderInvModal();
+        cdTimer = setInterval(() => {
+          if (!document.getElementById("xq-inv-bg")) { clearInterval(cdTimer); return; }
+          const now = Date.now();
+          modalRoot.querySelectorAll("[data-send-xqinv]").forEach((b) => {
+            const rem = Math.max(0, Math.ceil(((window.__wtXqInvCd[b.dataset.sendXqinv] || 0) - now) / 1000));
+            b.disabled = rem > 0;
+            b.className = `btn btn-sm ${rem > 0 ? "btn-outline" : "btn-primary"}`;
+            b.textContent = rem > 0 ? `邀请已发送 (${rem}s)` : "发起邀战";
+          });
+        }, 1000);
       };
     }
     const cpInv = document.getElementById("btn-xq-copy-inv");
@@ -1039,6 +1115,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
         aiMoves.splice(-2, 2);
         aiTurn = "red";
         aiStatus = "playing";
+        saveLocalState();
         draw();
       };
     }
@@ -1053,6 +1130,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
         aiWinner = "";
         selectedCell = null;
         legalTargets = [];
+        saveLocalState();
         draw();
       };
     }
@@ -1114,6 +1192,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
               return;
             }
             aiTurn = "black";
+            saveLocalState();
             draw();
             setTimeout(() => {
               const aiM = pickAiMove(aiBoard, "black", aiLevel);
@@ -1134,6 +1213,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
                 finishAiMatch("black", pat);
               } else {
                 aiTurn = "red";
+                saveLocalState();
                 draw();
               }
             }, 220);
@@ -1144,6 +1224,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
               body: JSON.stringify({ fromR: fr, fromC: fc, toR: r, toC: c, notation, nextBoard: nb, inCheck, checkmate, winPattern, cid: getCid() }),
             });
             pvpGame = res.game;
+            saveLocalState();
             draw();
             maybeShowPvpResult();
           }
@@ -1171,12 +1252,14 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     pvpGame = e.detail.game;
     lobby.myQueue = "";
     mode = "pvp";
+    saveLocalState();
     toast("匹配成功！对局开始~");
     draw();
   };
   const onUpdate = (e) => {
     if (!document.getElementById("xiangqi-page-root")) return;
     pvpGame = e.detail.game;
+    saveLocalState();
     draw();
     if (pvpGame?.status === "finished" && shownFinishedKey !== pvpGame.id) {
       shownFinishedKey = pvpGame.id;
@@ -1188,7 +1271,7 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
         settlement: pvpGame.settlement,
         mode: "pvp",
         onReview: () => enterReviewMode(pvpGame.moves || [], pvpGame.winner, pat),
-        onRematch: () => { pvpGame = null; draw(); },
+        onRematch: () => { pvpGame = null; saveLocalState(); draw(); },
       });
     }
   };
@@ -1205,4 +1288,21 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
   }, 1000);
 
   draw();
+  saveLocalState();
+  if (mode === "ai" && aiStatus === "playing" && aiTurn === "black") {
+    setTimeout(() => {
+      if (!document.getElementById("xiangqi-page-root") || aiStatus !== "playing" || aiTurn !== "black") return;
+      const aiM = pickAiMove(aiBoard, "black", aiLevel);
+      if (!aiM) { finishAiMatch("red", detectWinPattern(aiBoard, aiMoves[aiMoves.length - 1], "red")); return; }
+      const aiNot = formatNotation(aiBoard, aiM.fromR, aiM.fromC, aiM.toR, aiM.toC);
+      aiHistory.push(cloneBoard(aiBoard));
+      const nb2 = cloneBoard(aiBoard);
+      nb2[aiM.toR][aiM.toC] = nb2[aiM.fromR][aiM.fromC];
+      nb2[aiM.fromR][aiM.fromC] = "";
+      aiBoard = nb2;
+      aiMoves.push({ side: "black", fromR: aiM.fromR, fromC: aiM.fromC, toR: aiM.toR, toC: aiM.toC, notation: aiNot });
+      if (!hasAnyLegalMove(aiBoard, "red")) finishAiMatch("black", detectWinPattern(aiBoard, aiMoves[aiMoves.length - 1], "black"));
+      else { aiTurn = "red"; saveLocalState(); draw(); }
+    }, 250);
+  }
 }

@@ -137,6 +137,37 @@ const xiangqiQueues = new Map([
 ]);
 const xiangqiGames = new Map();
 const userXiangqiGame = new Map();
+const xiangqiInviteCooldowns = new Map();
+
+function saveXiangqiGame(g) {
+  if (!g || !g.id) return;
+  try {
+    db.prepare(
+      `INSERT INTO xiangqi_games (id, red_key, black_key, status, state_json, updated_at)
+       VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(id) DO UPDATE SET
+         red_key = excluded.red_key,
+         black_key = excluded.black_key,
+         status = excluded.status,
+         state_json = excluded.state_json,
+         updated_at = CURRENT_TIMESTAMP`
+    ).run(g.id, g.red?.actorKey || "", g.black?.actorKey || "", g.status || "playing", JSON.stringify(g));
+  } catch {}
+}
+
+try {
+  const savedGames = db.prepare(
+    "SELECT state_json FROM xiangqi_games WHERE status IN ('playing', 'waiting_friend') AND updated_at >= datetime('now', '-24 hours') ORDER BY updated_at DESC LIMIT 50"
+  ).all();
+  for (const row of savedGames) {
+    const g = JSON.parse(row.state_json);
+    if (g && g.id) {
+      xiangqiGames.set(g.id, g);
+      if (g.red?.actorKey) userXiangqiGame.set(g.red.actorKey, g.id);
+      if (g.black?.actorKey) userXiangqiGame.set(g.black.actorKey, g.id);
+    }
+  }
+} catch {}
 
 function createInitialXiangqiBoard() {
   return [
@@ -2588,16 +2619,27 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
     }
 
     if (pathname === "/api/support" && method === "POST") {
+      const user = getSessionUser(req);
       const body = await readBody(req);
-      const name = String(body.name || "").trim();
-      const email = String(body.email || "").trim();
-      const category = String(body.category || "一般咨询").trim();
-      const message = String(body.message || "").trim();
-      if (!name || !email.includes("@") || message.length < 5) {
-        return sendJson(res, 400, { error: "请填写姓名、有效邮箱与至少 5 字问题描述" });
+      const name = String(body.name || user?.nickname || "热心访客").trim().slice(0, 40);
+      const rawEmail = String(body.email || user?.email || "feedback@wutongplay.top").trim().slice(0, 120);
+      const email = rawEmail.includes("@") ? rawEmail : "feedback@wutongplay.top";
+      const category = String(body.category || "网站报错 / Bug").trim().slice(0, 30);
+      const rawMsg = String(body.message || "").trim().slice(0, 1200);
+      if (rawMsg.length < 2) {
+        return sendJson(res, 400, { error: "请填写至少 2 个字的反馈或报错描述" });
       }
-      db.prepare("INSERT INTO support_tickets (name, email, category, message) VALUES (?, ?, ?, ?)").run(name, email, category, message);
-      return sendJson(res, 201, { ok: true, message: "工单已提交，客服将在 24 小时内回复您的邮箱" });
+      const extras = [];
+      if (body.page_url) extras.push(`[页面: ${String(body.page_url).slice(0, 160)}]`);
+      if (isSafeMediaUrl(body.screenshot_url)) extras.push(`[截图: ${body.screenshot_url}]`);
+      if (body.error_log) extras.push(`[报错日志: ${String(body.error_log).slice(0, 400)}]`);
+      const fullMsg = extras.length ? `${rawMsg}\n\n${extras.join("\n")}` : rawMsg;
+      db.prepare("INSERT INTO support_tickets (name, email, category, message) VALUES (?, ?, ?, ?)").run(name, email, category, fullMsg);
+      const adminRow = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get();
+      if (adminRow) {
+        pushNotification({ userId: adminRow.id, actorId: user?.id || 0, type: "system", title: `收到新反馈：${category}`, body: rawMsg.slice(0, 80), link: "/admin" });
+      }
+      return sendJson(res, 201, { ok: true, message: "反馈已收到！站长将在后台第一时间查看处理~" });
     }
 
 function evaluateUserTasks(user) {
@@ -3510,6 +3552,7 @@ function evaluateUserTasks(user) {
         xiangqiGames.set(gameId, game);
         userXiangqiGame.set(peer.actorKey, gameId);
         userXiangqiGame.set(actor.actorKey, gameId);
+        saveXiangqiGame(game);
         sendEventToActorKeys([peer.actorKey, actor.actorKey], "xiangqi_matched", { game: sanitizeXiangqiGame(game) });
         return sendJson(res, 200, { status: "matched", game: sanitizeXiangqiGame(game) });
       }
@@ -3533,6 +3576,14 @@ function evaluateUserTasks(user) {
       const actor = getXiangqiActor(req, body);
       const targetKey = String(body.targetActorKey || "").trim();
       if (!targetKey || targetKey === actor.actorKey) return sendJson(res, 400, { error: "请选择有效的在线棋友" });
+      const cdKey = `${actor.actorKey}->${targetKey}`;
+      const lastTs = xiangqiInviteCooldowns.get(cdKey) || 0;
+      const elapsed = Date.now() - lastTs;
+      if (elapsed < 15000) {
+        const retry = Math.ceil((15000 - elapsed) / 1000);
+        return sendJson(res, 429, { error: `邀请已发送，请 ${retry} 秒后再试`, retry_after_sec: retry });
+      }
+      xiangqiInviteCooldowns.set(cdKey, Date.now());
       const gameId = `xq_${crypto.randomBytes(4).toString("hex")}`;
       const game = {
         id: gameId,
@@ -3555,13 +3606,14 @@ function evaluateUserTasks(user) {
       };
       xiangqiGames.set(gameId, game);
       userXiangqiGame.set(actor.actorKey, gameId);
+      saveXiangqiGame(game);
       sendEventToActorKeys([targetKey], "xiangqi_invite", {
         gameId,
         fromNickname: actor.nickname,
         fromAvatar: actor.avatar_url,
         fromElo: actor.elo,
       });
-      return sendJson(res, 201, { ok: true, game: sanitizeXiangqiGame(game) });
+      return sendJson(res, 201, { ok: true, cooldown_sec: 15, game: sanitizeXiangqiGame(game) });
     }
 
     if (pathname === "/api/xiangqi/room/create" && method === "POST") {
@@ -3589,6 +3641,7 @@ function evaluateUserTasks(user) {
       };
       xiangqiGames.set(gameId, game);
       userXiangqiGame.set(actor.actorKey, gameId);
+      saveXiangqiGame(game);
       return sendJson(res, 201, { game: sanitizeXiangqiGame(game) });
     }
 
@@ -3604,13 +3657,23 @@ function evaluateUserTasks(user) {
       g.status = "playing";
       g.lastMoveAt = Date.now();
       userXiangqiGame.set(actor.actorKey, g.id);
+      saveXiangqiGame(g);
       sendEventToActorKeys([g.red.actorKey, g.black.actorKey], "xiangqi_matched", { game: sanitizeXiangqiGame(g) });
       return sendJson(res, 200, { game: sanitizeXiangqiGame(g) });
     }
 
     const xqGameMatch = pathname.match(/^\/api\/xiangqi\/game\/([^/]+)$/);
     if (xqGameMatch && method === "GET") {
-      const g = xiangqiGames.get(xqGameMatch[1]);
+      let g = xiangqiGames.get(xqGameMatch[1]);
+      if (!g) {
+        const row = db.prepare("SELECT state_json FROM xiangqi_games WHERE id = ?").get(xqGameMatch[1]);
+        if (row) {
+          try {
+            g = JSON.parse(row.state_json);
+            if (g && g.id) xiangqiGames.set(g.id, g);
+          } catch {}
+        }
+      }
       if (!g) return sendJson(res, 404, { error: "棋局不存在" });
       return sendJson(res, 200, { game: sanitizeXiangqiGame(g) });
     }
@@ -3646,6 +3709,7 @@ function evaluateUserTasks(user) {
       if (body.checkmate) {
         finishXiangqiGame(g, mySide, String(body.winPattern || "绝杀").trim().slice(0, 28) || "绝杀");
       }
+      saveXiangqiGame(g);
       const snap = sanitizeXiangqiGame(g);
       sendEventToActorKeys([g.red?.actorKey, g.black?.actorKey].filter(Boolean), "xiangqi_update", { game: snap });
       return sendJson(res, 200, { game: snap });
@@ -3660,6 +3724,7 @@ function evaluateUserTasks(user) {
       const mySide = g.red?.actorKey === actor.actorKey ? "red" : g.black?.actorKey === actor.actorKey ? "black" : "";
       if (!mySide) return sendJson(res, 403, { error: "你不是该局棋手" });
       finishXiangqiGame(g, mySide === "red" ? "black" : "red", "认输");
+      saveXiangqiGame(g);
       const snap = sanitizeXiangqiGame(g);
       sendEventToActorKeys([g.red?.actorKey, g.black?.actorKey].filter(Boolean), "xiangqi_update", { game: snap });
       return sendJson(res, 200, { game: snap });
@@ -3675,6 +3740,7 @@ function evaluateUserTasks(user) {
       if (!text) return sendJson(res, 400, { error: "消息不能为空" });
       g.chat.push({ sender: actor.nickname, text, ts: new Date().toISOString().slice(11, 16) });
       if (g.chat.length > 50) g.chat.shift();
+      saveXiangqiGame(g);
       const snap = sanitizeXiangqiGame(g);
       sendEventToActorKeys([g.red?.actorKey, g.black?.actorKey].filter(Boolean), "xiangqi_update", { game: snap });
       return sendJson(res, 200, { game: snap });

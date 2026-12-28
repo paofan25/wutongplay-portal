@@ -1895,3 +1895,20 @@ button, input, select, textarea { font-family: inherit; }
   color: var(--ink);
 }
 .swipe-meta-row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+
+.wt-feedback-fab {
+  position: fixed;
+  right: 18px;
+  bottom: 20px;
+  z-index: 80;
+  background: #17171A;
+  color: #FFFFFF;
+  border: 1px solid #32323A;
+  border-radius: 999px;
+  padding: 9px 15px;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(20, 18, 22, 0.22);
+  cursor: pointer;
+}
+.wt-feedback-fab:hover { background: var(--accent); border-color: var(--accent); }

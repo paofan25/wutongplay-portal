@@ -173,6 +173,15 @@ db.exec(`
     FOREIGN KEY (target_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS xiangqi_games (
+    id TEXT PRIMARY KEY,
+    red_key TEXT DEFAULT '',
+    black_key TEXT DEFAULT '',
+    status TEXT DEFAULT 'playing',
+    state_json TEXT NOT NULL,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
   CREATE TABLE IF NOT EXISTS site_secrets (
     k TEXT PRIMARY KEY,
     v TEXT NOT NULL,

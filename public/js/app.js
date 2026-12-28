@@ -3933,6 +3933,98 @@ async function init() {
   renderRoute();
   connectEventStream();
 
+  if (!window.__wtErrCaptureBound) {
+    window.__wtErrCaptureBound = true;
+    window.__wtRecentErrors = [];
+    window.addEventListener("error", (ev) => {
+      window.__wtRecentErrors.push(`${ev.message || "Error"} (${ev.filename || ""}:${ev.lineno || 0})`);
+      if (window.__wtRecentErrors.length > 5) window.__wtRecentErrors.shift();
+    });
+    window.addEventListener("unhandledrejection", (ev) => {
+      window.__wtRecentErrors.push(`PromiseRejection: ${ev.reason?.message || ev.reason || "unknown"}`);
+      if (window.__wtRecentErrors.length > 5) window.__wtRecentErrors.shift();
+    });
+  }
+
+  function openFeedbackModal() {
+    const root = document.getElementById("modal-root");
+    let shotUrl = "";
+    let cat = "网站报错 / Bug";
+    const cats = ["网站报错 / Bug", "象棋 / 游戏问题", "功能建议", "其他反馈"];
+    const errCount = (window.__wtRecentErrors || []).length;
+    root.innerHTML = `
+      <div class="modal-backdrop" id="fb-bg">
+        <div class="modal-box" style="max-width:460px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h3 style="margin:0;font-size:17px;">问题反馈与报错渠道</h3>
+            <button type="button" class="btn btn-sm btn-outline" id="fb-close">✕</button>
+          </div>
+          <form id="fb-form" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="gc-tag-chips" id="fb-cats">
+              ${cats.map((c, i) => `<button type="button" class="gc-tag-chip ${i === 0 ? "active" : ""}" data-fbcat="${esc(c)}">${esc(c)}</button>`).join("")}
+            </div>
+            <textarea class="input-field" name="message" rows="4" minlength="2" maxlength="1000" placeholder="请描述遇到的问题、报错现象或改进建议..." required></textarea>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <label class="upload-chip"><span>上传报错截图 (可选)</span><input type="file" id="fb-shot-file" accept="image/*" style="display:none;" /></label>
+              <img id="fb-shot-prev" style="display:none;height:38px;border-radius:6px;border:1px solid var(--border);" />
+            </div>
+            <input class="input-field" name="email" value="${esc(state.user?.email || "")}" placeholder="联系邮箱（可选，方便回复你）" />
+            <div style="font-size:11.5px;color:var(--ink-muted);">将自动附带当前页面路径${errCount ? ` · 已捕获 ${errCount} 条最近报错日志` : ""}</div>
+            <button type="submit" class="btn btn-primary">提交反馈</button>
+          </form>
+        </div>
+      </div>
+    `;
+    document.getElementById("fb-close").onclick = () => (root.innerHTML = "");
+    document.getElementById("fb-bg").onclick = (e) => { if (e.target.id === "fb-bg") root.innerHTML = ""; };
+    root.querySelectorAll("[data-fbcat]").forEach((b) => {
+      b.onclick = () => {
+        cat = b.dataset.fbcat;
+        root.querySelectorAll("[data-fbcat]").forEach((x) => x.classList.toggle("active", x === b));
+      };
+    });
+    document.getElementById("fb-shot-file").onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        shotUrl = await uploadImageFile(f, { maxWidth: 1200, maxHeight: 900, quality: 0.85 });
+        const prev = document.getElementById("fb-shot-prev");
+        prev.src = shotUrl;
+        prev.style.display = "inline-block";
+        toast("截图已上传");
+      } catch (err) { toast(err.message); }
+    };
+    document.getElementById("fb-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        const res = await api("/api/support", {
+          method: "POST",
+          body: JSON.stringify({
+            category: cat,
+            message: fd.get("message"),
+            email: fd.get("email"),
+            page_url: window.location.pathname + window.location.search,
+            screenshot_url: shotUrl,
+            error_log: (window.__wtRecentErrors || []).join(" | "),
+          }),
+        });
+        root.innerHTML = "";
+        toast(res.message || "反馈已收到！");
+      } catch (err) { toast(err.message); }
+    };
+  }
+
+  if (!document.getElementById("wt-feedback-fab")) {
+    const fab = document.createElement("button");
+    fab.type = "button";
+    fab.id = "wt-feedback-fab";
+    fab.className = "wt-feedback-fab";
+    fab.textContent = "反馈 / 报错";
+    fab.onclick = openFeedbackModal;
+    document.body.appendChild(fab);
+  }
+
   let cid = localStorage.getItem("wt_cid");
   if (!cid) {
     cid = Math.random().toString(36).slice(2) + Date.now().toString(36);
