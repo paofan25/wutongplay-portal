@@ -3344,7 +3344,10 @@ function evaluateUserTasks(user) {
       const topPlayers = db.prepare(
         "SELECT username, nickname, avatar_url, avatar_frame, COALESCE(xiangqi_elo, 1200) AS xiangqi_elo FROM users WHERE status = 'active' ORDER BY xiangqi_elo DESC, id ASC LIMIT 10"
       ).all().map((u) => ({ ...u, tier: getXiangqiTier(u.xiangqi_elo) }));
-      pruneOnlineSessions();
+      const cutoff = Date.now() - 2 * 60 * 1000;
+      for (const [k, v] of onlineSessions.entries()) {
+        if (v.lastSeen < cutoff) onlineSessions.delete(k);
+      }
       const onlineActors = [];
       for (const [k, v] of onlineSessions.entries()) {
         if (k === actor.actorKey) continue;
