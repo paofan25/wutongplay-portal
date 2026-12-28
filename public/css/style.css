@@ -1825,3 +1825,44 @@ button, input, select, textarea { font-family: inherit; }
 .xq-moves-box { max-height: 190px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--paper); font-family: var(--font-mono); font-size: 12.5px; }
 .xq-move-row { display: grid; grid-template-columns: 32px 1fr 1fr; padding: 3px 0; border-bottom: 1px dashed var(--border); }
 @media (max-width: 860px) { .xq-arena-grid { grid-template-columns: 1fr; } .xq-home-right { width: 100%; } }
+
+/* TianTian Xiangqi Victory Modal & Post-Game Replay */
+.xq-win-modal { max-width: 440px; padding: 0; overflow: hidden; border-radius: 14px; border: 1px solid #C89B54; }
+.xq-win-banner {
+  background: linear-gradient(135deg, #991B1B, #B45309);
+  color: #FFFFFF;
+  padding: 20px 22px 16px;
+  text-align: center;
+  position: relative;
+}
+.xq-win-banner.lose { background: linear-gradient(135deg, #334155, #1E293B); }
+.xq-pattern-stamp {
+  margin: 14px auto 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #FFFBEB;
+  border: 1.5px solid #F59E0B;
+  text-align: center;
+}
+.xq-pattern-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #FEF3C7;
+  color: #9A5B13;
+  font-size: 11px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+.xq-pattern-title { font-family: var(--font-display); font-size: 24px; font-weight: 900; color: #991B1B; margin: 2px 0; }
+.xq-cell.best { box-shadow: inset 0 0 0 2.5px #2563EB; background: rgba(37, 99, 235, 0.14); }
+.xq-eval-chart { width: 100%; height: 96px; background: #FAF7F2; border: 1px solid var(--border); border-radius: 8px; display: block; cursor: pointer; }
+.xq-rev-controls { display: flex; gap: 6px; justify-content: center; margin: 10px 0; }
+.xq-rev-controls button { min-width: 42px; }
+.xq-q-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700; }
+.xq-q-brilliant { background: #D1FAE5; color: #065F46; }
+.xq-q-good { background: #DBEAFE; color: #1E40AF; }
+.xq-q-inaccuracy { background: #FEF3C7; color: #92400E; }
+.xq-q-mistake { background: #FFEDD5; color: #9A3412; }
+.xq-q-blunder { background: #FEE2E2; color: #991B1B; }
+.xq-q-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; margin-right: 4px; }

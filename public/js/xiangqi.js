@@ -264,6 +264,196 @@ function getXiangqiTier(elo = 1200) {
   return { name: "初学九级", badge: "青铜", color: "#92400E" };
 }
 
+function detectWinPattern(boardAfter, lastMove, winnerSide, fallbackReason = "") {
+  if (fallbackReason === "认输") return { title: "认输判负", badge: "不战而胜", desc: "棋局以认输告终。" };
+  if (fallbackReason === "超时") return { title: "超时判胜", badge: "时间取胜", desc: "对手用时耗尽，按规则判胜。" };
+  const loser = winnerSide === "red" ? "black" : "red";
+  if (!isInCheck(boardAfter, loser)) {
+    return { title: "困毙取胜", badge: "无子可动", desc: "封锁对手全部合法着法，绝妙困毙！" };
+  }
+  const opK = loser === "red" ? "K" : "k";
+  let kr = -1, kc = -1;
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (boardAfter[r][c] === opK) { kr = r; kc = c; }
+    }
+  }
+  const attackers = [];
+  for (let r = 0; r < 10; r++) {
+    for (let c = 0; c < 9; c++) {
+      const p = boardAfter[r][c];
+      if (p && pieceSide(p) === winnerSide && kr >= 0) {
+        if (getPseudoMoves(boardAfter, r, c).some(([nr, nc]) => nr === kr && nc === kc)) {
+          attackers.push({ type: p.toLowerCase(), r, c });
+        }
+      }
+    }
+  }
+  const types = new Set(attackers.map((a) => a.type));
+  const movedP = lastMove ? boardAfter[lastMove.toR]?.[lastMove.toC] : "";
+  const movedType = movedP ? movedP.toLowerCase() : "";
+  const cannonCount = attackers.filter((a) => a.type === "c").length;
+  const rookCount = attackers.filter((a) => a.type === "r").length;
+
+  if (cannonCount >= 2) return { title: "重炮杀", badge: "经典杀法", desc: "双炮重叠连将，经典重炮绝杀！" };
+  if (types.has("n") && types.has("c")) return { title: "马后炮", badge: "经典杀法", desc: "马炮协同配合，一击锁喉绝杀！" };
+  if (types.has("r") && types.has("c")) return { title: "铁门栓 · 车炮绝杀", badge: "经典杀法", desc: "车炮联手破防，势不可挡！" };
+  if (types.has("r") && types.has("n")) return { title: "车马冷着", badge: "经典杀法", desc: "车马交错封杀，精妙绝伦！" };
+  if (rookCount >= 2) return { title: "双车错", badge: "经典杀法", desc: "双车交替照将，绝妙双车错！" };
+  if (movedType === "n") {
+    const inCorner = (loser === "black" && lastMove.toR <= 2 && (lastMove.toC === 2 || lastMove.toC === 6))
+      || (loser === "red" && lastMove.toR >= 7 && (lastMove.toC === 2 || lastMove.toC === 6));
+    if (inCorner) return { title: "挂角马", badge: "经典杀法", desc: "马踏九宫挂角，巧取将死！" };
+    return { title: "卧槽马", badge: "经典杀法", desc: "跃马卧槽照将，一锤定音！" };
+  }
+  if (movedType === "p") return { title: "小兵绝杀", badge: "以小博大", desc: "过河小兵直捣黄龙，绝杀收官！" };
+  if (movedType === "c") return { title: "闷宫 · 空头炮绝杀", badge: "经典杀法", desc: "重炮隔山打牛，精准绝杀！" };
+  if (movedType === "r") return { title: "大车绝杀", badge: "强力收官", desc: "铁车直入九宫，一击制胜！" };
+  return { title: "精妙绝杀", badge: "将死取胜", desc: "步步紧逼，一击将死对手！" };
+}
+
+function openXiangqiResultModal({ winnerSide, mySide, pattern, settlement, mode, aiReward, onReview, onRematch }) {
+  const root = document.getElementById("modal-root");
+  if (!root) return;
+  const isPlayer = mySide === "red" || mySide === "black";
+  const isWin = isPlayer ? winnerSide === mySide : true;
+  const headline = isPlayer ? (isWin ? "你赢了！" : "你输了！") : (winnerSide === "red" ? "红方胜！" : "黑方胜！");
+  const subline = `${winnerSide === "red" ? "红方" : "黑方"}获胜 · ${pattern.title}`;
+
+  let settleHtml = "";
+  if (mode === "pvp" && settlement) {
+    settleHtml = `
+      <div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--paper);border:1px solid var(--border);font-size:12.5px;color:var(--ink-soft);">
+        <div>胜方：排位分 <strong>+${settlement.winEloDelta}</strong> · 社员积分 <strong>+${settlement.winPoints}</strong></div>
+        <div style="margin-top:2px;">败方：排位分 <strong>${settlement.loseEloDelta}</strong> · 社员积分 <strong>+${settlement.losePoints}</strong></div>
+      </div>
+    `;
+  } else if (mode === "ai") {
+    if (aiReward && !aiReward.isGuest) {
+      settleHtml = `
+        <div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--paper);border:1px solid var(--border);font-size:12.5px;color:var(--ink-soft);">
+          ${isWin
+            ? `社员积分 <strong>+${aiReward.pointsDelta}</strong> · 排位分 <strong>+${aiReward.eloDelta}</strong>`
+            : `虽败犹荣！社员积分 <strong>+${aiReward.pointsDelta}</strong> · 排位分 ${aiReward.eloDelta}`}
+        </div>
+      `;
+    } else {
+      settleHtml = `<div style="margin-top:12px;font-size:12px;color:var(--ink-muted);">登录后对弈可累计排位段位与社员积分~</div>`;
+    }
+  }
+
+  root.innerHTML = `
+    <div class="modal-backdrop" id="xq-res-bg">
+      <div class="modal-box xq-win-modal">
+        <div class="xq-win-banner ${isPlayer && !isWin ? "lose" : ""}">
+          <div style="font-size:11.5px;letter-spacing:0.12em;opacity:0.88;">${mode === "ai" ? "人机对弈结算" : "排位对局结算"}</div>
+          <h2 style="margin:4px 0 2px;font-size:26px;">${headline}</h2>
+          <div style="font-size:13px;opacity:0.92;">${esc(subline)}</div>
+        </div>
+        <div style="padding:18px 20px;">
+          <div class="xq-pattern-stamp">
+            <span class="xq-pattern-badge">${esc(pattern.badge)}</span>
+            <div class="xq-pattern-title">${isPlayer && !isWin ? `败因：${esc(pattern.title)}` : esc(pattern.title)}</div>
+            <div style="font-size:12.5px;color:var(--ink-soft);">${esc(pattern.desc)}</div>
+          </div>
+          ${settleHtml}
+          <div style="display:flex;gap:10px;margin-top:16px;">
+            <button type="button" class="btn btn-outline" id="xq-res-review" style="flex:1;">进入复盘分析</button>
+            <button type="button" class="btn btn-primary" id="xq-res-rematch" style="flex:1;">再来一局</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  const close = () => (root.innerHTML = "");
+  document.getElementById("xq-res-bg").onclick = (e) => { if (e.target.id === "xq-res-bg") close(); };
+  document.getElementById("xq-res-review").onclick = () => { close(); if (onReview) onReview(); };
+  document.getElementById("xq-res-rematch").onclick = () => { close(); if (onRematch) onRematch(); };
+}
+
+function analyzeGameForReview(movesList) {
+  const snapshots = [createInitialBoard()];
+  let cur = cloneBoard(snapshots[0]);
+  for (const m of movesList) {
+    const nb = cloneBoard(cur);
+    nb[m.toR][m.toC] = nb[m.fromR][m.fromC];
+    nb[m.fromR][m.fromC] = "";
+    snapshots.push(nb);
+    cur = nb;
+  }
+
+  const evals = [0];
+  const entries = [];
+  const counts = {
+    red: { good: 0, inaccuracy: 0, mistake: 0, blunder: 0, total: 0 },
+    black: { good: 0, inaccuracy: 0, mistake: 0, blunder: 0, total: 0 },
+  };
+  let turningPointIdx = 1;
+  let maxSwing = 0;
+
+  for (let i = 0; i < movesList.length; i++) {
+    const m = movesList[i];
+    const side = m.side || (i % 2 === 0 ? "red" : "black");
+    const beforeBoard = snapshots[i];
+    const afterBoard = snapshots[i + 1];
+    const playedScoreRed = Math.max(-1200, Math.min(1200, evalBoard(afterBoard, "red")));
+    evals.push(playedScoreRed);
+
+    const bestM = pickAiMove(beforeBoard, side, 1);
+    let bestScoreRed = playedScoreRed;
+    let bestNotation = "";
+    if (bestM) {
+      const b2 = cloneBoard(beforeBoard);
+      b2[bestM.toR][bestM.toC] = b2[bestM.fromR][bestM.fromC];
+      b2[bestM.fromR][bestM.fromC] = "";
+      bestScoreRed = Math.max(-1200, Math.min(1200, evalBoard(b2, "red")));
+      bestNotation = formatNotation(beforeBoard, bestM.fromR, bestM.fromC, bestM.toR, bestM.toC);
+    }
+
+    const loss = side === "red" ? (bestScoreRed - playedScoreRed) : (playedScoreRed - bestScoreRed);
+    let quality = "good";
+    let qLabel = "佳着";
+    let qColor = "#2563EB";
+    if (i === movesList.length - 1 || loss < -80) {
+      quality = "brilliant"; qLabel = "妙手"; qColor = "#10B981";
+    } else if (loss > 320) {
+      quality = "blunder"; qLabel = "败着"; qColor = "#DC2626";
+    } else if (loss > 150) {
+      quality = "mistake"; qLabel = "失误"; qColor = "#EA580C";
+    } else if (loss > 45) {
+      quality = "inaccuracy"; qLabel = "缓手"; qColor = "#D97706";
+    }
+
+    counts[side].total++;
+    if (quality === "brilliant" || quality === "good") counts[side].good++;
+    else counts[side][quality]++;
+
+    const swing = Math.abs(evals[i + 1] - evals[i]);
+    if (swing > maxSwing) { maxSwing = swing; turningPointIdx = i + 1; }
+
+    entries.push({
+      ply: i + 1,
+      side,
+      notation: m.notation,
+      quality,
+      qLabel,
+      qColor,
+      bestMove: loss > 45 && bestM ? { ...bestM, notation: bestNotation } : null,
+      scoreAfter: playedScoreRed,
+    });
+  }
+
+  const acc = (c) => (c.total ? Math.round((c.good / c.total) * 100) : 100);
+  return {
+    snapshots,
+    evals,
+    entries,
+    redAcc: acc(counts.red),
+    blackAcc: acc(counts.black),
+    turningPointIdx,
+  };
+}
+
 export function renderXiangqiHomeCard({ state, api, esc, navigate }) {
   const el = document.getElementById("home-xiangqi-widget");
   if (!el) return;
@@ -329,6 +519,8 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
   let selectedCell = null;
   let legalTargets = [];
   let flipped = false;
+  let shownFinishedKey = "";
+  let reviewState = { active: false, step: 0, timer: null, analysis: null, pattern: null, winnerSide: "" };
 
   if (window.__wtXqClock) clearInterval(window.__wtXqClock);
 
@@ -363,7 +555,24 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
   }
 
   function currentBoard() {
+    if (reviewState.active && reviewState.analysis) return reviewState.analysis.snapshots[reviewState.step] || createInitialBoard();
     return mode === "ai" ? aiBoard : (pvpGame ? pvpGame.board : createInitialBoard());
+  }
+
+  function enterReviewMode(movesList, winnerSide, pattern) {
+    if (!movesList || !movesList.length) { toast("暂无着法可复盘"); return; }
+    if (reviewState.timer) { clearInterval(reviewState.timer); reviewState.timer = null; }
+    const analysis = analyzeGameForReview(movesList);
+    reviewState = { active: true, step: analysis.snapshots.length - 1, timer: null, analysis, pattern, winnerSide };
+    selectedCell = null;
+    legalTargets = [];
+    draw();
+  }
+
+  function exitReviewMode() {
+    if (reviewState.timer) { clearInterval(reviewState.timer); reviewState.timer = null; }
+    reviewState = { active: false, step: 0, timer: null, analysis: null, pattern: null, winnerSide: "" };
+    draw();
   }
 
   function currentTurn() {
@@ -382,7 +591,11 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     const board = currentBoard();
     const isFlipped = mode === "pvp" && mySideInPvp() === "black" ? !flipped : flipped;
     const moves = mode === "ai" ? aiMoves : (pvpGame?.moves || []);
-    const lastMove = moves[moves.length - 1] || null;
+    const lastMove = reviewState.active
+      ? (reviewState.step > 0 ? moves[reviewState.step - 1] : null)
+      : (moves[moves.length - 1] || null);
+    const revEntry = reviewState.active && reviewState.step > 0 ? reviewState.analysis?.entries?.[reviewState.step - 1] : null;
+    const bestM = revEntry?.bestMove || null;
     const targetSet = new Set(legalTargets.map(([r, c]) => `${r},${c}`));
 
     const rows = isFlipped ? [9, 8, 7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -397,9 +610,10 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
             const isSel = selectedCell && selectedCell[0] === r && selectedCell[1] === c;
             const isTarget = targetSet.has(`${r},${c}`);
             const isLast = lastMove && ((lastMove.fromR === r && lastMove.fromC === c) || (lastMove.toR === r && lastMove.toC === c));
+            const isBest = bestM && ((bestM.fromR === r && bestM.fromC === c) || (bestM.toR === r && bestM.toC === c));
             const s = pieceSide(p);
             return `
-              <div class="xq-cell ${isSel ? "sel" : ""} ${isLast ? "last" : ""}" data-xr="${r}" data-xc="${c}">
+              <div class="xq-cell ${isSel ? "sel" : ""} ${isLast ? "last" : ""} ${isBest ? "best" : ""}" data-xr="${r}" data-xc="${c}">
                 ${p ? `<div class="xq-piece ${s}">${PIECE_LABEL[p] || p}</div>` : ""}
                 ${isTarget ? `<span class="xq-dot ${p ? "capture" : ""}"></span>` : ""}
               </div>
@@ -481,27 +695,82 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
             ` : ""}
 
             <div class="panel" style="margin-bottom:14px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                <strong style="font-size:14px;">${mode === "ai" ? (aiStatus === "finished" ? `对局结束：${aiWinner === "red" ? "红胜" : "黑胜"}` : `当前回合：${aiTurn === "red" ? "红方" : "黑方"}`) : pvpGame ? (pvpGame.status === "finished" ? `对局结束：${pvpGame.winner === "red" ? "红胜" : "黑胜"} (${esc(pvpGame.reason)})` : `当前回合：${pvpGame.turn === "red" ? "红方" : "黑方"}`) : "棋谱记录"}</strong>
-                <div style="display:flex;gap:6px;">
-                  <button type="button" class="btn btn-sm btn-outline" id="btn-xq-flip">翻转</button>
-                  ${mode === "ai" ? `<button type="button" class="btn btn-sm btn-outline" id="btn-xq-undo">悔棋</button><button type="button" class="btn btn-sm btn-outline" id="btn-xq-reset">重开</button>` : ""}
-                  ${mode === "pvp" && pvpGame?.status === "playing" ? `<button type="button" class="btn btn-sm btn-danger" id="btn-xq-resign">认输</button>` : ""}
+              ${reviewState.active && reviewState.analysis ? (() => {
+                const an = reviewState.analysis;
+                const totalSteps = an.snapshots.length - 1;
+                const curEntry = reviewState.step > 0 ? an.entries[reviewState.step - 1] : null;
+                const w = 320, h = 96, mid = h / 2;
+                const pts = an.evals.map((v, idx) => {
+                  const x = totalSteps ? (idx / totalSteps) * w : 0;
+                  const y = mid - (Math.max(-1000, Math.min(1000, v)) / 1000) * (mid - 8);
+                  return `${x.toFixed(1)},${y.toFixed(1)}`;
+                }).join(" ");
+                const curX = totalSteps ? (reviewState.step / totalSteps) * w : 0;
+                return `
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <strong style="font-size:14.5px;">天天复盘分析 · ${esc(reviewState.pattern?.title || "终局")}</strong>
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-xq-exit-rev">退出复盘</button>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:8px;color:var(--ink-soft);">
+                    <span>红方吻合度 <strong style="color:#B91C1C;">${an.redAcc}%</strong></span>
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-xq-turn-pt" style="padding:1px 8px;font-size:11px;">关键转折点 (第${an.turningPointIdx}手)</button>
+                    <span>黑方吻合度 <strong style="color:#1F2937;">${an.blackAcc}%</strong></span>
+                  </div>
+                  <svg class="xq-eval-chart" id="xq-eval-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+                    <line x1="0" y1="${mid}" x2="${w}" y2="${mid}" stroke="#D5C9BC" stroke-dasharray="3 3" />
+                    <polyline fill="none" stroke="#B91C1C" stroke-width="2" points="${pts}" />
+                    <line x1="${curX.toFixed(1)}" y1="0" x2="${curX.toFixed(1)}" y2="${h}" stroke="#0E88EB" stroke-width="1.5" />
+                  </svg>
+                  <div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--paper);border:1px solid var(--border);font-size:12.5px;">
+                    ${curEntry
+                      ? `<div style="display:flex;justify-content:space-between;align-items:center;">
+                           <span><strong>第 ${curEntry.ply} 手 (${curEntry.side === "red" ? "红" : "黑"})：</strong>${esc(curEntry.notation)}</span>
+                           <span class="xq-q-tag xq-q-${curEntry.quality}">${curEntry.qLabel}</span>
+                         </div>
+                         ${curEntry.bestMove ? `<div style="font-size:11.5px;color:#1E40AF;margin-top:4px;">AI 推荐变着（蓝框）：<strong>${esc(curEntry.bestMove.notation)}</strong></div>` : ""}`
+                      : `<span style="color:var(--ink-muted);">开局初始局面 (0 / ${totalSteps})</span>`}
+                  </div>
+                  <div class="xq-rev-controls">
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-rev-first">|&lt;</button>
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-rev-prev">&lt;</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-rev-play">${reviewState.timer ? "暂停" : "播放"}</button>
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-rev-next">&gt;</button>
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-rev-last">&gt;|</button>
+                  </div>
+                  <div class="xq-moves-box" style="max-height:150px;">
+                    ${an.entries.map((en) => `
+                      <div class="xq-move-row" data-revstep="${en.ply}" style="cursor:pointer;${reviewState.step === en.ply ? "background:var(--accent-soft);" : ""}">
+                        <span>${en.ply}.</span>
+                        <span><span class="xq-q-dot" style="background:${en.qColor};"></span>${esc(en.notation)}</span>
+                        <span style="text-align:right;font-size:11px;color:${en.qColor};">${en.qLabel}</span>
+                      </div>
+                    `).join("")}
+                  </div>
+                `;
+              })() : `
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <strong style="font-size:14px;">${mode === "ai" ? (aiStatus === "finished" ? `对局结束：${aiWinner === "red" ? "红胜" : "黑胜"}` : `当前回合：${aiTurn === "red" ? "红方" : "黑方"}`) : pvpGame ? (pvpGame.status === "finished" ? `对局结束：${pvpGame.winner === "red" ? "红胜" : "黑胜"} (${esc(pvpGame.reason)})` : `当前回合：${pvpGame.turn === "red" ? "红方" : "黑方"}`) : "棋谱记录"}</strong>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-xq-flip">翻转</button>
+                    ${mode === "ai" ? `<button type="button" class="btn btn-sm btn-outline" id="btn-xq-undo">悔棋</button><button type="button" class="btn btn-sm btn-outline" id="btn-xq-ai-resign">认输</button><button type="button" class="btn btn-sm btn-outline" id="btn-xq-reset">重开</button>` : ""}
+                    ${mode === "pvp" && pvpGame?.status === "playing" ? `<button type="button" class="btn btn-sm btn-danger" id="btn-xq-resign">认输</button>` : ""}
+                    ${(mode === "ai" && aiStatus === "finished") || (mode === "pvp" && pvpGame?.status === "finished") ? `<button type="button" class="btn btn-sm btn-primary" id="btn-xq-open-rev">复盘分析</button>` : ""}
+                  </div>
                 </div>
-              </div>
-              ${mode === "ai" ? `
-                <div style="display:flex;gap:6px;margin-bottom:8px;">
-                  ${[[1, "入门"], [2, "进阶"], [3, "高手"]].map(([d, lbl]) => `<button type="button" class="btn btn-sm ${aiDepth === d ? "btn-primary" : "btn-outline"}" data-xqd="${d}">${lbl}</button>`).join("")}
+                ${mode === "ai" ? `
+                  <div style="display:flex;gap:6px;margin-bottom:8px;">
+                    ${[[1, "入门"], [2, "进阶"], [3, "高手"]].map(([d, lbl]) => `<button type="button" class="btn btn-sm ${aiDepth === d ? "btn-primary" : "btn-outline"}" data-xqd="${d}">${lbl}</button>`).join("")}
+                  </div>
+                ` : ""}
+                ${mode === "pvp" && pvpGame?.status === "finished" && pvpGame?.settlement ? `
+                  <div style="padding:8px 10px;border-radius:8px;background:var(--mint-soft);border:1px solid var(--mint);font-size:12px;margin-bottom:8px;color:#1D6E55;">
+                    <strong>排位结算：</strong>胜方排位分 +${pvpGame.settlement.winEloDelta} / 社员积分 +${pvpGame.settlement.winPoints} · 败方排位分 ${pvpGame.settlement.loseEloDelta} / 社员积分 +${pvpGame.settlement.losePoints}
+                  </div>
+                ` : ""}
+                <div class="xq-moves-box">
+                  ${movePairs.length ? movePairs.map((m) => `<div class="xq-move-row"><span>${m.idx}.</span><span>${esc(m.red)}</span><span>${esc(m.black)}</span></div>`).join("") : `<div style="color:var(--ink-muted);font-size:12px;text-align:center;padding:12px;">暂无着法记录</div>`}
                 </div>
-              ` : ""}
-              ${mode === "pvp" && pvpGame?.status === "finished" && pvpGame?.settlement ? `
-                <div style="padding:8px 10px;border-radius:8px;background:var(--mint-soft);border:1px solid var(--mint);font-size:12px;margin-bottom:8px;color:#1D6E55;">
-                  <strong>排位结算：</strong>胜方排位分 +${pvpGame.settlement.winEloDelta} / 社员积分 +${pvpGame.settlement.winPoints} · 败方排位分 ${pvpGame.settlement.loseEloDelta} / 社员积分 +${pvpGame.settlement.losePoints}
-                </div>
-              ` : ""}
-              <div class="xq-moves-box">
-                ${movePairs.length ? movePairs.map((m) => `<div class="xq-move-row"><span>${m.idx}.</span><span>${esc(m.red)}</span><span>${esc(m.black)}</span></div>`).join("") : `<div style="color:var(--ink-muted);font-size:12px;text-align:center;padding:12px;">暂无着法记录</div>`}
-              </div>
+              `}
             </div>
 
             ${mode === "pvp" && pvpGame ? `
@@ -547,7 +816,70 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     rootEl.querySelectorAll("[data-xqd]").forEach((b) => {
       b.onclick = () => { aiDepth = Number(b.dataset.xqd); draw(); };
     });
-    document.getElementById("btn-xq-flip").onclick = () => { flipped = !flipped; draw(); };
+    const flipBtn = document.getElementById("btn-xq-flip");
+    if (flipBtn) flipBtn.onclick = () => { flipped = !flipped; draw(); };
+
+    if (reviewState.active && reviewState.analysis) {
+      const totalSteps = reviewState.analysis.snapshots.length - 1;
+      document.getElementById("btn-xq-exit-rev").onclick = exitReviewMode;
+      document.getElementById("btn-xq-turn-pt").onclick = () => { reviewState.step = reviewState.analysis.turningPointIdx; draw(); };
+      document.getElementById("btn-rev-first").onclick = () => { reviewState.step = 0; draw(); };
+      document.getElementById("btn-rev-prev").onclick = () => { reviewState.step = Math.max(0, reviewState.step - 1); draw(); };
+      document.getElementById("btn-rev-next").onclick = () => { reviewState.step = Math.min(totalSteps, reviewState.step + 1); draw(); };
+      document.getElementById("btn-rev-last").onclick = () => { reviewState.step = totalSteps; draw(); };
+      document.getElementById("btn-rev-play").onclick = () => {
+        if (reviewState.timer) { clearInterval(reviewState.timer); reviewState.timer = null; draw(); return; }
+        if (reviewState.step >= totalSteps) reviewState.step = 0;
+        reviewState.timer = setInterval(() => {
+          if (reviewState.step >= totalSteps) { clearInterval(reviewState.timer); reviewState.timer = null; draw(); return; }
+          reviewState.step++;
+          draw();
+        }, 700);
+        draw();
+      };
+      document.getElementById("xq-eval-svg").onclick = (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        reviewState.step = Math.round(ratio * totalSteps);
+        draw();
+      };
+      rootEl.querySelectorAll("[data-revstep]").forEach((el) => {
+        el.onclick = () => { reviewState.step = Number(el.dataset.revstep); draw(); };
+      });
+      return;
+    }
+
+    const openRevBtn = document.getElementById("btn-xq-open-rev");
+    if (openRevBtn) {
+      openRevBtn.onclick = () => {
+        const ms = mode === "ai" ? aiMoves : (pvpGame?.moves || []);
+        const wSide = mode === "ai" ? aiWinner : (pvpGame?.winner || "red");
+        const pat = detectWinPattern(currentBoard(), ms[ms.length - 1], wSide, mode === "pvp" ? pvpGame?.reason : "");
+        enterReviewMode(ms, wSide, pat);
+      };
+    }
+
+    const aiResignBtn = document.getElementById("btn-xq-ai-resign");
+    if (aiResignBtn) {
+      aiResignBtn.onclick = async () => {
+        if (aiStatus !== "playing") return;
+        aiStatus = "finished";
+        aiWinner = "black";
+        const pat = { title: "认输判负", badge: "投子认负", desc: "你选择了认输，总结经验再来一局！" };
+        let aiReward = { isGuest: !state.user, pointsDelta: 0, eloDelta: 0 };
+        try {
+          const r = await api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "lose", depth: aiDepth }) });
+          aiReward = r;
+          if (r?.ok && !r.isGuest && state.user) { state.user.points = r.newPoints; state.user.xiangqi_elo = r.newElo; }
+        } catch {}
+        draw();
+        openXiangqiResultModal({
+          winnerSide: "black", mySide: "red", pattern: pat, mode: "ai", aiReward,
+          onReview: () => enterReviewMode(aiMoves, "black", pat),
+          onRematch: () => document.getElementById("btn-xq-reset")?.click(),
+        });
+      };
+    }
 
     const matchBtn = document.getElementById("btn-xq-match");
     if (matchBtn) {
@@ -708,12 +1040,14 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
             if (checkmate) {
               aiStatus = "finished";
               aiWinner = "red";
-              api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "win", depth: aiDepth }) }).then((r) => {
-                if (r?.ok && !r.isGuest && state.user) {
-                  state.user.points = r.newPoints;
-                  state.user.xiangqi_elo = r.newElo;
-                  toast(`胜利！社员积分 +${r.pointsDelta}，排位分 +${r.eloDelta}`);
-                }
+              const pat = detectWinPattern(nb, { fromR: fr, fromC: fc, toR: r, toC: c }, "red");
+              api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "win", depth: aiDepth }) }).then((resAi) => {
+                if (resAi?.ok && !resAi.isGuest && state.user) { state.user.points = resAi.newPoints; state.user.xiangqi_elo = resAi.newElo; }
+                openXiangqiResultModal({
+                  winnerSide: "red", mySide: "red", pattern: pat, mode: "ai", aiReward: resAi,
+                  onReview: () => enterReviewMode(aiMoves, "red", pat),
+                  onRematch: () => document.getElementById("btn-xq-reset")?.click(),
+                });
               }).catch(() => {});
               draw();
               return;
@@ -725,7 +1059,14 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
               if (!aiM) {
                 aiStatus = "finished";
                 aiWinner = "red";
-                api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "win", depth: aiDepth }) }).catch(() => {});
+                const pat = detectWinPattern(aiBoard, aiMoves[aiMoves.length - 1], "red");
+                api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "win", depth: aiDepth }) }).then((resAi) => {
+                  openXiangqiResultModal({
+                    winnerSide: "red", mySide: "red", pattern: pat, mode: "ai", aiReward: resAi,
+                    onReview: () => enterReviewMode(aiMoves, "red", pat),
+                    onRematch: () => document.getElementById("btn-xq-reset")?.click(),
+                  });
+                }).catch(() => {});
                 draw();
                 return;
               }
@@ -739,20 +1080,23 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
               if (!hasAnyLegalMove(aiBoard, "red")) {
                 aiStatus = "finished";
                 aiWinner = "black";
-                api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "lose", depth: aiDepth }) }).then((r) => {
-                  if (r?.ok && !r.isGuest && state.user) {
-                    state.user.points = r.newPoints;
-                    state.user.xiangqi_elo = r.newElo;
-                    toast(`虽败犹荣！社员积分 +${r.pointsDelta}`);
-                  }
+                const pat = detectWinPattern(aiBoard, aiMoves[aiMoves.length - 1], "black");
+                api("/api/xiangqi/ai-finish", { method: "POST", body: JSON.stringify({ result: "lose", depth: aiDepth }) }).then((resAi) => {
+                  if (resAi?.ok && !resAi.isGuest && state.user) { state.user.points = resAi.newPoints; state.user.xiangqi_elo = resAi.newElo; }
+                  openXiangqiResultModal({
+                    winnerSide: "black", mySide: "red", pattern: pat, mode: "ai", aiReward: resAi,
+                    onReview: () => enterReviewMode(aiMoves, "black", pat),
+                    onRematch: () => document.getElementById("btn-xq-reset")?.click(),
+                  });
                 }).catch(() => {});
               } else aiTurn = "red";
               draw();
             }, 220);
           } else {
+            const winPattern = checkmate ? detectWinPattern(nb, { fromR: fr, fromC: fc, toR: r, toC: c }, turn).title : "";
             const res = await api(`/api/xiangqi/game/${pvpGame.id}/move`, {
               method: "POST",
-              body: JSON.stringify({ fromR: fr, fromC: fc, toR: r, toC: c, notation, nextBoard: nb, inCheck, checkmate, cid: getCid() }),
+              body: JSON.stringify({ fromR: fr, fromC: fc, toR: r, toC: c, notation, nextBoard: nb, inCheck, checkmate, winPattern, cid: getCid() }),
             });
             pvpGame = res.game;
             draw();
@@ -788,6 +1132,19 @@ export async function renderXiangqiPage({ state, api, toast, esc, avatarHtml, na
     if (!document.getElementById("xiangqi-page-root")) return;
     pvpGame = e.detail.game;
     draw();
+    if (pvpGame?.status === "finished" && shownFinishedKey !== pvpGame.id) {
+      shownFinishedKey = pvpGame.id;
+      const pat = detectWinPattern(pvpGame.board, pvpGame.moves?.[pvpGame.moves.length - 1], pvpGame.winner, pvpGame.reason);
+      openXiangqiResultModal({
+        winnerSide: pvpGame.winner,
+        mySide: mySideInPvp(),
+        pattern: pat,
+        settlement: pvpGame.settlement,
+        mode: "pvp",
+        onReview: () => enterReviewMode(pvpGame.moves || [], pvpGame.winner, pat),
+        onRematch: () => { pvpGame = null; draw(); },
+      });
+    }
   };
   window.__wtXqListeners = [["wt:xiangqi_matched", onMatched], ["wt:xiangqi_update", onUpdate]];
   window.__wtXqListeners.forEach(([ev, fn]) => window.addEventListener(ev, fn));

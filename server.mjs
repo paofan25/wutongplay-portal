@@ -3569,7 +3569,7 @@ function evaluateUserTasks(user) {
       });
       g.turn = mySide === "red" ? "black" : "red";
       if (body.checkmate) {
-        finishXiangqiGame(g, mySide, "绝杀");
+        finishXiangqiGame(g, mySide, String(body.winPattern || "绝杀").trim().slice(0, 28) || "绝杀");
       }
       const snap = sanitizeXiangqiGame(g);
       sendEventToActorKeys([g.red?.actorKey, g.black?.actorKey].filter(Boolean), "xiangqi_update", { game: snap });
