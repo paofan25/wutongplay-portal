@@ -2117,25 +2117,27 @@ function renderCommunityGameCard(cg) {
   const firstTag = String(cg.tags || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean)[0] || cg.genre || "";
   const price = Number(cg.price_cny || 0);
   const hasPay = Boolean(cg.pay_url || cg.pay_qr_url);
+  const score10 = Number(cg.review_count || 0) > 0 ? (Number(cg.avg_rating || 5) * 2).toFixed(1) : "";
   return `
     <div class="game-card">
-      <div class="game-cover-wrap" ${cg.play_url ? `data-cg-play="${cg.id}" style="cursor:pointer;"` : ""}>
+      <div class="game-cover-wrap" data-cg-detail="${cg.id}" style="cursor:pointer;">
         <img src="${esc(cg.cover_url || "/assets/kawaii/roles/role_1.png")}" alt="${esc(cg.title)}" loading="lazy" />
         <span class="game-badge">${esc(cg.dimension || "2D")}${firstTag ? ` · ${esc(firstTag)}` : ""}</span>
-        <span class="game-badge-right">玩家自研</span>
+        <span class="game-badge-right">${score10 ? `★ ${score10}` : "玩家自研"}</span>
       </div>
       <div class="game-body" style="padding:10px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(cg.title)}</div>
+          <div data-cg-detail="${cg.id}" style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;">${esc(cg.title)}</div>
           ${price > 0 ? `<span class="price-badge-paid" style="flex-shrink:0;">¥${price}</span>` : `<span class="free-badge" style="flex-shrink:0;">免费</span>`}
         </div>
         <div style="font-size:11.5px;color:var(--ink-muted);display:flex;align-items:center;gap:4px;margin:2px 0 4px;">
           <span data-user-card="${esc(cg.username)}" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">${avatarHtml({ avatar_url: cg.author_avatar, avatar_frame: cg.author_frame }, 16)} ${esc(cg.author_name)}</span>
+          ${cg.review_count ? `<span>· ${cg.review_count} 评</span>` : ""}
         </div>
         <div style="font-size:11.5px;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px;">${esc(cg.summary)}</div>
         <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap;">
           ${cg.play_url ? `<button type="button" class="btn btn-sm btn-primary" data-cg-play="${cg.id}" style="flex:1;padding:3px 6px;font-size:11.5px;">在线试玩</button>` : ""}
-          ${cg.download_url ? `<a href="${esc(cg.download_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline" style="flex:1;padding:3px 6px;font-size:11.5px;text-align:center;">下载</a>` : ""}
+          <button type="button" class="btn btn-sm btn-outline" data-cg-detail="${cg.id}" style="flex:1;padding:3px 6px;font-size:11.5px;">详情 / 评论</button>
           ${hasPay ? `<button type="button" class="btn btn-sm ${price > 0 && !cg.play_url ? "btn-primary" : "btn-secondary"}" data-cg-pay="${cg.id}" style="padding:3px 7px;font-size:11.5px;">${price > 0 ? `¥${price} 购买` : "赞助"}</button>` : ""}
           <button type="button" class="btn btn-sm ${cg.likedByMe ? "btn-primary" : "btn-outline"}" data-cg-like="${cg.id}" style="padding:3px 7px;font-size:11.5px;">♥ ${cg.likes_count || 0}</button>
           ${state.user && (state.user.id === cg.author_id || state.user.role === "admin") ? `<button type="button" class="btn btn-sm btn-outline" data-cg-del="${cg.id}" style="padding:3px 6px;font-size:11px;">删</button>` : ""}
@@ -2147,11 +2149,11 @@ function renderCommunityGameCard(cg) {
 
 function bindCommunityGameActions(containerEl, onChanged) {
   if (!containerEl) return;
+  containerEl.querySelectorAll("[data-cg-detail]").forEach((el) => {
+    el.onclick = () => navigate(`/user-game/${el.dataset.cgDetail}`);
+  });
   containerEl.querySelectorAll("[data-cg-play]").forEach((el) => {
-    el.onclick = () => {
-      const g = (state.communityGames || []).find((x) => x.id === Number(el.dataset.cgPlay));
-      if (g) openCommunityGamePlayerModal(g);
-    };
+    el.onclick = () => navigate(`/user-game/${el.dataset.cgPlay}?play=1`);
   });
   containerEl.querySelectorAll("[data-cg-pay]").forEach((el) => {
     el.onclick = () => {
@@ -2184,53 +2186,357 @@ function bindCommunityGameActions(containerEl, onChanged) {
   });
 }
 
-async function renderGameDetailPage(slug) {
+async function renderTapTapGameHub({ type = "official", id = null, slug = null }) {
   try {
-    const data = await api(`/api/games/${slug}`);
+    const endpoint = type === "community" ? `/api/community-games/${id}` : `/api/games/${encodeURIComponent(slug)}`;
+    const data = await api(endpoint);
     const g = data.game;
+    const isCommunity = type === "community";
+    const canonicalSlug = isCommunity ? `cg-${g.id}` : g.slug;
     const reviews = data.reviews || [];
-    document.getElementById("main-content").innerHTML = `
-      <div class="container section-block">
-        <div class="white-card" style="margin-bottom:18px;">
-          <a href="/games" data-nav class="btn btn-sm btn-outline" style="margin-bottom:14px;">← 返回作品库</a>
-          <div class="grid-2" style="align-items:start;">
+    const relatedPosts = data.relatedPosts || [];
+    const rs = data.ratingStats || { avg_rating: g.avg_rating || 5.0, score_10: ((g.avg_rating || 5.0) * 2).toFixed(1), total: reviews.length, dist: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } };
+
+    const playEmbedUrl = isCommunity
+      ? (g.is_html_sandbox ? `/api/community-games/${g.id}/play-html` : (g.play_url || ""))
+      : (g.webgl_playable ? `/webgl/${g.slug}/index.html` : "");
+    const externalPlayUrl = isCommunity ? (g.is_html_sandbox ? `/api/community-games/${g.id}/play-html` : (g.play_url || "")) : (g.webgl_playable ? `/webgl/${g.slug}/index.html` : "");
+    const downloadUrl = isCommunity ? (g.download_url || "") : `/api/download/${g.slug}`;
+    const price = Number(g.price_cny || 0);
+    const hasPay = isCommunity && Boolean(g.pay_url || g.pay_qr_url);
+    const tagsList = String(g.tags || g.genre || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+
+    let activeTab = "reviews";
+    let playerOpen = window.location.search.includes("play=1") && Boolean(playEmbedUrl);
+    let playCounted = false;
+    let selectedRating = 5;
+    let reviewImages = [];
+    let reviewVideoUrl = "";
+    let postImages = [];
+
+    const ratingLabels = { 5: "5星 · 强烈推荐", 4: "4星 · 很好玩", 3: "3星 · 中规中矩", 2: "2星 · 有待改进", 1: "1星 · 不推荐" };
+
+    function renderHub() {
+      if (playerOpen && !playCounted && isCommunity) {
+        playCounted = true;
+        api(`/api/community-games/${g.id}/play`, { method: "POST" }).catch(() => {});
+      }
+      const root = document.getElementById("main-content");
+      root.innerHTML = `
+        <div class="container section-block">
+          <div style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <a href="/games${isCommunity ? "?tab=community" : ""}" data-nav class="btn btn-sm btn-outline">← 返回作品库</a>
+            <span style="font-size:12px;color:var(--ink-muted);">TapTap 风格作品详情 · 支持内嵌试玩、图文视频评价与发帖讨论</span>
+          </div>
+
+          <div class="tap-hero">
+            <img class="tap-cover" src="${esc(g.cover_url || "/assets/kawaii/roles/role_1.png")}" alt="${esc(isCommunity ? g.title : g.title_zh)}" />
             <div>
-              <img src="${esc(g.cover_url)}" style="width:100%;border-radius:10px;" />
-              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-                ${(g.screenshots || []).map((s) => `<img src="${esc(s)}" data-lightbox="${esc(s)}" style="width:96px;height:60px;object-fit:cover;cursor:pointer;" />`).join("")}
+              <h1 class="tap-title">
+                <span>${esc(isCommunity ? g.title : g.title_zh)}</span>
+                <span class="board-tag">${esc(g.dimension || "2D")}</span>
+                ${price > 0 ? `<span class="price-badge-paid">¥${price}</span>` : `<span class="free-badge">免费</span>`}
+              </h1>
+              <div style="font-size:13px;color:var(--ink-soft);display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                ${isCommunity
+                  ? `<span data-user-card="${esc(g.username)}" style="cursor:pointer;display:inline-flex;align-items:center;gap:5px;">${avatarHtml({ avatar_url: g.author_avatar, avatar_frame: g.author_frame }, 20)} <strong>${esc(g.author_name)}</strong></span>`
+                  : `<span>${esc(g.title_en || g.collection || "梧桐游研社")}</span>`}
+                <span>· 热度 ${g.plays_count || 0} 次游玩</span>
+                ${isCommunity ? `<span>· ♥ ${g.likes_count || 0} 赞</span>` : ""}
+              </div>
+              <p style="margin:0 0 12px;font-size:13.5px;line-height:1.65;color:var(--ink-soft);">${esc(isCommunity ? g.summary : (g.summary_zh || "").replace(/2D 2D/g, "2D"))}</p>
+              ${tagsList.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">${tagsList.map((t) => `<span class="erp-rank-tag">${esc(t)}</span>`).join("")}</div>` : ""}
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${playEmbedUrl ? `<button type="button" class="btn btn-sm btn-primary" id="tap-toggle-play">${playerOpen ? "收起内嵌试玩" : "▶ 网页内嵌试玩"}</button>` : ""}
+                ${externalPlayUrl ? `<a href="${esc(externalPlayUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline">↗ 新窗口打开</a>` : ""}
+                ${downloadUrl ? `<a href="${esc(downloadUrl)}" ${isCommunity ? 'target="_blank" rel="noopener"' : ""} class="btn btn-sm btn-outline">⬇ 下载${g.file_size_mb ? ` (${g.file_size_mb} MB)` : ""}</a>` : ""}
+                ${hasPay ? `<button type="button" class="btn btn-sm btn-secondary" id="tap-pay-btn">${price > 0 ? `¥${price} 购买` : "赞助作者"}</button>` : ""}
+                ${isCommunity ? `<button type="button" class="btn btn-sm ${g.likedByMe ? "btn-primary" : "btn-outline"}" id="tap-like-btn">♥ ${g.likes_count || 0}</button>` : ""}
               </div>
             </div>
-            <div>
-              <h1 style="margin:0 0 8px;font-size:24px;">${esc(g.title_zh)}</h1>
-              <div style="color:var(--ink-soft);font-size:13px;margin-bottom:12px;">${esc(g.title_en)} · ⭐ ${g.avg_rating || 5.0} (${reviews.length} 条评价)</div>
-              <p style="line-height:1.7;">${esc(g.summary_zh.replace(/2D 2D/g, "2D"))}</p>
-              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
-                <a href="/api/download/${esc(g.slug)}" class="btn btn-blue">⬇️ 下载离线包 (${g.file_size_mb} MB)</a>
-                ${g.webgl_playable ? `<a href="/webgl/${esc(g.slug)}/index.html" target="_blank" class="btn btn-gold">🌐 网页试玩</a>` : ""}
-              </div>
+            <div class="tap-score-box">
+              <div style="font-size:11px;color:var(--ink-muted);font-weight:700;">TapTap 评分</div>
+              <div class="tap-score-num">${Number(rs.score_10 || 10).toFixed(1)}</div>
+              <div class="tap-score-stars">${"★".repeat(Math.round(rs.avg_rating || 5))}${"☆".repeat(5 - Math.round(rs.avg_rating || 5))}</div>
+              <div style="font-size:11.5px;color:var(--ink-soft);">${rs.total || 0} 人评价</div>
             </div>
           </div>
+
+          ${playerOpen && playEmbedUrl ? `
+            <div class="tap-player-wrap" id="tap-player-stage">
+              <div class="tap-player-bar">
+                <div style="font-size:13.5px;font-weight:700;">🎮 正在内嵌试玩：${esc(isCommunity ? g.title : g.title_zh)}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm btn-outline" id="tap-iframe-reload" style="color:#fff;border-color:#4b5563;">刷新</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="tap-iframe-fs" style="color:#fff;border-color:#4b5563;">全屏</button>
+                  <a href="${esc(externalPlayUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-primary">↗ 新窗口打开</a>
+                  <button type="button" class="btn btn-sm btn-outline" id="tap-iframe-close" style="color:#fff;border-color:#4b5563;">收起</button>
+                </div>
+              </div>
+              <iframe class="tap-player-iframe" id="tap-game-iframe" src="${esc(playEmbedUrl)}" ${g.is_html_sandbox ? 'sandbox="allow-scripts allow-pointer-lock allow-same-origin"' : 'allow="fullscreen; gamepad; autoplay; pointer-lock"'} allowfullscreen></iframe>
+              <div class="tap-player-tip">
+                <span>提示：若外链游戏页面禁止被站内嵌入（显示空白或拒绝连接），请直接点击右上角「新窗口打开」畅玩。</span>
+              </div>
+            </div>
+          ` : ""}
+
+          <div class="panel">
+            <div class="tab-bar" style="margin-bottom:14px;">
+              <div class="tab-pills">
+                <button class="tab-pill ${activeTab === "reviews" ? "active" : ""}" data-taptab="reviews">玩家评价 (${reviews.length})</button>
+                <button class="tab-pill ${activeTab === "forum" ? "active" : ""}" data-taptab="forum">发帖讨论 (${relatedPosts.length})</button>
+                <button class="tab-pill ${activeTab === "detail" ? "active" : ""}" data-taptab="detail">作品详情与截图</button>
+              </div>
+            </div>
+            <div id="tap-tab-body"></div>
+          </div>
         </div>
-        <div class="white-card">
-          <h2 style="margin-top:0;">⭐ 玩家评价 (${reviews.length})</h2>
-          <form id="review-form" style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
-            <select class="input-field" name="rating" style="max-width:140px;"><option value="5">⭐⭐⭐⭐⭐</option><option value="4">⭐⭐⭐⭐</option><option value="3">⭐⭐⭐</option></select>
-            <textarea class="input-field" name="content" rows="2" placeholder="写下你的游玩体验..." required></textarea>
-            <button class="btn btn-blue btn-sm" type="submit" style="align-self:flex-start;">发表评价</button>
+      `;
+
+      const togglePlay = document.getElementById("tap-toggle-play");
+      if (togglePlay) togglePlay.onclick = () => { playerOpen = !playerOpen; renderHub(); };
+      const closePlay = document.getElementById("tap-iframe-close");
+      if (closePlay) closePlay.onclick = () => { playerOpen = false; renderHub(); };
+      const reloadPlay = document.getElementById("tap-iframe-reload");
+      if (reloadPlay) reloadPlay.onclick = () => { const f = document.getElementById("tap-game-iframe"); if (f) f.src = f.src; };
+      const fsPlay = document.getElementById("tap-iframe-fs");
+      if (fsPlay) fsPlay.onclick = () => { const f = document.getElementById("tap-game-iframe"); if (f?.requestFullscreen) f.requestFullscreen().catch(() => {}); };
+      const payBtn = document.getElementById("tap-pay-btn");
+      if (payBtn) payBtn.onclick = () => openCommunityGamePayModal(g);
+      const likeBtn = document.getElementById("tap-like-btn");
+      if (likeBtn) {
+        likeBtn.onclick = async () => {
+          if (!state.user) return navigate("/login");
+          const r = await api(`/api/community-games/${g.id}/like`, { method: "POST" });
+          g.likes_count = r.likes_count;
+          g.likedByMe = Boolean(r.liked);
+          renderHub();
+        };
+      }
+      root.querySelectorAll("[data-taptab]").forEach((b) => {
+        b.onclick = () => { activeTab = b.dataset.taptab; drawTabBody(); root.querySelectorAll("[data-taptab]").forEach((x) => x.classList.toggle("active", x.dataset.taptab === activeTab)); };
+      });
+      drawTabBody();
+    }
+
+    function drawTabBody() {
+      const body = document.getElementById("tap-tab-body");
+      if (!body) return;
+      if (activeTab === "reviews") {
+        const total = Math.max(1, rs.total || 0);
+        body.innerHTML = `
+          <div class="tap-rating-summary">
+            <div style="text-align:center;">
+              <div class="tap-score-num">${Number(rs.score_10 || 10).toFixed(1)}</div>
+              <div class="tap-score-stars">${"★".repeat(Math.round(rs.avg_rating || 5))}${"☆".repeat(5 - Math.round(rs.avg_rating || 5))}</div>
+              <div style="font-size:12px;color:var(--ink-muted);">共 ${rs.total || 0} 条评价</div>
+            </div>
+            <div>
+              ${[5, 4, 3, 2, 1].map((star) => {
+                const cnt = (rs.dist && rs.dist[star]) || 0;
+                const pct = rs.total ? Math.round((cnt / total) * 100) : 0;
+                return `<div class="tap-bar-row"><span>${star}★</span><div class="tap-bar-track"><div class="tap-bar-fill" style="width:${pct}%;"></div></div><span style="min-width:28px;text-align:right;">${cnt}</span></div>`;
+              }).join("")}
+            </div>
+          </div>
+
+          <form id="tap-review-form" style="padding:14px;background:var(--paper);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <strong style="font-size:13.5px;">你的评分：</strong>
+              <div class="tap-star-picker" id="tap-star-picker">
+                ${[1, 2, 3, 4, 5].map((s) => `<button type="button" class="tap-star-btn ${s <= selectedRating ? "active" : ""}" data-star="${s}">★</button>`).join("")}
+              </div>
+              <span id="tap-star-label" style="font-size:12.5px;color:#b44663;font-weight:700;">${ratingLabels[selectedRating]}</span>
+            </div>
+            <textarea class="input-field" id="tap-rev-ta" name="content" rows="3" placeholder="写下你的游玩体验、攻略心得或建议（支持文字、表情包、图片和视频）..."></textarea>
+            <div class="tap-attach-bar">
+              <button type="button" class="btn btn-sm btn-outline" id="tap-rev-stk">${svgIcon("smile", 14)} 表情包</button>
+              <label class="upload-chip">${svgIcon("image", 14)} <span>上传图片 (${reviewImages.length}/4)</span><input type="file" id="tap-rev-img-in" accept="image/*" multiple style="display:none;" /></label>
+              <label class="upload-chip">${svgIcon("video", 14)} <span>上传视频 (≤15MB)</span><input type="file" id="tap-rev-vid-in" accept="video/mp4,video/webm,video/ogg" style="display:none;" /></label>
+              <button type="button" class="btn btn-sm btn-outline" id="tap-rev-vid-link">${svgIcon("link", 14)} 视频链接</button>
+              <button class="btn btn-sm btn-primary" type="submit" style="margin-left:auto;">发布评价 (+5积分)</button>
+            </div>
+            ${(reviewImages.length || reviewVideoUrl) ? `
+              <div class="tap-attach-preview">
+                ${reviewImages.map((img, i) => `<div class="tap-attach-chip"><img src="${esc(img)}" /><button type="button" class="tap-attach-rm" data-rm-rev-img="${i}">×</button></div>`).join("")}
+                ${reviewVideoUrl ? `<div class="tap-attach-chip">🎬 已附带视频 <button type="button" class="tap-attach-rm" id="tap-rm-rev-vid">×</button></div>` : ""}
+              </div>
+            ` : ""}
           </form>
-          ${reviews.map((r) => `<div style="padding:10px;border-bottom:1px dashed var(--border-ink);"><strong>${esc(r.nickname)}</strong> ⭐${r.rating}：${esc(r.content)}</div>`).join("")}
-        </div>
-      </div>
-    `;
-    document.getElementById("review-form").onsubmit = async (e) => {
-      e.preventDefault();
-      if (!state.user) return navigate("/login");
-      const fd = new FormData(e.target);
-      await api(`/api/games/${slug}/reviews`, { method: "POST", body: JSON.stringify({ rating: Number(fd.get("rating")), content: fd.get("content") }) });
-      toast("评价成功！");
-      renderGameDetailPage(slug);
-    };
-  } catch { navigate("/games"); }
+
+          <div>
+            ${reviews.map((r) => {
+              let imgs = [];
+              try { imgs = JSON.parse(r.images_json || "[]"); } catch {}
+              if (!imgs.length && r.image_url) imgs = [r.image_url];
+              return `
+                <div class="tap-review-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span data-user-card="${esc(r.username)}" style="cursor:pointer;">${avatarHtml(r, 34)}</span>
+                      <div>
+                        <div style="font-weight:700;font-size:13.5px;">
+                          <span data-user-card="${esc(r.username)}" style="cursor:pointer;">${esc(r.nickname)}</span>
+                          ${r.equipped_title ? `<span class="title-chip" style="margin-left:4px;">${esc(r.equipped_title)}</span>` : ""}
+                        </div>
+                        <div style="font-size:12px;color:#f59e0b;">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)} <span style="color:var(--ink-muted);margin-left:6px;">${esc(r.created_at)}</span></div>
+                      </div>
+                    </div>
+                    ${state.user && (state.user.id === r.user_id || state.user.role === "admin") ? `<button type="button" class="btn btn-sm btn-outline" data-del-rev="${r.id}" style="padding:2px 8px;">删除</button>` : ""}
+                  </div>
+                  ${r.content ? `<div style="margin-top:8px;font-size:13.5px;line-height:1.65;">${renderRichContent(r.content, "text")}</div>` : ""}
+                  ${imgs.length ? `<div class="tap-review-media">${imgs.map((src) => `<img src="${esc(src)}" data-lightbox="${esc(src)}" loading="lazy" />`).join("")}</div>` : ""}
+                  ${r.video_url ? `<video class="tap-review-video" src="${esc(r.video_url)}" controls playsinline preload="metadata"></video>` : ""}
+                </div>
+              `;
+            }).join("") || `<div class="empty-box">还没有玩家评价，快来抢沙发吧！</div>`}
+          </div>
+        `;
+
+        mountStickerPopover(document.getElementById("tap-rev-stk"), document.getElementById("tap-rev-ta"));
+        document.getElementById("tap-rev-vid-link").onclick = () => openVideoInsertModal(document.getElementById("tap-rev-ta"));
+        body.querySelectorAll("[data-star]").forEach((b) => {
+          b.onclick = () => {
+            selectedRating = Number(b.dataset.star);
+            body.querySelectorAll("[data-star]").forEach((x) => x.classList.toggle("active", Number(x.dataset.star) <= selectedRating));
+            const lbl = document.getElementById("tap-star-label");
+            if (lbl) lbl.textContent = ratingLabels[selectedRating];
+          };
+        });
+        document.getElementById("tap-rev-img-in").onchange = async (e) => {
+          const files = [...(e.target.files || [])].slice(0, 4 - reviewImages.length);
+          for (const f of files) {
+            try {
+              const url = await uploadImageFile(f);
+              reviewImages.push(url);
+            } catch (err) { toast(err.message); }
+          }
+          drawTabBody();
+        };
+        document.getElementById("tap-rev-vid-in").onchange = async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            toast("视频上传中，请稍候...");
+            reviewVideoUrl = await uploadVideoFile(f);
+            toast("视频已上传！");
+            drawTabBody();
+          } catch (err) { toast(err.message); }
+        };
+        body.querySelectorAll("[data-rm-rev-img]").forEach((b) => {
+          b.onclick = () => { reviewImages.splice(Number(b.dataset.rmRevImg), 1); drawTabBody(); };
+        });
+        const rmVid = document.getElementById("tap-rm-rev-vid");
+        if (rmVid) rmVid.onclick = () => { reviewVideoUrl = ""; drawTabBody(); };
+
+        document.getElementById("tap-review-form").onsubmit = async (e) => {
+          e.preventDefault();
+          if (!state.user) return navigate("/login");
+          const content = document.getElementById("tap-rev-ta").value.trim();
+          try {
+            await api(`/api/games/${encodeURIComponent(canonicalSlug)}/reviews`, {
+              method: "POST",
+              body: JSON.stringify({ rating: selectedRating, content, images: reviewImages, image_url: reviewImages[0] || "", video_url: reviewVideoUrl }),
+            });
+            toast("评价已发布！+5 积分");
+            renderTapTapGameHub({ type, id, slug });
+          } catch (err) { toast(err.message); }
+        };
+        body.querySelectorAll("[data-del-rev]").forEach((b) => {
+          b.onclick = async () => {
+            await api(`/api/games/${encodeURIComponent(canonicalSlug)}/reviews/${b.dataset.delRev}`, { method: "DELETE" });
+            toast("评价已删除");
+            renderTapTapGameHub({ type, id, slug });
+          };
+        });
+      } else if (activeTab === "forum") {
+        body.innerHTML = `
+          <form id="tap-post-form" style="padding:14px;background:var(--paper);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
+            <strong style="font-size:14px;">发起游戏讨论帖（同步展示于论坛板块）</strong>
+            <input class="input-field" name="title" placeholder="帖子标题（至少 2 个字）" required />
+            <textarea class="input-field" id="tap-post-ta" name="content" rows="3" placeholder="分享攻略、实况截图、视频或组队想法..." required></textarea>
+            <div class="tap-attach-bar">
+              <button type="button" class="btn btn-sm btn-outline" id="tap-post-stk">${svgIcon("smile", 14)} 表情包</button>
+              <label class="upload-chip">${svgIcon("image", 14)} <span>上传图片 (${postImages.length}/4)</span><input type="file" id="tap-post-img-in" accept="image/*" multiple style="display:none;" /></label>
+              <button type="button" class="btn btn-sm btn-outline" id="tap-post-vid">${svgIcon("video", 14)} 插入/上传视频</button>
+              <button class="btn btn-sm btn-primary" type="submit" style="margin-left:auto;">发布讨论帖 (+10积分)</button>
+            </div>
+            ${postImages.length ? `
+              <div class="tap-attach-preview">
+                ${postImages.map((img, i) => `<div class="tap-attach-chip"><img src="${esc(img)}" /><button type="button" class="tap-attach-rm" data-rm-post-img="${i}">×</button></div>`).join("")}
+              </div>
+            ` : ""}
+          </form>
+          <div>
+            ${relatedPosts.map((p) => `
+              <div class="post-row" data-open-post="${p.id}" style="cursor:pointer;">
+                <div class="post-row-body">
+                  <div class="post-row-title">${esc(p.title)}</div>
+                  <div class="post-row-meta">
+                    <span>${esc(p.author_name)}</span>
+                    <span>${esc(p.created_at)}</span>
+                    <span>${p.likes_count || 0} 赞 · ${p.replies_count || 0} 回复</span>
+                  </div>
+                </div>
+              </div>
+            `).join("") || `<div class="empty-box">暂无讨论帖，快来发布第一篇攻略或感想吧！</div>`}
+          </div>
+        `;
+        mountStickerPopover(document.getElementById("tap-post-stk"), document.getElementById("tap-post-ta"));
+        document.getElementById("tap-post-vid").onclick = () => openVideoInsertModal(document.getElementById("tap-post-ta"));
+        document.getElementById("tap-post-img-in").onchange = async (e) => {
+          const files = [...(e.target.files || [])].slice(0, 4 - postImages.length);
+          for (const f of files) {
+            try { postImages.push(await uploadImageFile(f)); } catch (err) { toast(err.message); }
+          }
+          drawTabBody();
+        };
+        body.querySelectorAll("[data-rm-post-img]").forEach((b) => {
+          b.onclick = () => { postImages.splice(Number(b.dataset.rmPostImg), 1); drawTabBody(); };
+        });
+        body.querySelectorAll("[data-open-post]").forEach((el) => {
+          el.onclick = () => navigate(`/forum/${el.dataset.openPost}`);
+        });
+        document.getElementById("tap-post-form").onsubmit = async (e) => {
+          e.preventDefault();
+          if (!state.user) return navigate("/login");
+          const fd = new FormData(e.target);
+          try {
+            await api("/api/forum/posts", {
+              method: "POST",
+              body: JSON.stringify({
+                board_slug: "guides",
+                game_slug: canonicalSlug,
+                title: fd.get("title"),
+                content: fd.get("content"),
+                content_format: "text",
+                tags: isCommunity ? g.title : g.title_zh,
+                images: postImages,
+              }),
+            });
+            toast("讨论帖已发布！+10 积分");
+            renderTapTapGameHub({ type, id, slug });
+          } catch (err) { toast(err.message); }
+        };
+      } else {
+        const shots = Array.isArray(g.screenshots) ? g.screenshots : [];
+        body.innerHTML = `
+          <h3 style="margin:0 0 8px;">作品简介</h3>
+          <p style="line-height:1.75;color:var(--ink-soft);white-space:pre-wrap;">${esc(isCommunity ? g.summary : (g.summary_zh || "").replace(/2D 2D/g, "2D"))}</p>
+          ${shots.length ? `
+            <h3 style="margin:16px 0 8px;">实机截图</h3>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              ${shots.map((s) => `<img src="${esc(s)}" data-lightbox="${esc(s)}" style="width:180px;height:110px;object-fit:cover;border-radius:8px;cursor:pointer;border:1px solid var(--border);" />`).join("")}
+            </div>
+          ` : ""}
+        `;
+      }
+    }
+
+    renderHub();
+  } catch {
+    navigate("/games");
+  }
 }
 
 function renderGamesPage() {
@@ -3853,8 +4159,10 @@ function renderRoute() {
   if (gmChat) return renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType: "group", targetId: gmChat[1] });
   const mm = p.match(/^\/messages\/([^/]+)$/);
   if (mm) return renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType: "dm", targetId: mm[1] });
+  const ugm = p.match(/^\/user-game\/(\d+)$/);
+  if (ugm) return renderTapTapGameHub({ type: "community", id: ugm[1] });
   const gm = p.match(/^\/games\/([^/]+)$/);
-  if (gm) return renderGameDetailPage(gm[1]);
+  if (gm) return renderTapTapGameHub({ type: "official", slug: gm[1] });
   if (p === "/forum") return renderForumPage();
   const fm = p.match(/^\/forum\/(\d+)$/);
   if (fm) return renderForumPage(fm[1]);

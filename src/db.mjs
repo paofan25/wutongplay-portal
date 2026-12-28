@@ -656,6 +656,8 @@ ensureColumn("footprints", "images_json", "TEXT DEFAULT '[]'");
 ensureColumn("footprints", "favorites_count", "INTEGER DEFAULT 0");
 ensureColumn("footprint_comments", "image_url", "TEXT DEFAULT ''");
 ensureColumn("game_reviews", "image_url", "TEXT DEFAULT ''");
+ensureColumn("game_reviews", "images_json", "TEXT DEFAULT '[]'");
+ensureColumn("game_reviews", "video_url", "TEXT DEFAULT ''");
 
 ensureColumn("support_tickets", "status", "TEXT DEFAULT 'open'");
 ensureColumn("support_tickets", "admin_note", "TEXT DEFAULT ''");

@@ -2185,7 +2185,69 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
       const likedSet = user
         ? new Set(db.prepare("SELECT game_id FROM user_game_likes WHERE user_id = ?").all(user.id).map((r) => r.game_id))
         : new Set();
-      return sendJson(res, 200, { ok: true, games: rows.map((r) => ({ ...r, likedByMe: likedSet.has(r.id) })) });
+      const revMap = new Map(
+        db.prepare("SELECT game_slug, ROUND(AVG(rating), 1) AS avg_rating, COUNT(*) AS review_count FROM game_reviews WHERE game_slug LIKE 'cg-%' GROUP BY game_slug")
+          .all()
+          .map((r) => [r.game_slug, r])
+      );
+      return sendJson(res, 200, {
+        ok: true,
+        games: rows.map((r) => {
+          const st = revMap.get(`cg-${r.id}`);
+          return {
+            ...r,
+            likedByMe: likedSet.has(r.id),
+            avg_rating: st ? st.avg_rating : 5.0,
+            review_count: st ? st.review_count : 0,
+          };
+        }),
+      });
+    }
+
+    const cgDetailMatch = pathname.match(/^\/api\/community-games\/(\d+)$/);
+    if (cgDetailMatch && method === "GET") {
+      const gid = Number(cgDetailMatch[1]);
+      const g = db.prepare(
+        `SELECT g.*, u.username, u.nickname AS author_name, u.avatar_url AS author_avatar, u.avatar_frame AS author_frame, u.equipped_title AS author_title
+         FROM user_games g JOIN users u ON u.id = g.author_id
+         WHERE g.id = ? AND g.status = 'published'`
+      ).get(gid);
+      if (!g) return sendJson(res, 404, { error: "未找到该作品" });
+      const user = getSessionUser(req);
+      const likedByMe = user ? Boolean(db.prepare("SELECT 1 FROM user_game_likes WHERE game_id = ? AND user_id = ?").get(gid, user.id)) : false;
+      const gameSlug = `cg-${gid}`;
+      const reviews = db
+        .prepare(
+          `SELECT r.*, u.username, u.nickname, u.avatar_url, u.avatar_emoji, u.avatar_bg, u.avatar_frame, u.equipped_title
+           FROM game_reviews r JOIN users u ON u.id = r.user_id
+           WHERE r.game_slug = ? ORDER BY r.created_at DESC`
+        )
+        .all(gameSlug);
+      const relatedPosts = db
+        .prepare(
+          `SELECT p.id, p.title, p.content, p.content_format, p.board_slug, p.images_json, p.replies_count, p.likes_count, p.created_at,
+                  u.username, u.nickname AS author_name, u.avatar_url AS author_avatar, u.avatar_frame AS author_frame
+           FROM forum_posts p JOIN users u ON u.id = p.author_id
+           WHERE p.game_slug = ? ORDER BY p.created_at DESC LIMIT 30`
+        )
+        .all(gameSlug);
+      const dist = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+      let sum = 0;
+      for (const r of reviews) {
+        const k = Math.max(1, Math.min(5, Number(r.rating || 5)));
+        dist[k] += 1;
+        sum += k;
+      }
+      const total = reviews.length;
+      const avg_rating = total ? Number((sum / total).toFixed(1)) : 5.0;
+      const score_10 = total ? Number((avg_rating * 2).toFixed(1)) : 10.0;
+      return sendJson(res, 200, {
+        ok: true,
+        game: { ...g, likedByMe, slug: gameSlug },
+        reviews,
+        relatedPosts,
+        ratingStats: { avg_rating, score_10, total, dist },
+      });
     }
 
     if (pathname === "/api/community-games" && method === "POST") {
@@ -2344,17 +2406,30 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
       const body = await readBody(req);
       const rating = Number(body.rating || 5);
       const content = String(body.content || "").trim();
-      const image_url = isSafeMediaUrl(body.image_url) ? body.image_url : "";
+      const images = Array.isArray(body.images)
+        ? body.images.filter((x) => isSafeMediaUrl(x)).slice(0, 4)
+        : (isSafeMediaUrl(body.image_url) ? [body.image_url] : []);
+      const image_url = images[0] || "";
+      const video_url = isSafeMediaUrl(body.video_url) ? body.video_url : "";
       if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
         return sendJson(res, 400, { error: "评分需为 1-5 星" });
       }
-      if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "请填写评价内容或上传图片" });
+      if (content.length < 1 && !images.length && !video_url) {
+        return sendJson(res, 400, { error: "请填写评价内容或上传图片/视频" });
+      }
 
       const info = db
-        .prepare("INSERT INTO game_reviews (game_slug, user_id, rating, content, image_url) VALUES (?, ?, ?, ?, ?)")
-        .run(slug, user.id, rating, content, image_url);
+        .prepare("INSERT INTO game_reviews (game_slug, user_id, rating, content, image_url, images_json, video_url) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(slug, user.id, rating, content, image_url, JSON.stringify(images), video_url);
       db.prepare("UPDATE users SET points = points + 5 WHERE id = ?").run(user.id);
       grantBadge(user.id, "reviewer");
+      if (slug.startsWith("cg-")) {
+        const gid = Number(slug.slice(3));
+        const cg = db.prepare("SELECT author_id, title FROM user_games WHERE id = ?").get(gid);
+        if (cg) {
+          pushNotification({ userId: cg.author_id, actorId: user.id, type: "review", title: `${user.nickname} 评价了你的作品《${cg.title}》(${rating}★)`, link: `/user-game/${gid}` });
+        }
+      }
       const review = db
         .prepare(
           `SELECT r.*, u.username, u.nickname, u.avatar_url, u.avatar_emoji, u.avatar_bg, u.avatar_frame, u.equipped_title
@@ -2389,12 +2464,23 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
         .all(slug);
       const relatedPosts = db
         .prepare(
-          `SELECT p.id, p.title, p.board_slug, p.replies_count, p.likes_count, p.created_at, u.nickname AS author_name
+          `SELECT p.id, p.title, p.content, p.content_format, p.board_slug, p.images_json, p.replies_count, p.likes_count, p.created_at,
+                  u.username, u.nickname AS author_name, u.avatar_url AS author_avatar, u.avatar_frame AS author_frame
            FROM forum_posts p JOIN users u ON u.id = p.author_id
-           WHERE p.game_slug = ? ORDER BY p.created_at DESC LIMIT 8`
+           WHERE p.game_slug = ? ORDER BY p.created_at DESC LIMIT 30`
         )
         .all(slug);
-      return sendJson(res, 200, { game, reviews, relatedPosts });
+      const dist = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+      let sum = 0;
+      for (const r of reviews) {
+        const k = Math.max(1, Math.min(5, Number(r.rating || 5)));
+        dist[k] += 1;
+        sum += k;
+      }
+      const total = reviews.length;
+      const avg_rating = total ? Number((sum / total).toFixed(1)) : 5.0;
+      const score_10 = total ? Number((avg_rating * 2).toFixed(1)) : 10.0;
+      return sendJson(res, 200, { game, reviews, relatedPosts, ratingStats: { avg_rating, score_10, total, dist } });
     }
 
     if (pathname.startsWith("/api/download/") && (method === "GET" || method === "HEAD")) {
