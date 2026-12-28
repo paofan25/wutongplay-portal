@@ -1916,7 +1916,12 @@ function renderAuthPage(mode) {
     try {
       const res = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
       state.user = res.user;
-      toast(mode === "register" ? "欢迎加入梧桐游研社！来定制你的头像和头图吧~" : "登录成功！");
+      if (mode === "register") {
+        state.unreadMessages = 1;
+        state.unreadNotifications = 1;
+      }
+      connectEventStream();
+      toast(mode === "register" ? "欢迎加入梧桐游研社！站长给你发了一条欢迎私信~" : "登录成功！");
       renderHeader();
       navigate(mode === "register" ? "/profile?onboarding=1" : "/");
     } catch (err) { toast(err.message); }
@@ -2941,6 +2946,22 @@ function connectEventStream() {
   if (window.__wtSse) {
     try { window.__wtSse.close(); } catch {}
     window.__wtSse = null;
+  }
+  if (document.hidden) return;
+  if (!window.__wtSseLifecycleBound) {
+    window.__wtSseLifecycleBound = true;
+    const closeSse = () => {
+      if (window.__wtSse) {
+        try { window.__wtSse.close(); } catch {}
+        window.__wtSse = null;
+      }
+    };
+    window.addEventListener("pagehide", closeSse);
+    window.addEventListener("beforeunload", closeSse);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) closeSse();
+      else connectEventStream();
+    });
   }
   try {
     const es = new EventSource("/api/events/stream");

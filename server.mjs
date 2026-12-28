@@ -842,6 +842,26 @@ function fulfillOrderFromAfdian(afdianOrder) {
         info.lastInsertRowid
       );
 
+      const newUid = Number(info.lastInsertRowid);
+      const adminUser = db.prepare("SELECT id, username, nickname FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get();
+      const welcomeText = String(
+        readSiteConfig().welcomeDmText ??
+          "欢迎来梧桐游研社玩呀～我是站长，刚注册完可以先去个人主页换个头像和头图，右边的新手任务和免费试玩小游戏也能顺手领点积分。平时跑 VRC 地图或者玩游戏碰到任何问题，直接在这条私信回我就行！"
+      ).trim().slice(0, 600);
+      if (adminUser && adminUser.id !== newUid && welcomeText) {
+        db.prepare(
+          "INSERT INTO direct_messages (sender_id, receiver_id, content, image_url, msg_type) VALUES (?, ?, ?, '', 'text')"
+        ).run(adminUser.id, newUid, welcomeText);
+        pushNotification({
+          userId: newUid,
+          actorId: adminUser.id,
+          type: "dm",
+          title: `${adminUser.nickname} 给你发来欢迎私信`,
+          body: welcomeText.slice(0, 80),
+          link: `/messages/${adminUser.username}`,
+        });
+      }
+
       const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(info.lastInsertRowid);
       return sendJson(res, 201, { user }, {
         "Set-Cookie": `wt_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000`,
@@ -2904,6 +2924,7 @@ function evaluateUserTasks(user) {
           ...(cur.afdian || {}),
           ...(body.afdian || {}),
         },
+        welcomeDmText: body.welcomeDmText !== undefined ? String(body.welcomeDmText).trim().slice(0, 600) : (cur.welcomeDmText ?? ""),
       };
       writeSiteConfig(next);
       return sendJson(res, 200, { siteConfig: next });

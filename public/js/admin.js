@@ -529,6 +529,7 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
           <label>客服邮箱 <input class="input-field" name="supportEmail" value="${esc(cfg.supportEmail)}" /></label>
           <label>ICP 备案号 <input class="input-field" name="icpNumber" value="${esc(cfg.icpNumber)}" /></label>
           <label>全站通行证支付链接 <input class="input-field" name="passUrl" value="${esc(cfg.checkoutUrls?.pass || "")}" /></label>
+          <label>新用户注册自动发送的站长私信（留空则关闭） <textarea class="input-field" name="welcomeDmText" rows="3">${esc(cfg.welcomeDmText || "")}</textarea></label>
           <button class="btn btn-gold" type="submit">保存站点配置</button>
         </form>
       `;
@@ -543,6 +544,7 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
             supportEmail: fd.get("supportEmail"),
             icpNumber: fd.get("icpNumber"),
             checkoutUrls: { pass: fd.get("passUrl") },
+            welcomeDmText: fd.get("welcomeDmText"),
           }),
         });
         state.siteConfig = res.siteConfig;

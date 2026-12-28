@@ -19,5 +19,6 @@
     "single": "#store-checkout-single",
     "pass": "#store-checkout-pass",
     "sponsor": "#store-checkout-sponsor"
-  }
+  },
+  "welcomeDmText": "欢迎来梧桐游研社玩呀～我是站长，刚注册完可以先去个人主页换个头像和头图，右边的新手任务和免费试玩小游戏也能顺手领点积分。平时跑 VRC 地图或者玩游戏碰到任何问题，直接在这条私信回我就行！"
 }
