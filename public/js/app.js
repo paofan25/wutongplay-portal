@@ -31,8 +31,10 @@ const state = {
   pointsCap: 5000,
   isVip: false,
   ownedGames: [],
+  unreadNotifications: 0,
   unreadMessages: 0,
   pendingFriendRequests: 0,
+  followCounts: { followers_count: 0, following_count: 0 },
   presence: { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
   miniRankings: { points: [], playtime: [], charm: [] },
   games: [],
@@ -278,13 +280,100 @@ function renderHeader() {
         ${navRight.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p.startsWith(n.path) ? "active" : ""}">${n.label}</a>`).join("")}
         ${
           state.user
-            ? `<a href="/messages" data-nav class="nav-link ${p.startsWith("/messages") ? "active" : ""}">${svgIcon("mail", 14)} 消息${(state.unreadMessages + state.pendingFriendRequests) > 0 ? ` <span class="unread-dot">${state.unreadMessages + state.pendingFriendRequests}</span>` : ""}</a>
+            ? `<div class="notif-wrap">
+                 <button type="button" class="notif-bell-btn" id="btn-notif-bell" title="消息与动态提醒">
+                   ${svgIcon("bell", 16)}
+                   ${(state.unreadNotifications + state.unreadMessages + state.pendingFriendRequests) > 0 ? `<span class="notif-badge" id="notif-bell-badge">${state.unreadNotifications + state.unreadMessages + state.pendingFriendRequests}</span>` : `<span class="notif-badge" id="notif-bell-badge" style="display:none;">0</span>`}
+                 </button>
+                 <div class="notif-popover" id="notif-popover" style="display:none;"></div>
+               </div>
+               <a href="/messages" data-nav class="nav-link ${p.startsWith("/messages") ? "active" : ""}">${svgIcon("mail", 14)} 消息${(state.unreadMessages + state.pendingFriendRequests) > 0 ? ` <span class="unread-dot">${state.unreadMessages + state.pendingFriendRequests}</span>` : ""}</a>
                <a href="/profile" data-nav class="nav-link ${p === "/profile" ? "active" : ""}" style="display:inline-flex;align-items:center;gap:6px;">${avatarHtml(state.user, 24)} ${esc(state.user.nickname)}</a>`
             : `<a href="/login" data-nav class="nav-link ${p === "/login" ? "active" : ""}">登录</a><a href="/register" data-nav class="btn btn-sm btn-primary">加入社团</a>`
         }
       </div>
     </div>
   `;
+
+  if (state.user) {
+    const bellBtn = document.getElementById("btn-notif-bell");
+    const popEl = document.getElementById("notif-popover");
+    let popFilter = "all";
+    const loadNotifPopover = async () => {
+      popEl.innerHTML = `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">加载提醒中...</div>`;
+      try {
+        const res = await api("/api/notifications");
+        state.unreadNotifications = res.unreadCount || 0;
+        state.unreadMessages = res.unreadMessages || 0;
+        state.pendingFriendRequests = res.pendingFriendRequests || 0;
+        const badge = document.getElementById("notif-bell-badge");
+        const tot = state.unreadNotifications + state.unreadMessages + state.pendingFriendRequests;
+        if (badge) {
+          badge.textContent = String(tot);
+          badge.style.display = tot > 0 ? "inline-block" : "none";
+        }
+        const items = popFilter === "unread" ? (res.notifications || []).filter((n) => !n.is_read) : (res.notifications || []);
+        popEl.innerHTML = `
+          <div class="notif-pop-head">
+            <div style="display:flex;gap:6px;align-items:center;">
+              <strong style="font-size:13px;">消息提醒</strong>
+              <button type="button" class="tab-pill ${popFilter === "all" ? "active" : ""}" data-nfilter="all" style="padding:2px 8px;font-size:11px;">全部</button>
+              <button type="button" class="tab-pill ${popFilter === "unread" ? "active" : ""}" data-nfilter="unread" style="padding:2px 8px;font-size:11px;">未读 (${res.unreadCount || 0})</button>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="btn btn-sm btn-outline" id="btn-notif-read-all" style="padding:2px 7px;font-size:11px;">全部已读</button>
+              <a href="/messages" data-nav style="font-size:11.5px;color:var(--accent);font-weight:700;">私信箱</a>
+            </div>
+          </div>
+          <div class="notif-pop-list">
+            ${items.length ? items.map((n) => `
+              <div class="notif-item ${n.is_read ? "" : "unread"}" data-nid="${n.id}" data-nlink="${esc(n.link || "/")}">
+                ${n.actor_avatar ? avatarHtml({ avatar_url: n.actor_avatar, avatar_frame: n.actor_frame }, 30) : `<div style="width:30px;height:30px;border-radius:50%;background:var(--blush);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0;">${svgIcon("bell", 14)}</div>`}
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:12.5px;font-weight:${n.is_read ? "500" : "700"};color:var(--ink);">${esc(n.title)}</div>
+                  ${n.body ? `<div style="font-size:11.5px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(n.body)}</div>` : ""}
+                  <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${esc((n.created_at || "").slice(0, 16))}</div>
+                </div>
+              </div>
+            `).join("") : `<div style="padding:22px;text-align:center;font-size:12.5px;color:var(--ink-muted);">暂无${popFilter === "unread" ? "未读" : ""}消息提醒</div>`}
+          </div>
+        `;
+        popEl.querySelectorAll("[data-nfilter]").forEach((b) => {
+          b.onclick = (ev) => { ev.stopPropagation(); popFilter = b.dataset.nfilter; loadNotifPopover(); };
+        });
+        document.getElementById("btn-notif-read-all").onclick = async (ev) => {
+          ev.stopPropagation();
+          await api("/api/notifications/read", { method: "POST", body: JSON.stringify({ all: true }) });
+          loadNotifPopover();
+        };
+        popEl.querySelectorAll("[data-nid]").forEach((el) => {
+          el.onclick = async () => {
+            await api("/api/notifications/read", { method: "POST", body: JSON.stringify({ id: Number(el.dataset.nid) }) }).catch(() => {});
+            popEl.style.display = "none";
+            navigate(el.dataset.nlink || "/");
+          };
+        });
+      } catch {
+        popEl.innerHTML = `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">加载失败</div>`;
+      }
+    };
+    bellBtn.onclick = (e) => {
+      e.stopPropagation();
+      const open = popEl.style.display === "block";
+      popEl.style.display = open ? "none" : "block";
+      if (!open) loadNotifPopover();
+    };
+    if (!window.__wtNotifOutsideBound) {
+      window.__wtNotifOutsideBound = true;
+      document.addEventListener("click", (ev) => {
+        const pEl = document.getElementById("notif-popover");
+        const bEl = document.getElementById("btn-notif-bell");
+        if (pEl && pEl.style.display === "block" && !pEl.contains(ev.target) && !bEl?.contains(ev.target)) {
+          pEl.style.display = "none";
+        }
+      });
+    }
+  }
 }
 
 function renderFooter() {
@@ -333,6 +422,11 @@ async function renderHome() {
             <div>
               <div style="font-weight:700;">${esc(state.user.nickname)} <span class="title-chip">${esc(state.user.equipped_title || "见习小侦探")}</span></div>
               <small style="color:var(--ink-muted);font-family:var(--font-mono);">积分 ${state.user.points} · 印记 ${myBadges.length}/10</small>
+              <div style="font-size:12px;margin-top:2px;">
+                <a href="/profile?tab=following" data-nav style="color:var(--ink-soft);font-weight:600;">关注 ${state.followCounts?.following_count || 0}</a>
+                <span style="margin:0 4px;color:var(--ink-muted);">·</span>
+                <a href="/profile?tab=followers" data-nav style="color:var(--ink-soft);font-weight:600;">粉丝 ${state.followCounts?.followers_count || 0}</a>
+              </div>
             </div>
           </div>
         </div>
@@ -345,15 +439,15 @@ async function renderHome() {
     : `
       <div class="reg-highlight-box">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <strong style="font-size:15.5px;color:var(--ink);">加入梧桐游研社</strong>
+          <strong style="font-size:15.5px;color:var(--ink);">还没账号？来报个到</strong>
           <span class="task-reward-pill">送 100 点</span>
         </div>
         <ul class="reg-perk-list">
-          <li>粘贴 VRChat 链接自动解析名片</li>
-          <li>发帖、写印迹、试玩游戏领点数换礼物</li>
-          <li>定制专属头像、头图 Banner 与加好友</li>
+          <li>贴 VRC 主页链接直接识别名片</li>
+          <li>发帖、签到、试玩顺手攒点数</li>
+          <li>可自定义头像、头图和互关加好友</li>
         </ul>
-        <a href="/register" data-nav class="btn btn-primary" style="width:100%;justify-content:center;">30 秒免费注册入社</a>
+        <a href="/register" data-nav class="btn btn-primary" style="width:100%;justify-content:center;">30 秒免费注册</a>
       </div>
       <div class="panel">
         <div class="panel-head" style="margin-bottom:8px;">
@@ -380,13 +474,13 @@ async function renderHome() {
       <div class="container">
         <section class="community-banner">
           <div class="banner-copy">
-            <h1 class="banner-title">梧桐游研社 · VRC 与游戏同好社区</h1>
-            <p class="banner-desc">${!state.user ? "新人 30 秒注册即送 100 点数，完成发帖与新手任务最高再领 +175 点！15 款自研网页/3D 游戏免下载免费试玩。" : "分享 VRChat 跑图拍照、Avatar 改模心得与日常印迹，做任务发帖领点数兑换礼物与自研作品。"}</p>
+            <h1 class="banner-title">梧桐游研社</h1>
+            <p class="banner-desc">${!state.user ? "平时一起跑 VRC 地图、聊改模，顺便玩玩自己做的几款小游戏。注册账号就能发帖打卡领点数，也可以先点开免费小游戏直接玩。" : "看看大家今天发了什么新帖和日常，顺手签个到、发帖攒点积分。"}</p>
             <div class="banner-actions">
               ${!state.user
-                ? `<a href="/register" data-nav class="btn btn-primary">${svgIcon("userPlus", 15)} 30 秒免费注册 · 领 100 积分</a>
-                   <a href="/arcade" data-nav class="btn btn-outline">${svgIcon("play", 15)} 免费试玩 15 款游戏</a>
-                   <a href="/login" data-nav class="btn btn-outline">立即登录</a>`
+                ? `<a href="/register" data-nav class="btn btn-primary">${svgIcon("userPlus", 15)} 30 秒注册账号（送 100 点）</a>
+                   <a href="/arcade" data-nav class="btn btn-outline">${svgIcon("play", 15)} 先试玩免费游戏</a>
+                   <a href="/login" data-nav class="btn btn-outline">登录</a>`
                 : `<button class="btn btn-primary" id="btn-toggle-compose">${svgIcon("pen", 15)} 发新帖 (+10点)</button>
                    <a href="/arcade" data-nav class="btn btn-outline">${svgIcon("play", 15)} 免费试玩游戏</a>
                    <a href="/vrc" data-nav class="btn btn-outline">${svgIcon("globe", 15)} VRC 地图馆</a>
@@ -479,7 +573,7 @@ async function renderHome() {
             ${freeTrialGames.length ? `
               <div class="panel" style="margin-top:16px;">
                 <div class="panel-head">
-                  <h3 class="panel-title">免费试玩精选 · 网页即点即玩</h3>
+                  <h3 class="panel-title">免费试玩 · 点开就能玩</h3>
                   <a href="/arcade" data-nav class="panel-more">全部 15 款免费试玩 ${svgIcon("arrowRight", 13)}</a>
                 </div>
                 <div class="free-trial-grid">
@@ -508,7 +602,7 @@ async function renderHome() {
                 <h3 class="panel-title">新手引导与每日任务</h3>
                 <span style="font-family:var(--font-mono);font-size:12px;color:var(--accent);font-weight:700;">${taskState.completedCount}/${taskState.totalCount}</span>
               </div>
-              <div style="font-size:12px;color:var(--ink-muted);">做任务发帖最高领 +${taskState.totalPossiblePoints} 点数</div>
+              <div style="font-size:12px;color:var(--ink-muted);">发帖和日常任务能顺手领点积分（共 +${taskState.totalPossiblePoints} 点）</div>
               <div class="task-progress-track"><div class="task-progress-fill" style="width:${pct}%;"></div></div>
               <div class="task-list">
                 ${(taskState.tasks || []).map((t) => `
@@ -1525,7 +1619,8 @@ async function renderProfilePage(publicUsername = null) {
   const winRate = u.matches_count > 0 ? Math.round((u.wins_count / u.matches_count) * 100) : 0;
   const maxGameSec = Math.max(1, ...(data.gameStats || []).map((g) => g.total_sec));
   const isOnboarding = isSelf && window.location.search.includes("onboarding=1");
-  let activeTab = isOnboarding ? "settings" : "records";
+  const reqTab = new URLSearchParams(window.location.search).get("tab") || "";
+  let activeTab = isOnboarding ? "settings" : (["records", "seals", "favorites", "activity", "followers", "following", "guestbook", "settings"].includes(reqTab) ? reqTab : "records");
 
   function drawProfile() {
     const heroStyle = u.banner_url ? `style="background-image:url('${esc(u.banner_url)}')"` : "";
@@ -1552,7 +1647,11 @@ async function renderProfilePage(publicUsername = null) {
                 <span style="font-family:var(--font-mono);font-size:12px;background:rgba(255,255,255,0.2);padding:2px 8px;border-radius:4px;">Lv.${u.level || 1} · UID ${u.uid_code || 100000 + u.id}</span>
               </div>
               <div style="font-size:13px;opacity:0.9;margin-top:4px;">@${esc(u.username)} · ${esc(u.guild_name || "梧桐游研社")}</div>
-              <p style="margin:6px 0 0;font-size:13.5px;opacity:0.95;">${esc(u.signature || u.bio)}</p>
+              <p style="margin:6px 0 6px;font-size:13.5px;opacity:0.95;">${esc(u.signature || u.bio)}</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="follow-stat-pill" data-jump-ptab="following">关注 ${u.following_count || 0}</button>
+                <button type="button" class="follow-stat-pill" data-jump-ptab="followers">粉丝 ${u.followers_count || 0}</button>
+              </div>
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1599,6 +1698,8 @@ async function renderProfilePage(publicUsername = null) {
                   <button class="tab-pill ${activeTab === "seals" ? "active" : ""}" data-ptab="seals">印记与荣誉</button>
                   <button class="tab-pill ${activeTab === "favorites" ? "active" : ""}" data-ptab="favorites">收藏夹 (${(data.favoritePosts || []).length + (data.favoriteFootprints || []).length})</button>
                   <button class="tab-pill ${activeTab === "activity" ? "active" : ""}" data-ptab="activity">动态与帖子</button>
+                  <button class="tab-pill ${activeTab === "following" ? "active" : ""}" data-ptab="following">关注 (${u.following_count || 0})</button>
+                  <button class="tab-pill ${activeTab === "followers" ? "active" : ""}" data-ptab="followers">粉丝 (${u.followers_count || 0})</button>
                   <button class="tab-pill ${activeTab === "guestbook" ? "active" : ""}" data-ptab="guestbook">空间留言板 (${(data.guestbook || []).length})</button>
                   ${isSelf ? `<button class="tab-pill ${activeTab === "settings" ? "active" : ""}" data-ptab="settings">装扮与设置</button>` : ""}
                 </div>
@@ -1665,6 +1766,9 @@ async function renderProfilePage(publicUsername = null) {
 
     const goDress = document.getElementById("btn-go-dressup");
     if (goDress) goDress.onclick = () => { activeTab = "settings"; drawProfile(); };
+    document.querySelectorAll("[data-jump-ptab]").forEach((b) => {
+      b.onclick = () => { activeTab = b.dataset.jumpPtab; drawProfile(); };
+    });
 
     const vrcFrBtn = document.getElementById("btn-vrc-friend");
     if (vrcFrBtn) {
@@ -1803,6 +1907,35 @@ async function renderProfilePage(publicUsername = null) {
         ${(data.footprints || []).map((f) => `<div class="fp-item"><div style="font-size:12px;color:var(--ink-muted);margin-bottom:3px;">${esc(stripEmoji(f.mood))} · ${esc(f.created_at)}</div><div>${renderRichContent(f.content, "text")}</div></div>`).join("") || `<p style="color:var(--ink-muted);font-size:13px;">暂无印迹</p>`}
       `;
       body.querySelectorAll("[data-open-post]").forEach((el) => (el.onclick = () => navigate(`/forum/${el.dataset.openPost}`)));
+    } else if (activeTab === "following" || activeTab === "followers") {
+      const list = activeTab === "following" ? (data.following || []) : (data.followers || []);
+      body.innerHTML = list.length
+        ? `<div style="display:flex;flex-direction:column;gap:8px;">
+            ${list.map((m) => `
+              <div class="follow-user-card">
+                <a href="/user/${esc(m.username)}" data-nav style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                  ${avatarHtml(m, 42)}
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-weight:700;font-size:13.5px;color:var(--ink);">${esc(m.nickname)} <span class="title-chip">${esc(m.equipped_title || "社员")}</span></div>
+                    <div style="font-size:12px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}${m.bio ? ` · ${esc(m.bio)}` : ""}</div>
+                  </div>
+                </a>
+                <div style="display:flex;gap:6px;flex-shrink:0;">
+                  <a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline">私信</a>
+                  ${state.user && state.user.username !== m.username ? `<button type="button" class="btn btn-sm ${m.viewer_following ? "btn-outline" : "btn-primary"}" data-list-follow="${esc(m.username)}">${m.viewer_following ? "已关注" : "关注"}</button>` : ""}
+                </div>
+              </div>
+            `).join("")}
+          </div>`
+        : `<p style="color:var(--ink-muted);font-size:13px;">${activeTab === "following" ? "还没有关注任何社员~" : "还没有粉丝，多发帖或留印迹会更容易被发现哦~"}</p>`;
+      body.querySelectorAll("[data-list-follow]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!state.user) return navigate("/login");
+          const res = await api(`/api/users/${encodeURIComponent(btn.dataset.listFollow)}/follow`, { method: "POST" });
+          toast(res.following ? "关注成功" : "已取消关注");
+          renderProfilePage(publicUsername);
+        };
+      });
     } else if (activeTab === "guestbook") {
       body.innerHTML = `
         <form id="gb-form" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
@@ -2278,6 +2411,17 @@ async function init() {
       const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid }) });
       state.presence = p;
       document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
+      if (state.user && p.unreadNotifications !== undefined) {
+        state.unreadNotifications = p.unreadNotifications;
+        state.unreadMessages = p.unreadMessages || 0;
+        state.pendingFriendRequests = p.pendingFriendRequests || 0;
+        const badge = document.getElementById("notif-bell-badge");
+        const tot = state.unreadNotifications + state.unreadMessages + state.pendingFriendRequests;
+        if (badge) {
+          badge.textContent = String(tot);
+          badge.style.display = tot > 0 ? "inline-block" : "none";
+        }
+      }
     } catch {}
   };
   pingPresence();

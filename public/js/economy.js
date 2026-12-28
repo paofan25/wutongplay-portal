@@ -207,16 +207,43 @@ export async function renderStoreHub({ state, api, toast, esc, avatarHtml, navig
         ${data.orders.length ? `
           <div class="panel">
             <h3 style="margin-top:0;">我的充值订单</h3>
-            ${data.orders.map((o) => `<div class="match-row"><div><strong>${esc(o.title)}</strong> <small style="color:var(--ink-muted);">(${esc(o.order_no)})</small></div><span class="status-badge ${o.status === "paid" ? "status-active" : "status-muted"}">${o.status === "paid" ? "已到账" : "待站长确认"}</span></div>`).join("")}
+            ${data.orders.map((o) => `
+              <div class="match-row">
+                <div><strong>${esc(o.title)}</strong> <small style="color:var(--ink-muted);">(${esc(o.order_no)} · ¥${o.amount_cny})</small></div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="status-badge ${o.status === "paid" ? "status-active" : "status-muted"}">${o.status === "paid" ? "已到账" : "待确认"}</span>
+                  ${o.status !== "paid" ? `<button class="btn btn-sm btn-outline" data-verify-ord="${esc(o.order_no)}">核验到账</button>` : ""}
+                </div>
+              </div>`).join("")}
           </div>` : ""}
       `;
       body.querySelectorAll("[data-buy-pack]").forEach((b) => {
         b.onclick = async () => {
           if (!state.user) return navigate("/login");
           const res = await api("/api/economy/order", { method: "POST", body: JSON.stringify({ item_type: "points", item_key: b.dataset.buyPack }) });
-          toast(`订单 ${res.order.order_no} 已创建！联系站长或后台确认后立即到账`);
-          if (res.checkoutUrl) window.open(res.checkoutUrl, "_blank");
-          renderStoreHub({ state, api, toast, esc, avatarHtml, navigate });
+          openAfdianPayModal({
+            order: res.order,
+            afdianPayUrl: res.afdianPayUrl,
+            afdian: res.afdian,
+            api,
+            toast,
+            esc,
+            onVerified: () => renderStoreHub({ state, api, toast, esc, avatarHtml, navigate }),
+          });
+        };
+      });
+      body.querySelectorAll("[data-verify-ord]").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const res = await api(`/api/economy/order/${encodeURIComponent(b.dataset.verifyOrd)}/verify-afdian`, { method: "POST" });
+            if (res.paid) {
+              if (state.user) state.user.points = res.points;
+              toast("核验成功！点数已到账");
+              renderStoreHub({ state, api, toast, esc, avatarHtml, navigate });
+            } else {
+              toast("暂未查询到该订单的付款记录，请确认已在爱发电完成支付且备注订单号");
+            }
+          } catch (err) { toast(err.message); }
         };
       });
     } else if (activeTab === "vip") {
@@ -236,14 +263,67 @@ export async function renderStoreHub({ state, api, toast, esc, avatarHtml, navig
         b.onclick = async () => {
           if (!state.user) return navigate("/login");
           const res = await api("/api/economy/order", { method: "POST", body: JSON.stringify({ item_type: "vip", item_key: b.dataset.buyVip }) });
-          toast(`VIP 订单 ${res.order.order_no} 已创建！`);
-          if (res.checkoutUrl) window.open(res.checkoutUrl, "_blank");
-          renderStoreHub({ state, api, toast, esc, avatarHtml, navigate });
+          openAfdianPayModal({
+            order: res.order,
+            afdianPayUrl: res.afdianPayUrl,
+            afdian: res.afdian,
+            api,
+            toast,
+            esc,
+            onVerified: () => renderStoreHub({ state, api, toast, esc, avatarHtml, navigate }),
+          });
         };
       });
     }
   }
   draw();
+}
+
+function openAfdianPayModal({ order, afdianPayUrl, afdian, api, toast, esc, onVerified }) {
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `
+    <div class="modal-backdrop" id="af-pay-bg">
+      <div class="modal-box" style="max-width:480px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 style="margin:0;">爱发电订单支付</h3>
+          <button class="btn btn-sm btn-outline" id="af-pay-close">${svgIcon("close", 14)}</button>
+        </div>
+        <div style="background:var(--paper);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px;">
+          <div style="font-size:13px;color:var(--ink-soft);">商品：<strong>${esc(order.title)}</strong></div>
+          <div style="font-size:20px;font-weight:800;color:var(--accent);font-family:var(--font-mono);margin:4px 0;">¥${order.amount_cny}</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;">
+            <span style="font-size:12.5px;">订单号：<code style="font-weight:700;">${esc(order.order_no)}</code></span>
+            <button type="button" class="btn btn-sm btn-outline" id="af-copy-ord">${svgIcon("copy", 12)} 复制订单号</button>
+          </div>
+        </div>
+        <ol style="margin:0 0 14px;padding-left:18px;font-size:12.5px;color:var(--ink-soft);line-height:1.7;">
+          <li>点击下方按钮前往爱发电完成 <strong>¥${order.amount_cny}</strong> 支付（若在主页赞助，请在留言/备注中粘贴订单号 <code>${esc(order.order_no)}</code>）。</li>
+          <li>付款后系统将通过爱发电回调自动到账；若未自动刷新，可点击下方「我已付款 · 立即核验」。</li>
+        </ol>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${afdianPayUrl ? `<a href="${esc(afdianPayUrl)}" target="_blank" rel="noopener" class="btn btn-primary" style="flex:1;justify-content:center;">前往爱发电支付</a>` : `<span style="font-size:12px;color:var(--ink-muted);">站长暂未配置爱发电主页链接，请联系站长核销订单号。</span>`}
+          <button type="button" class="btn btn-outline" id="af-verify-now" style="flex:1;">我已付款 · 立即核验</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById("af-pay-close").onclick = () => (root.innerHTML = "");
+  document.getElementById("af-copy-ord").onclick = () => {
+    navigator.clipboard?.writeText(order.order_no);
+    toast("订单号已复制：" + order.order_no);
+  };
+  document.getElementById("af-verify-now").onclick = async () => {
+    try {
+      const res = await api(`/api/economy/order/${encodeURIComponent(order.order_no)}/verify-afdian`, { method: "POST" });
+      if (res.paid) {
+        root.innerHTML = "";
+        toast("核验成功！点数/VIP 已到账");
+        if (onVerified) onVerified();
+      } else {
+        toast("暂未查询到付款记录，请稍等几秒再点核验");
+      }
+    } catch (err) { toast(err.message); }
+  };
 }
 
 export async function renderLiveHub({ state, api, toast, esc, avatarHtml, navigate }) {

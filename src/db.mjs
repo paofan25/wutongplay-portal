@@ -118,6 +118,19 @@ db.exec(`
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS user_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    actor_id INTEGER DEFAULT 0,
+    type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT DEFAULT '',
+    link TEXT DEFAULT '/',
+    is_read INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT UNIQUE NOT NULL,
@@ -577,6 +590,7 @@ ensureColumn("game_reviews", "image_url", "TEXT DEFAULT ''");
 
 ensureColumn("support_tickets", "status", "TEXT DEFAULT 'open'");
 ensureColumn("support_tickets", "admin_note", "TEXT DEFAULT ''");
+ensureColumn("recharge_orders", "afdian_trade_no", "TEXT DEFAULT ''");
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -830,6 +844,22 @@ seedDatabase();
   }
 })();
 
+(function migrateDeAiCopy() {
+  db.prepare("UPDATE forum_posts SET title = '【置顶】欢迎来玩，自研小游戏和 VRC 地图都放这了', content = '平时做的一些 2D/3D 小游戏、VRC 跑图日常和改模坑都整理在这个小站里了。\n\n想直接玩的可以点上面「3D与小游戏」里的免费试玩，不用下包；有好玩的 VRC 地图也欢迎发帖甩个链接。' WHERE title LIKE '%欢迎来到梧桐%' OR title LIKE '%上线分发%'").run();
+  db.prepare("UPDATE forum_posts SET title = '午夜庄园第 2 案：书房钟表停在 11:40，谁在说谎？', content = '刚把《午夜庄园》第二案打通，几个时间点对不上：\n- 管家说 11:30 在酒窖清点红酒，但袖口沾了壁炉灰。\n- 大小姐说 11:35 听到走廊有高跟鞋声，可女仆当时穿的是软底布鞋。\n你们第一轮一般投谁？' WHERE title LIKE '%午夜庄园第 2 案%'").run();
+  db.prepare("UPDATE forum_posts SET title = '《余烬钟表匠》前 15 分钟顺手一点的拿法', content = '打了几局觉得开局先拿发条飞刃配余烬扩散比较稳，移速点到 2 级后绕着边上的铜钟转圈基本不会漏怪。' WHERE title LIKE '%余烬钟表匠%前15分钟%'").run();
+  db.prepare("UPDATE forum_posts SET title = '《坠星圣堂》4 个结局的触发点记一下', content = '第 4 幕上观星台之前，记得先去钟楼温室把 3 枚星核碎片拿齐，不然进不去隐藏线。' WHERE title LIKE '%坠星圣堂%触发条件%'").run();
+  db.prepare("UPDATE forum_posts SET title = '《炽炉星界》火+油+雷电连锁实机截图', content = '纯单机 3D 沙盒《炽炉星界》的 Win64 包也放上来了，没事可以试试把油泼到雷电柱旁边点着。' WHERE title LIKE '%炽炉星界%炼金规则%'").run();
+  db.prepare("UPDATE forum_posts SET title = '网页版音效挺清脆的，能不能加个按键提示', content = '试玩了《余烬钟表》和《密码终端》，按键反馈还挺顺手的，就是刚开始不知道哪个键放技能。' WHERE title LIKE '%网页版游戏音效%'").run();
+  db.prepare("UPDATE forum_posts SET title = '【VRC 跑图】温馨宿舍重建 360° 全景传上来了，欢迎晒镜前合照', content = 'VRC 地图馆里传了《温馨宿舍重建》的 360° 全景图，平时在 VRC 里拍到的镜前合照、改模日常或者想安利的氛围图都可以发这。' WHERE title LIKE '%温馨宿舍重建 360%'").run();
+
+  db.prepare("UPDATE footprints SET mood = '摸鱼', content = '把首页改成了同好小站，平时跑 VRC 拍的照或者想聊的游戏都可以直接发动态~' WHERE content LIKE '%以论坛和印迹为主%'").run();
+  db.prepare("UPDATE footprints SET mood = '过关了', content = '终于把《午夜庄园》第二案的时间线盘顺了，女仆那句证词差点把我绕进去。' WHERE content LIKE '%时间线盘顺了%'").run();
+  db.prepare("UPDATE footprints SET mood = 'VRC挂机', content = '昨晚在宿舍重建世界里挂机听雨声，顺便改了半小时衣服穿模。' WHERE content LIKE '%氛围太治愈了%'").run();
+  db.prepare("UPDATE footprints SET mood = '更新', content = '把几款 WebGL 小游戏直接嵌进站里了，浏览器点开就能试玩。' WHERE content LIKE '%4 款 3D WebGL 作品%'").run();
+  db.prepare("UPDATE footprint_comments SET content = '有以前逛老论坛那味了，没事来刷刷动态挺舒服。' WHERE content LIKE '%太喜欢这种氛围了%'").run();
+})();
+
 (function seedProfileAndRankings() {
   const admin = db.prepare("SELECT id, playtime_seconds, charm FROM users WHERE username = 'admin'").get();
   const lin = db.prepare("SELECT id, playtime_seconds, charm FROM users WHERE username = 'detective_lin'").get();
@@ -975,6 +1005,22 @@ seedDatabase();
   }
 })();
 
+(function migrateDeAiCopy() {
+  db.prepare("UPDATE forum_posts SET title = '【置顶】欢迎来玩，自研小游戏和 VRC 地图都放这了', content = '平时做的一些 2D/3D 小游戏、VRC 跑图日常和改模坑都整理在这个小站里了。\n\n想直接玩的可以点上面「3D与小游戏」里的免费试玩，不用下包；有好玩的 VRC 地图也欢迎发帖甩个链接。' WHERE title LIKE '%欢迎来到梧桐%' OR title LIKE '%上线分发%'").run();
+  db.prepare("UPDATE forum_posts SET title = '午夜庄园第 2 案：书房钟表停在 11:40，谁在说谎？', content = '刚把《午夜庄园》第二案打通，几个时间点对不上：\n- 管家说 11:30 在酒窖清点红酒，但袖口沾了壁炉灰。\n- 大小姐说 11:35 听到走廊有高跟鞋声，可女仆当时穿的是软底布鞋。\n你们第一轮一般投谁？' WHERE title LIKE '%午夜庄园第 2 案%'").run();
+  db.prepare("UPDATE forum_posts SET title = '《余烬钟表匠》前 15 分钟顺手一点的拿法', content = '打了几局觉得开局先拿发条飞刃配余烬扩散比较稳，移速点到 2 级后绕着边上的铜钟转圈基本不会漏怪。' WHERE title LIKE '%余烬钟表匠%前15分钟%'").run();
+  db.prepare("UPDATE forum_posts SET title = '《坠星圣堂》4 个结局的触发点记一下', content = '第 4 幕上观星台之前，记得先去钟楼温室把 3 枚星核碎片拿齐，不然进不去隐藏线。' WHERE title LIKE '%坠星圣堂%触发条件%'").run();
+  db.prepare("UPDATE forum_posts SET title = '《炽炉星界》火+油+雷电连锁实机截图', content = '纯单机 3D 沙盒《炽炉星界》的 Win64 包也放上来了，没事可以试试把油泼到雷电柱旁边点着。' WHERE title LIKE '%炽炉星界%炼金规则%'").run();
+  db.prepare("UPDATE forum_posts SET title = '网页版音效挺清脆的，能不能加个按键提示', content = '试玩了《余烬钟表》和《密码终端》，按键反馈还挺顺手的，就是刚开始不知道哪个键放技能。' WHERE title LIKE '%网页版游戏音效%'").run();
+  db.prepare("UPDATE forum_posts SET title = '【VRC 跑图】温馨宿舍重建 360° 全景传上来了，欢迎晒镜前合照', content = 'VRC 地图馆里传了《温馨宿舍重建》的 360° 全景图，平时在 VRC 里拍到的镜前合照、改模日常或者想安利的氛围图都可以发这。' WHERE title LIKE '%温馨宿舍重建 360%'").run();
+
+  db.prepare("UPDATE footprints SET mood = '摸鱼', content = '把首页改成了同好小站，平时跑 VRC 拍的照或者想聊的游戏都可以直接发动态~' WHERE content LIKE '%以论坛和印迹为主%'").run();
+  db.prepare("UPDATE footprints SET mood = '过关了', content = '终于把《午夜庄园》第二案的时间线盘顺了，女仆那句证词差点把我绕进去。' WHERE content LIKE '%时间线盘顺了%'").run();
+  db.prepare("UPDATE footprints SET mood = 'VRC挂机', content = '昨晚在宿舍重建世界里挂机听雨声，顺便改了半小时衣服穿模。' WHERE content LIKE '%氛围太治愈了%'").run();
+  db.prepare("UPDATE footprints SET mood = '更新', content = '把几款 WebGL 小游戏直接嵌进站里了，浏览器点开就能试玩。' WHERE content LIKE '%4 款 3D WebGL 作品%'").run();
+  db.prepare("UPDATE footprint_comments SET content = '有以前逛老论坛那味了，没事来刷刷动态挺舒服。' WHERE content LIKE '%太喜欢这种氛围了%'").run();
+})();
+
 (function migrateVrcAndCleanCopy() {
   db.prepare("INSERT OR IGNORE INTO forum_boards (slug, name, description, icon, sort_order) VALUES (?, ?, ?, ?, ?)").run(
     "vrc_avatar", "VRC 改模与拍照", "Avatar 改模、镜前合照、Unity/Blender 心得与晒图", "📷", 3
@@ -1074,4 +1120,20 @@ seedDatabase();
       );
     }
   }
+})();
+
+(function migrateDeAiCopy() {
+  db.prepare("UPDATE forum_posts SET title = '【置顶】欢迎来玩，自研小游戏和 VRC 地图都放这了', content = '平时做的一些 2D/3D 小游戏、VRC 跑图日常和改模坑都整理在这个小站里了。\n\n想直接玩的可以点上面「3D与小游戏」里的免费试玩，不用下包；有好玩的 VRC 地图也欢迎发帖甩个链接。' WHERE title LIKE '%欢迎来到梧桐%' OR title LIKE '%上线分发%'").run();
+  db.prepare("UPDATE forum_posts SET title = '午夜庄园第 2 案：书房钟表停在 11:40，谁在说谎？', content = '刚把《午夜庄园》第二案打通，几个时间点对不上：\n- 管家说 11:30 在酒窖清点红酒，但袖口沾了壁炉灰。\n- 大小姐说 11:35 听到走廊有高跟鞋声，可女仆当时穿的是软底布鞋。\n你们第一轮一般投谁？' WHERE title LIKE '%午夜庄园第 2 案%'").run();
+  db.prepare("UPDATE forum_posts SET title = '《余烬钟表匠》前 15 分钟顺手一点的拿法', content = '打了几局觉得开局先拿发条飞刃配余烬扩散比较稳，移速点到 2 级后绕着边上的铜钟转圈基本不会漏怪。' WHERE title LIKE '%余烬钟表匠%前15分钟%'").run();
+  db.prepare("UPDATE forum_posts SET title = '《坠星圣堂》4 个结局的触发点记一下', content = '第 4 幕上观星台之前，记得先去钟楼温室把 3 枚星核碎片拿齐，不然进不去隐藏线。' WHERE title LIKE '%坠星圣堂%触发条件%'").run();
+  db.prepare("UPDATE forum_posts SET title = '《炽炉星界》火+油+雷电连锁实机截图', content = '纯单机 3D 沙盒《炽炉星界》的 Win64 包也放上来了，没事可以试试把油泼到雷电柱旁边点着。' WHERE title LIKE '%炽炉星界%炼金规则%'").run();
+  db.prepare("UPDATE forum_posts SET title = '网页版音效挺清脆的，能不能加个按键提示', content = '试玩了《余烬钟表》和《密码终端》，按键反馈还挺顺手的，就是刚开始不知道哪个键放技能。' WHERE title LIKE '%网页版游戏音效%'").run();
+  db.prepare("UPDATE forum_posts SET title = '【VRC 跑图】温馨宿舍重建 360° 全景传上来了，欢迎晒镜前合照', content = 'VRC 地图馆里传了《温馨宿舍重建》的 360° 全景图，平时在 VRC 里拍到的镜前合照、改模日常或者想安利的氛围图都可以发这。' WHERE title LIKE '%温馨宿舍重建 360%'").run();
+
+  db.prepare("UPDATE footprints SET mood = '摸鱼', content = '把首页改成了同好小站，平时跑 VRC 拍的照或者想聊的游戏都可以直接发动态~' WHERE content LIKE '%以论坛和印迹为主%'").run();
+  db.prepare("UPDATE footprints SET mood = '过关了', content = '终于把《午夜庄园》第二案的时间线盘顺了，女仆那句证词差点把我绕进去。' WHERE content LIKE '%时间线盘顺了%'").run();
+  db.prepare("UPDATE footprints SET mood = 'VRC挂机', content = '昨晚在宿舍重建世界里挂机听雨声，顺便改了半小时衣服穿模。' WHERE content LIKE '%氛围太治愈了%'").run();
+  db.prepare("UPDATE footprints SET mood = '更新', content = '把几款 WebGL 小游戏直接嵌进站里了，浏览器点开就能试玩。' WHERE content LIKE '%4 款 3D WebGL 作品%'").run();
+  db.prepare("UPDATE footprint_comments SET content = '有以前逛老论坛那味了，没事来刷刷动态挺舒服。' WHERE content LIKE '%太喜欢这种氛围了%'").run();
 })();

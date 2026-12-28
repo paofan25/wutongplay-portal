@@ -433,8 +433,25 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
 
     if (activeTab === "economy") {
       const data = await api("/api/admin/economy");
+      const af = data.afdian || {};
       bodyEl.innerHTML = `
         <h2 style="margin-top:0;">点数订单与卡密管理</h2>
+        <div style="padding:12px;background:var(--paper);border:1px solid var(--border);border-radius:8px;margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <strong>爱发电自动回调与查单配置</strong>
+            <span class="status-badge ${af.configured ? "status-active" : "status-muted"}">${af.configured ? "已配置 API 密钥 · 自动回调生效中" : "待在 Render 环境变量填入 AFDIAN_USER_ID 与 AFDIAN_TOKEN"}</span>
+          </div>
+          <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:8px;">
+            Webhook 地址：<code>${esc(af.webhookUrl || "https://wutongplay.top/api/webhooks/afdian")}</code>
+            <button type="button" class="btn btn-sm btn-outline" id="adm-copy-af-wh" style="margin-left:6px;">复制</button>
+            <button type="button" class="btn btn-sm btn-primary" id="adm-sync-af" style="margin-left:6px;">立即同步爱发电订单</button>
+          </div>
+          <form id="adm-af-cfg-form" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input class="input-field" name="creatorSlug" value="${esc(af.creatorSlug || "")}" placeholder="爱发电主页标识 (afdian.com/a/xxx)" style="flex:1;min-width:180px;" />
+            <input class="input-field" name="planId" value="${esc(af.planId || "")}" placeholder="默认方案 plan_id (选填)" style="flex:1;min-width:180px;" />
+            <button class="btn btn-sm btn-outline" type="submit">保存爱发电链接</button>
+          </form>
+        </div>
         <form id="adm-new-code-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;padding:12px;background:var(--paper);border:1px solid var(--border);border-radius:8px;">
           <input class="input-field" name="code" placeholder="卡密（留空自动生成）" style="width:170px;" />
           <input class="input-field" name="points_amount" type="number" value="200" placeholder="点数" style="width:100px;" />
@@ -465,6 +482,27 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
           </tbody>
         </table>
       `;
+      document.getElementById("adm-copy-af-wh").onclick = () => {
+        navigator.clipboard?.writeText(af.webhookUrl || "https://wutongplay.top/api/webhooks/afdian");
+        toast("Webhook 地址已复制");
+      };
+      document.getElementById("adm-sync-af").onclick = async () => {
+        try {
+          const res = await api("/api/admin/afdian/sync", { method: "POST" });
+          toast(`同步完成：扫描 ${res.scanned} 笔，自动核销 ${res.fulfilledCount} 笔`);
+          renderTab();
+        } catch (err) { toast(err.message); }
+      };
+      document.getElementById("adm-af-cfg-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await api("/api/admin/site-config", {
+          method: "PATCH",
+          body: JSON.stringify({ afdian: { creatorSlug: fd.get("creatorSlug"), planId: fd.get("planId") } }),
+        });
+        toast("爱发电主页配置已保存");
+        renderTab();
+      };
       document.getElementById("adm-new-code-form").onsubmit = async (e) => {
         e.preventDefault();
         const res = await api("/api/admin/redeem-codes", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });

@@ -14,6 +14,13 @@ import {
 } from "./src/cloud_sync.mjs";
 import { getMailerProvider, sendResetCodeEmail } from "./src/mailer.mjs";
 import { parseVrcInput, isAllowedVrcImgUrl } from "./src/vrc_parser.mjs";
+import {
+  getAfdianConfig,
+  getAfdianStatus,
+  queryAfdianOrders,
+  buildAfdianPayUrl,
+  extractLocalOrderNo,
+} from "./src/afdian.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = __dirname;
@@ -504,8 +511,56 @@ const server = http.createServer(async (req, res) => {
     res._needsCloudSync = method === "POST" || method === "PATCH" || method === "DELETE";
     res._debounceCloudSync = pathname === "/api/playtime/heartbeat";
 
+function pushNotification({ userId, actorId = 0, type, title, body = "", link = "/" }) {
+  if (!userId || (actorId && Number(userId) === Number(actorId))) return;
+  try {
+    db.prepare(
+      "INSERT INTO user_notifications (user_id, actor_id, type, title, body, link) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run(Number(userId), Number(actorId || 0), String(type || "system"), String(title || "").slice(0, 120), String(body || "").slice(0, 240), String(link || "/").slice(0, 200));
+  } catch {}
+}
+
+function fulfillOrderFromAfdian(afdianOrder) {
+  if (!afdianOrder || Number(afdianOrder.status) !== 2 || !afdianOrder.out_trade_no) {
+    return { ok: false, reason: "not_paid" };
+  }
+  const tradeNo = String(afdianOrder.out_trade_no).trim();
+  const existing = db.prepare("SELECT id, order_no FROM recharge_orders WHERE afdian_trade_no = ?").get(tradeNo);
+  if (existing) return { ok: true, alreadyFulfilled: true, order_no: existing.order_no };
+
+  const orderNo = extractLocalOrderNo(afdianOrder);
+  if (!orderNo) return { ok: false, reason: "no_order_no" };
+  const localOrder = db.prepare("SELECT * FROM recharge_orders WHERE order_no = ?").get(orderNo);
+  if (!localOrder) return { ok: false, reason: "order_not_found" };
+  if (localOrder.status === "paid") return { ok: true, alreadyFulfilled: true, order_no: orderNo };
+
+  const paidAmt = Number(afdianOrder.total_amount || afdianOrder.show_amount || 0);
+  if (paidAmt + 0.01 < Number(localOrder.amount_cny)) {
+    db.prepare("UPDATE recharge_orders SET pay_note = ? WHERE id = ?").run(
+      `爱发电金额不符: 实付 ¥${paidAmt}, 应付 ¥${localOrder.amount_cny} (${tradeNo})`,
+      localOrder.id
+    );
+    return { ok: false, reason: "amount_mismatch" };
+  }
+
+  db.prepare(
+    "UPDATE recharge_orders SET status = 'paid', afdian_trade_no = ?, paid_at = CURRENT_TIMESTAMP, pay_note = ? WHERE id = ?"
+  ).run(tradeNo, `爱发电自动核销 (${tradeNo})`, localOrder.id);
+
+  if (localOrder.vip_days > 0) grantVipDays(localOrder.user_id, localOrder.vip_days);
+  if (localOrder.points_amount > 0) addPointsCapped(localOrder.user_id, localOrder.points_amount);
+  pushNotification({
+    userId: localOrder.user_id,
+    type: "order",
+    title: `充值到账：${localOrder.title}`,
+    body: `爱发电订单 ${tradeNo} 已核销入账`,
+    link: "/store",
+  });
+  return { ok: true, fulfilled: true, order_no: orderNo, user_id: localOrder.user_id };
+}
+
     if (pathname === "/healthz" && method === "GET") {
-      return sendJson(res, 200, { ok: true, storage: getCloudStatus(), mailer: getMailerProvider(), presence: getPresenceSnapshot() });
+      return sendJson(res, 200, { ok: true, storage: getCloudStatus(), mailer: getMailerProvider(), presence: getPresenceSnapshot(), afdian: getAfdianStatus(readSiteConfig()) });
     }
 
     if (pathname === "/api/presence/ping" && method === "POST") {
@@ -513,7 +568,13 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req).catch(() => ({}));
       const user = getSessionUser(req);
       recordPresence(req, user, String(body.cid || "").slice(0, 40));
-      return sendJson(res, 200, getPresenceSnapshot());
+      const snap = getPresenceSnapshot();
+      if (user) {
+        snap.unreadNotifications = db.prepare("SELECT COUNT(*) AS c FROM user_notifications WHERE user_id = ? AND is_read = 0").get(user.id).c;
+        snap.unreadMessages = db.prepare("SELECT COUNT(*) AS c FROM direct_messages WHERE receiver_id = ? AND is_read = 0").get(user.id).c;
+        snap.pendingFriendRequests = db.prepare("SELECT COUNT(*) AS c FROM friend_requests WHERE to_user_id = ? AND status = 'pending'").get(user.id).c;
+      }
+      return sendJson(res, 200, snap);
     }
 
     if (pathname === "/robots.txt" && method === "GET") {
@@ -616,8 +677,13 @@ const server = http.createServer(async (req, res) => {
         pointsCap: user ? getPointsCap(user) : POINTS_CAP_FREE,
         isVip: user ? isVipUser(user) : false,
         ownedGames: user ? db.prepare("SELECT game_slug FROM user_owned_games WHERE user_id = ?").all(user.id).map((r) => r.game_slug) : [],
+        unreadNotifications: user ? db.prepare("SELECT COUNT(*) AS c FROM user_notifications WHERE user_id = ? AND is_read = 0").get(user.id).c : 0,
         unreadMessages: user ? db.prepare("SELECT COUNT(*) AS c FROM direct_messages WHERE receiver_id = ? AND is_read = 0").get(user.id).c : 0,
         pendingFriendRequests: user ? db.prepare("SELECT COUNT(*) AS c FROM friend_requests WHERE to_user_id = ? AND status = 'pending'").get(user.id).c : 0,
+        followCounts: user ? {
+          followers_count: db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE following_id = ?").get(user.id).c,
+          following_count: db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id = ?").get(user.id).c,
+        } : { followers_count: 0, following_count: 0 },
         presence: getPresenceSnapshot(),
         miniRankings: {
           points: db.prepare("SELECT username, nickname, avatar_url, avatar_frame, points FROM users WHERE status = 'active' ORDER BY points DESC LIMIT 5").all(),
@@ -873,12 +939,17 @@ function buildUserProfilePayload(targetId, viewerId = null) {
      FROM profile_visitors v JOIN users u ON u.id = v.visitor_id
      WHERE v.profile_user_id = ? ORDER BY v.visited_at DESC LIMIT 8`
   ).all(targetId);
-  const followers = db.prepare(
-    `SELECT u.username, u.nickname, u.avatar_url, u.avatar_frame FROM user_follows f JOIN users u ON u.id = f.follower_id WHERE f.following_id = ? ORDER BY f.created_at DESC LIMIT 12`
+  const rawFollowers = db.prepare(
+    `SELECT u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.vrc_name, u.bio FROM user_follows f JOIN users u ON u.id = f.follower_id WHERE f.following_id = ? ORDER BY f.created_at DESC LIMIT 50`
   ).all(targetId);
-  const following = db.prepare(
-    `SELECT u.username, u.nickname, u.avatar_url, u.avatar_frame FROM user_follows f JOIN users u ON u.id = f.following_id WHERE f.follower_id = ? ORDER BY f.created_at DESC LIMIT 12`
+  const rawFollowing = db.prepare(
+    `SELECT u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.equipped_title, u.vrc_name, u.bio FROM user_follows f JOIN users u ON u.id = f.following_id WHERE f.follower_id = ? ORDER BY f.created_at DESC LIMIT 50`
   ).all(targetId);
+  const viewerFollowSet = viewerId
+    ? new Set(db.prepare("SELECT following_id FROM user_follows WHERE follower_id = ?").all(viewerId).map((r) => r.following_id))
+    : new Set();
+  const followers = rawFollowers.map((r) => ({ ...r, viewer_following: viewerFollowSet.has(r.id) }));
+  const following = rawFollowing.map((r) => ({ ...r, viewer_following: viewerFollowSet.has(r.id) }));
   const favoritePosts = db.prepare(
     `SELECT p.id, p.title, p.likes_count, p.favorites_count, p.replies_count, p.created_at, u.nickname AS author_name, b.name AS board_name
      FROM post_favorites pf JOIN forum_posts p ON p.id = pf.post_id JOIN users u ON u.id = p.author_id JOIN forum_boards b ON b.slug = p.board_slug
@@ -1034,6 +1105,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         db.prepare("DELETE FROM user_follows WHERE follower_id = ? AND following_id = ?").run(sender.id, target.id);
       } else {
         db.prepare("INSERT INTO user_follows (follower_id, following_id) VALUES (?, ?)").run(sender.id, target.id);
+        pushNotification({ userId: target.id, actorId: sender.id, type: "follow", title: `${sender.nickname} 关注了你`, link: `/user/${sender.username}` });
       }
       const followers_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE following_id = ?").get(target.id).c;
       const following_count = db.prepare("SELECT COUNT(*) AS c FROM user_follows WHERE follower_id = ?").get(target.id).c;
@@ -1951,6 +2023,7 @@ function evaluateUserTasks(user) {
         invite,
         orders,
         checkoutUrls: cfg.checkoutUrls || {},
+        afdian: getAfdianStatus(cfg),
       });
     }
 
@@ -1988,6 +2061,71 @@ function evaluateUserTasks(user) {
       return sendJson(res, 200, { ok: true, points: resPts.points, added: resPts.added, vip_days: row.vip_days, capped: resPts.capped });
     }
 
+    // Notifications (erp.sex-style top-right bell)
+    if (pathname === "/api/notifications" && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const list = db
+        .prepare(
+          `SELECT n.*, u.username AS actor_username, u.nickname AS actor_name, u.avatar_url AS actor_avatar, u.avatar_frame AS actor_frame
+           FROM user_notifications n LEFT JOIN users u ON u.id = n.actor_id
+           WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 30`
+        )
+        .all(user.id);
+      const unreadCount = db.prepare("SELECT COUNT(*) AS c FROM user_notifications WHERE user_id = ? AND is_read = 0").get(user.id).c;
+      const unreadMessages = db.prepare("SELECT COUNT(*) AS c FROM direct_messages WHERE receiver_id = ? AND is_read = 0").get(user.id).c;
+      const pendingFriendRequests = db.prepare("SELECT COUNT(*) AS c FROM friend_requests WHERE to_user_id = ? AND status = 'pending'").get(user.id).c;
+      return sendJson(res, 200, {
+        notifications: list,
+        unreadCount,
+        unreadMessages,
+        pendingFriendRequests,
+        totalUnread: unreadCount + unreadMessages + pendingFriendRequests,
+      });
+    }
+
+    if (pathname === "/api/notifications/read" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req).catch(() => ({}));
+      if (body.all) {
+        db.prepare("UPDATE user_notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0").run(user.id);
+      } else if (body.id) {
+        db.prepare("UPDATE user_notifications SET is_read = 1 WHERE id = ? AND user_id = ?").run(Number(body.id), user.id);
+      }
+      const unreadCount = db.prepare("SELECT COUNT(*) AS c FROM user_notifications WHERE user_id = ? AND is_read = 0").get(user.id).c;
+      return sendJson(res, 200, { ok: true, unreadCount });
+    }
+
+    // Afdian (爱发电) Webhook
+    if (pathname === "/api/webhooks/afdian" && method === "POST") {
+      res._needsCloudSync = false;
+      const cfg = readSiteConfig();
+      const afCfg = getAfdianConfig(cfg);
+      if (afCfg.webhookSecret && urlObj.searchParams.get("secret") !== afCfg.webhookSecret) {
+        return sendJson(res, 200, { ec: 200, em: "" });
+      }
+      const body = await readBody(req).catch(() => ({}));
+      const incomingOrder = body?.data?.order;
+      if (incomingOrder?.out_trade_no) {
+        if (afCfg.userId && afCfg.token) {
+          try {
+            const list = await queryAfdianOrders({ out_trade_no: incomingOrder.out_trade_no, siteCfg: cfg });
+            const verified = list.find((o) => String(o.out_trade_no) === String(incomingOrder.out_trade_no));
+            if (verified) {
+              const resFulfill = fulfillOrderFromAfdian(verified);
+              if (resFulfill.fulfilled) res._needsCloudSync = true;
+            }
+          } catch (err) {
+            console.warn("[AFDIAN] Webhook verify failed:", err.message);
+          }
+        } else {
+          console.warn("[AFDIAN] Webhook ignored: AFDIAN_USER_ID / AFDIAN_TOKEN not configured");
+        }
+      }
+      return sendJson(res, 200, { ec: 200, em: "" });
+    }
+
     if (pathname === "/api/economy/order" && method === "POST") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录" });
@@ -2005,7 +2143,42 @@ function evaluateUserTasks(user) {
       ).run(order_no, user.id, item_type, item_key, item.title, item.amount_cny, pts, vdays, pay_note);
       const order = db.prepare("SELECT * FROM recharge_orders WHERE order_no = ?").get(order_no);
       const cfg = readSiteConfig();
-      return sendJson(res, 201, { order, checkoutUrl: cfg.checkoutUrls?.pass || "" });
+      const afCfg = getAfdianConfig(cfg);
+      const afdianPayUrl = buildAfdianPayUrl({ orderNo: order_no, creatorSlug: afCfg.creatorSlug, planId: afCfg.planId });
+      return sendJson(res, 201, {
+        order,
+        checkoutUrl: afdianPayUrl || cfg.checkoutUrls?.pass || "",
+        afdianPayUrl,
+        afdian: getAfdianStatus(cfg),
+      });
+    }
+
+    const verifyAfdianMatch = pathname.match(/^\/api\/economy\/order\/([A-Za-z0-9_-]+)\/verify-afdian$/);
+    if (verifyAfdianMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const orderNo = verifyAfdianMatch[1];
+      const localOrder = db.prepare("SELECT * FROM recharge_orders WHERE order_no = ? AND user_id = ?").get(orderNo, user.id);
+      if (!localOrder) return sendJson(res, 404, { error: "未找到该订单" });
+      if (localOrder.status === "paid") {
+        return sendJson(res, 200, { ok: true, paid: true, status: "paid", points: user.points });
+      }
+      const cfg = readSiteConfig();
+      const afCfg = getAfdianConfig(cfg);
+      if (!afCfg.userId || !afCfg.token) {
+        return sendJson(res, 400, { error: "站长尚未在服务器配置爱发电 API 密钥，请联系站长人工核销" });
+      }
+      const list = await queryAfdianOrders({ page: 1, siteCfg: cfg });
+      const match = list.find((o) => extractLocalOrderNo(o) === orderNo.toUpperCase());
+      const fRes = match ? fulfillOrderFromAfdian(match) : null;
+      const updatedUser = db.prepare("SELECT points FROM users WHERE id = ?").get(user.id);
+      return sendJson(res, 200, {
+        ok: true,
+        paid: Boolean(fRes?.fulfilled || fRes?.alreadyFulfilled),
+        status: fRes?.fulfilled || fRes?.alreadyFulfilled ? "paid" : "pending",
+        points: updatedUser.points,
+        reason: fRes?.reason || (match ? "" : "not_found_yet"),
+      });
     }
 
     if (pathname === "/api/invites/claim" && method === "POST") {
@@ -2530,6 +2703,10 @@ function evaluateUserTasks(user) {
           ...(cur.checkoutUrls || {}),
           ...(body.checkoutUrls || {}),
         },
+        afdian: {
+          ...(cur.afdian || {}),
+          ...(body.afdian || {}),
+        },
       };
       writeSiteConfig(next);
       return sendJson(res, 200, { siteConfig: next });
@@ -2571,7 +2748,19 @@ function evaluateUserTasks(user) {
         `SELECT o.*, u.username, u.nickname FROM recharge_orders o JOIN users u ON u.id = o.user_id ORDER BY o.id DESC LIMIT 50`
       ).all();
       const codes = db.prepare("SELECT * FROM redeem_codes ORDER BY created_at DESC LIMIT 50").all();
-      return sendJson(res, 200, { orders, codes });
+      return sendJson(res, 200, { orders, codes, afdian: getAfdianStatus(readSiteConfig()) });
+    }
+
+    if (pathname === "/api/admin/afdian/sync" && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const cfg = readSiteConfig();
+      const list = await queryAfdianOrders({ page: 1, siteCfg: cfg });
+      let fulfilledCount = 0;
+      for (const o of list) {
+        const r = fulfillOrderFromAfdian(o);
+        if (r?.fulfilled) fulfilledCount += 1;
+      }
+      return sendJson(res, 200, { ok: true, scanned: list.length, fulfilledCount });
     }
 
     if (pathname === "/api/admin/redeem-codes" && method === "POST") {
@@ -2596,6 +2785,7 @@ function evaluateUserTasks(user) {
       db.prepare("UPDATE recharge_orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP WHERE id = ?").run(order.id);
       if (order.vip_days > 0) grantVipDays(order.user_id, order.vip_days);
       if (order.points_amount > 0) addPointsCapped(order.user_id, order.points_amount);
+      pushNotification({ userId: order.user_id, type: "order", title: `充值到账：${order.title}`, body: "站长已确认到账", link: "/store" });
       return sendJson(res, 200, { ok: true });
     }
 
