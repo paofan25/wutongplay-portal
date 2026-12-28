@@ -590,6 +590,45 @@ function fulfillOrderFromAfdian(afdianOrder) {
       return sendJson(res, 200, { ok: true, storage: getCloudStatus(), mailer: getMailerProvider(), presence: getPresenceSnapshot(), afdian: getAfdianStatus(readSiteConfig()) });
     }
 
+    if (pathname === "/api/download-apk" && (method === "GET" || method === "HEAD")) {
+      res._needsCloudSync = false;
+      const localApk = path.join(PUBLIC_DIR, "downloads", "wutongplay-android.apk");
+      const cacheApk = path.join(DATA_DIR, "wutongplay-android.apk");
+      const remoteUrl = process.env.ANDROID_APK_URL || "https://github.com/paofan25/wutongplay-portal/releases/download/android-latest/wutongplay-android.apk";
+      let apkPath = fs.existsSync(localApk) ? localApk : "";
+      if (!apkPath) {
+        let needFetch = !fs.existsSync(cacheApk);
+        if (!needFetch) {
+          try {
+            const st = fs.statSync(cacheApk);
+            if (st.size < 10000 || Date.now() - st.mtimeMs > 10 * 60 * 1000) needFetch = true;
+          } catch { needFetch = true; }
+        }
+        if (needFetch) {
+          try {
+            const r = await fetch(remoteUrl, { redirect: "follow", signal: AbortSignal.timeout(25000) });
+            if (r.ok) {
+              const buf = Buffer.from(await r.arrayBuffer());
+              if (buf.length > 10000) fs.writeFileSync(cacheApk, buf);
+            }
+          } catch {}
+        }
+        if (fs.existsSync(cacheApk) && fs.statSync(cacheApk).size > 10000) apkPath = cacheApk;
+      }
+      if (!apkPath) {
+        return sendJson(res, 503, { error: "安卓 APK 正在打包发布中，请稍候 1 分钟再试" });
+      }
+      const stat = fs.statSync(apkPath);
+      res.writeHead(200, {
+        "Content-Type": "application/vnd.android.package-archive",
+        "Content-Disposition": 'attachment; filename="wutongplay-android.apk"',
+        "Content-Length": stat.size,
+        "Cache-Control": "public, max-age=300",
+      });
+      if (method === "HEAD") return res.end();
+      return fs.createReadStream(apkPath).pipe(res);
+    }
+
     if (pathname === "/api/events/stream" && method === "GET") {
       res._needsCloudSync = false;
       const sseUser = getSessionUser(req);

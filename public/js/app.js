@@ -459,6 +459,8 @@ function renderFooter() {
     <div class="container">
       <div>${esc(cfg.tagline || "VRC 跑图与改模 · 同好论坛 · 印迹动态 · 自研 3D/2D 作品分享")}</div>
       <div class="footer-links">
+        <a href="/api/download-apk">安卓客户端 (.apk)</a>
+        <span>|</span>
         <a href="/store" data-nav>支持创作与作品合集</a>
         <span>|</span>
         <a href="/legal/terms" data-nav>服务条款</a>
@@ -617,9 +619,11 @@ async function renderHome() {
               ${!state.user
                 ? `<a href="/register" data-nav class="btn btn-primary">${svgIcon("userPlus", 15)} 30 秒注册账号（送 100 点）</a>
                    <a href="/arcade" data-nav class="btn btn-outline">${svgIcon("play", 15)} 先试玩免费游戏</a>
+                   <a href="/api/download-apk" class="btn btn-outline">${svgIcon("smartphone", 15)} 下载安卓 App</a>
                    <a href="/login" data-nav class="btn btn-outline">登录</a>`
                 : `<button class="btn btn-primary" id="btn-toggle-compose">${svgIcon("pen", 15)} 发新帖 (+10点)</button>
                    <a href="/arcade" data-nav class="btn btn-outline">${svgIcon("play", 15)} 免费试玩游戏</a>
+                   <a href="/api/download-apk" class="btn btn-outline">${svgIcon("smartphone", 15)} 下载安卓 App</a>
                    <a href="/vrc" data-nav class="btn btn-outline">${svgIcon("globe", 15)} VRC 地图馆</a>
                    <a href="/footprints" data-nav class="btn btn-outline">${svgIcon("footprint", 15)} 写一条印迹</a>`}
             </div>
