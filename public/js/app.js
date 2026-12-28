@@ -1247,43 +1247,105 @@ function renderForgotPasswordPage() {
 }
 
 function renderAuthPage(mode) {
+  const urlInvite = new URLSearchParams(window.location.search).get("invite") || "";
   document.getElementById("main-content").innerHTML = `
-    <div class="container section-block" style="max-width:480px;">
+    <div class="container section-block" style="max-width:460px;">
       <div class="white-card">
-        <h1 style="margin-top:0;">${mode === "register" ? "注册入社 · 填写 VRC 名片" : "社员登录"}</h1>
+        <h1 style="margin-top:0;margin-bottom:6px;">${mode === "register" ? "30 秒极速入社" : "社员登录"}</h1>
+        ${mode === "register" ? `<p style="margin:0 0 14px;font-size:13px;color:var(--ink-muted);">只需基础账号信息；粘贴 VRChat 主页链接或 ID 即可自动解析名片。</p>` : ""}
         <form id="auth-page-form" style="display:flex;flex-direction:column;gap:10px;">
           ${mode === "register" ? `
-            <div class="grid-2" style="gap:8px;">
-              <input class="input-field" name="username" placeholder="用户名 (3-24位英文/数字)" required />
-              <input class="input-field" name="nickname" placeholder="社区昵称" required />
-            </div>
+            <input class="input-field" name="username" placeholder="用户名（3-24 位英文/数字/下划线）" required />
             <input class="input-field" name="email" type="email" placeholder="绑定邮箱（用于找回密码）" required />
-            <input class="input-field" name="password" type="password" placeholder="密码 (至少6位)" required />
-            <div style="padding:10px;background:var(--paper);border:1px solid var(--border);border-radius:6px;display:flex;flex-direction:column;gap:8px;">
-              <div style="font-size:12.5px;font-weight:700;color:var(--ink-soft);">VRChat 名片信息（入站推荐填写，方便直接加好友）</div>
-              <div class="grid-2" style="gap:8px;">
-                <input class="input-field" name="vrc_name" placeholder="VRC 昵称 / ID" />
-                <input class="input-field" name="vrc_device" value="PCVR" placeholder="设备 (PCVR / Quest)" />
-              </div>
-              <div class="grid-2" style="gap:8px;">
-                <select class="input-field" name="vrc_rank">
-                  ${["User", "New User", "Known User", "Trusted User", "Visitor"].map((r) => `<option value="${r}">信任等级：${r}</option>`).join("")}
-                </select>
-                <select class="input-field" name="vrc_status">
-                  ${["Join Me", "Active", "Ask Me", "Do Not Disturb"].map((s) => `<option value="${s}">状态：${s}</option>`).join("")}
-                </select>
-              </div>
-              <input class="input-field" name="vrc_profile_url" placeholder="VRChat 主页链接（可选，如 https://vrchat.com/home/user/...）" />
+            <input class="input-field" name="password" type="password" placeholder="密码（至少 6 位）" required />
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <input class="input-field" id="reg-vrc-input" name="vrc_input" placeholder="VRChat 主页链接或 ID（选填 · 粘贴自动解析）" autocomplete="off" />
+              <div id="reg-vrc-preview" style="display:none;padding:10px;background:var(--paper);border:1px solid var(--border);border-radius:8px;font-size:12.5px;"></div>
             </div>
-            <input class="input-field" name="bio" placeholder="一句话简介（可选）" />
-            <input class="input-field" name="invite_code" value="${esc(new URLSearchParams(window.location.search).get("invite") || "")}" placeholder="邀请码（选填，填写后双方各得点数奖励）" />
+            <input type="hidden" name="vrc_profile_url" id="reg-vrc-url" />
+            <input type="hidden" name="vrc_name" id="reg-vrc-name" />
+            <input type="hidden" name="vrc_rank" id="reg-vrc-rank" />
+            <input type="hidden" name="bio" id="reg-vrc-bio" />
+            <input type="hidden" name="avatar_url" id="reg-vrc-avatar" />
+            ${urlInvite ? `
+              <div style="font-size:12.5px;color:var(--accent);font-weight:600;background:var(--paper);padding:7px 10px;border-radius:6px;border:1px solid var(--border);">
+                已自动填入邀请码：<code>${esc(urlInvite)}</code>（注册双方各得点数）
+              </div>
+              <input type="hidden" name="invite_code" value="${esc(urlInvite)}" />
+            ` : `
+              <details style="font-size:12.5px;color:var(--ink-muted);">
+                <summary style="cursor:pointer;user-select:none;">有邀请码？点击填写（双方各得点数奖励）</summary>
+                <input class="input-field" name="invite_code" placeholder="输入邀请码（选填）" style="margin-top:6px;" />
+              </details>
+            `}
           ` : `<input class="input-field" name="account" placeholder="用户名或邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码" required />`}
-          <button class="btn btn-primary" type="submit">${mode === "register" ? "注册并前往定制主页" : "登录"}</button>
+          <button class="btn btn-primary" type="submit" style="margin-top:4px;">${mode === "register" ? "注册并进入主页" : "登录"}</button>
         </form>
         ${mode === "login" ? `<div style="margin-top:12px;text-align:right;"><a href="/forgot-password" data-nav style="font-size:13px;color:var(--accent);">忘记密码？通过邮箱找回</a></div>` : ""}
       </div>
     </div>
   `;
+
+  if (mode === "register") {
+    const vrcInput = document.getElementById("reg-vrc-input");
+    const previewEl = document.getElementById("reg-vrc-preview");
+    let parseTimer = null;
+    let lastQuery = "";
+
+    const runAutoParse = async (val) => {
+      const q = String(val || "").trim();
+      if (!q || q === lastQuery) {
+        if (!q) {
+          previewEl.style.display = "none";
+          document.getElementById("reg-vrc-url").value = "";
+          document.getElementById("reg-vrc-name").value = "";
+          document.getElementById("reg-vrc-rank").value = "";
+          document.getElementById("reg-vrc-bio").value = "";
+          document.getElementById("reg-vrc-avatar").value = "";
+        }
+        return;
+      }
+      if (!/(usr_|wrld_|avtr_|grp_|vrchat\.com\/|vrc\.group\/)/i.test(q)) {
+        previewEl.style.display = "none";
+        return;
+      }
+      lastQuery = q;
+      previewEl.style.display = "block";
+      previewEl.innerHTML = `<span style="color:var(--ink-muted);">正在解析 VRChat 名片…</span>`;
+      try {
+        const res = await api(`/api/vrc/parse?input=${encodeURIComponent(q)}`);
+        if (!res.ok) {
+          previewEl.innerHTML = `<span style="color:var(--ink-muted);">${esc(res.error || "未识别到有效链接")}</span>`;
+          return;
+        }
+        document.getElementById("reg-vrc-url").value = res.web_url || "";
+        document.getElementById("reg-vrc-name").value = res.name || "";
+        document.getElementById("reg-vrc-rank").value = res.rank || "User";
+        document.getElementById("reg-vrc-bio").value = res.description || "";
+        document.getElementById("reg-vrc-avatar").value = res.image_url || "";
+        previewEl.innerHTML = `
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${res.image_url ? `<img src="${esc(res.image_url)}" alt="VRC" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:1px solid var(--border);" />` : `<div style="width:40px;height:40px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:800;">VRC</div>`}
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(res.name || res.id)}</div>
+              <div style="color:var(--ink-muted);font-size:11.5px;">已识别 ${esc(res.type === "user" ? "用户" : res.type)} · <code>${esc(res.id)}</code></div>
+            </div>
+          </div>
+        `;
+      } catch {
+        previewEl.innerHTML = `<span style="color:var(--ink-muted);">解析暂不可用，注册时仍会保留你的链接</span>`;
+      }
+    };
+
+    vrcInput.addEventListener("input", () => {
+      clearTimeout(parseTimer);
+      parseTimer = setTimeout(() => runAutoParse(vrcInput.value), 350);
+    });
+    vrcInput.addEventListener("paste", () => {
+      setTimeout(() => runAutoParse(vrcInput.value), 50);
+    });
+  }
+
   document.getElementById("auth-page-form").onsubmit = async (e) => {
     e.preventDefault();
     try {

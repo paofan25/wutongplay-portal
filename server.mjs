@@ -628,39 +628,35 @@ const server = http.createServer(async (req, res) => {
       const username = String(body.username || "").trim();
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
-      const nickname = String(body.nickname || username).trim();
+      const vrcInput = String(body.vrc_input || "").trim().slice(0, 240);
+      let parsedVrc = null;
+      if (vrcInput && (/usr_[0-9a-f-]{36}/i.test(vrcInput) || /vrchat\.com\//i.test(vrcInput))) {
+        parsedVrc = await parseVrcInput(vrcInput).catch(() => null);
+      }
 
-      if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) {
-        return sendJson(res, 400, { error: "用户名需为 3-24 位字母、数字或下划线" });
-      }
-      if (!email.includes("@") || email.length < 5) {
-        return sendJson(res, 400, { error: "请输入有效邮箱地址" });
-      }
-      if (password.length < 6) {
-        return sendJson(res, 400, { error: "密码至少 6 位" });
-      }
-      const exists = db.prepare("SELECT id FROM users WHERE username = ? OR email = ?").get(username, email);
-      if (exists) return sendJson(res, 409, { error: "用户名或邮箱已被注册" });
-
-      const vrc_name = String(body.vrc_name || "").trim().slice(0, 40);
-      const rawVrcUrl = String(body.vrc_profile_url || "").trim().slice(0, 200);
+      const vrc_name = String(body.vrc_name || (parsedVrc?.ok ? parsedVrc.name : "") || (!parsedVrc && vrcInput ? vrcInput : "")).trim().slice(0, 40);
+      const nickname = String(body.nickname || vrc_name || username).trim().slice(0, 40);
+      const rawVrcUrl = String(body.vrc_profile_url || (parsedVrc?.ok ? parsedVrc.web_url : "") || "").trim().slice(0, 200);
       const vrc_profile_url = rawVrcUrl.startsWith("https://vrchat.com/") ? rawVrcUrl : "";
-      const vrc_rank = ["Visitor", "New User", "User", "Known User", "Trusted User"].includes(body.vrc_rank) ? body.vrc_rank : "User";
+      const rawRank = String(body.vrc_rank || (parsedVrc?.ok && parsedVrc.rank ? parsedVrc.rank : "") || "User");
+      const vrc_rank = ["Visitor", "New User", "User", "Known", "Known User", "Trusted", "Trusted User"].includes(rawRank) ? rawRank : "User";
       const vrc_status = ["Join Me", "Active", "Ask Me", "Do Not Disturb"].includes(body.vrc_status) ? body.vrc_status : "Join Me";
       const vrc_device = String(body.vrc_device || "PCVR").trim().slice(0, 24);
-      const bio = String(body.bio || "热爱 VRChat 与独立游戏的探索者").trim().slice(0, 200);
+      const bio = String(body.bio || (parsedVrc?.ok ? parsedVrc.description : "") || "热爱 VRChat 与独立游戏的探索者").trim().slice(0, 200);
 
       const rawInvite = String(body.invite_code || "").trim().toUpperCase();
       const inviter = rawInvite ? db.prepare("SELECT id, vip_until FROM users WHERE UPPER(invite_code) = ?").get(rawInvite) : null;
       const myInviteCode = `WT${crypto.randomBytes(3).toString("hex").toUpperCase().slice(0, 5)}`;
 
       const rolePick = CHIBI_ROLES[Math.floor(Math.random() * CHIBI_ROLES.length)];
+      const rawAvatar = String(body.avatar_url || (parsedVrc?.ok ? parsedVrc.image_url : "") || "").trim();
+      const avatar_url = (rawAvatar.startsWith("/api/vrc/img?url=") || isSafeMediaUrl(rawAvatar)) ? rawAvatar : rolePick.url;
       const info = db
         .prepare(
           `INSERT INTO users (username, email, password_hash, nickname, avatar_url, avatar_frame, vrc_name, vrc_profile_url, vrc_rank, vrc_status, vrc_device, bio, invite_code, invited_by, last_login_at)
            VALUES (?, ?, ?, ?, ?, 'starlight', ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
         )
-        .run(username, email, hashPassword(password), nickname, rolePick.url, vrc_name, vrc_profile_url, vrc_rank, vrc_status, vrc_device, bio, myInviteCode, inviter ? inviter.id : 0);
+        .run(username, email, hashPassword(password), nickname, avatar_url, vrc_name, vrc_profile_url, vrc_rank, vrc_status, vrc_device, bio, myInviteCode, inviter ? inviter.id : 0);
 
       if (inviter) {
         addPointsCapped(Number(info.lastInsertRowid), 80);
