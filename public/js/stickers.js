@@ -89,7 +89,47 @@ export function renderRichContent(text, format = "text") {
     if (!stk) return `[sticker:${escHtml(id)}]`;
     return `<img class="inline-sticker" src="${stk.url}" alt="${escHtml(stk.label)}" title="${escHtml(stk.label)}" />`;
   });
+  out = out.replace(/(?:https?:\/\/vrchat\.com\/home\/(?:world|user|avatar|group)\/)?((?:wrld|usr|avtr|grp)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi, (m, id) => {
+    return `<div class="vrc-auto-card" data-vrc-raw="${escHtml(id)}"><span style="font-size:12px;color:var(--ink-muted);">正在解析 VRChat 内容 (${escHtml(id.slice(0, 14))}...)</span></div>`;
+  });
   return out;
+}
+
+const vrcCardClientCache = new Map();
+
+export async function hydrateVrcCards(rootEl = document) {
+  const nodes = [...rootEl.querySelectorAll("[data-vrc-raw]:not([data-vrc-done])")];
+  for (const el of nodes) {
+    el.setAttribute("data-vrc-done", "1");
+    const raw = el.dataset.vrcRaw;
+    if (!raw) continue;
+    try {
+      let data = vrcCardClientCache.get(raw);
+      if (!data) {
+        const res = await fetch(`/api/vrc/parse?input=${encodeURIComponent(raw)}`);
+        data = await res.json();
+        if (data.ok) vrcCardClientCache.set(raw, data);
+      }
+      if (!data || !data.ok) continue;
+      const typeLabel = data.type === "world" ? "VRChat 世界" : data.type === "user" ? "VRChat 玩家" : data.type === "avatar" ? "VRChat Avatar" : "VRChat 群组";
+      el.innerHTML = `
+        ${data.cover_url ? `<img class="vrc-auto-thumb" src="${escHtml(data.cover_url)}" alt="${escHtml(data.title)}" />` : ""}
+        <div class="vrc-auto-body">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="board-tag">${typeLabel}</span>
+            ${(data.platforms || []).map((p) => `<span class="pin-tag">${escHtml(p)}</span>`).join("")}
+            ${data.capacity ? `<span style="font-size:11px;color:var(--ink-muted);">容量 ${data.capacity}</span>` : ""}
+          </div>
+          <div style="font-weight:700;font-size:14px;margin-top:3px;">${escHtml(data.title)}</div>
+          ${data.author ? `<div style="font-size:12px;color:var(--ink-soft);">作者：${escHtml(data.author)}</div>` : ""}
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <a href="${escHtml(data.web_url)}" target="_blank" class="btn btn-sm btn-primary" style="padding:3px 10px;font-size:12px;">打开 VRChat</a>
+            <button type="button" class="btn btn-sm btn-outline" style="padding:3px 8px;font-size:12px;" onclick="navigator.clipboard?.writeText('${escHtml(data.id)}')">复制 ID</button>
+          </div>
+        </div>
+      `;
+    } catch {}
+  }
 }
 
 export function insertAtCursor(el, snippet) {

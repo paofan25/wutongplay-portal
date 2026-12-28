@@ -13,6 +13,7 @@ import {
   uploadMediaToCloud,
 } from "./src/cloud_sync.mjs";
 import { getMailerProvider, sendResetCodeEmail } from "./src/mailer.mjs";
+import { parseVrcInput, isAllowedVrcImgUrl } from "./src/vrc_parser.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = __dirname;
@@ -33,6 +34,12 @@ const {
   THEME_CATALOG,
   CHIBI_ROLES,
   TITLE_CATALOG,
+  POINTS_CAP_FREE,
+  POINTS_CAP_VIP,
+  GIFT_CATALOG,
+  RECHARGE_PACKS,
+  VIP_PLANS,
+  INVITE_MILESTONES,
 } = await import("./src/db.mjs");
 
 if (isCloudEnabled()) {
@@ -72,7 +79,40 @@ const MIME = {
   ".ogg": "video/ogg",
 };
 
-const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, last_login_at, created_at`;
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, last_login_at, created_at`;
+
+function isVipUser(u) {
+  const today = new Date().toISOString().slice(0, 10);
+  return Boolean(u && u.vip_until && u.vip_until > today);
+}
+
+function getPointsCap(u) {
+  return isVipUser(u) ? POINTS_CAP_VIP : POINTS_CAP_FREE;
+}
+
+function addPointsCapped(userId, delta) {
+  const u = db.prepare("SELECT points, vip_until FROM users WHERE id = ?").get(userId);
+  if (!u) return { added: 0, points: 0, cap: POINTS_CAP_FREE, capped: false };
+  const cap = getPointsCap(u);
+  const next = Math.min(cap, Math.max(0, Number(u.points || 0) + Number(delta || 0)));
+  db.prepare("UPDATE users SET points = ? WHERE id = ?").run(next, userId);
+  return { added: next - u.points, points: next, cap, capped: u.points + delta > cap };
+}
+
+function grantVipDays(userId, days) {
+  if (days >= 9999) {
+    db.prepare("UPDATE users SET vip_until = '2099-12-31' WHERE id = ?").run(userId);
+    return "2099-12-31";
+  }
+  const u = db.prepare("SELECT vip_until FROM users WHERE id = ?").get(userId);
+  const today = new Date().toISOString().slice(0, 10);
+  const baseStr = u?.vip_until && u.vip_until > today ? u.vip_until : today;
+  const d = new Date(`${baseStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + Number(days));
+  const nextStr = d.toISOString().slice(0, 10);
+  db.prepare("UPDATE users SET vip_until = ? WHERE id = ?").run(nextStr, userId);
+  return nextStr;
+}
 
 const onlineSessions = new Map();
 const nudgeCooldowns = new Map();
@@ -196,7 +236,7 @@ function getSessionUser(req) {
               u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
               u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points,
               u.charm, u.profile_views, u.gender, u.birthday, u.guild_name, u.partner_name,
-              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_device, u.banner_url, u.vrc_profile_url, u.last_login_at, u.created_at
+              u.playtime_seconds, u.wins_count, u.matches_count, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.last_login_at, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`
@@ -405,6 +445,7 @@ function renderIndexWithMeta(pathname) {
     "/vrc": { title: `VRChat 地图馆 - ${cfg.siteName}`, desc: "自制 VRChat 世界链接与 360° 全景预览" },
     "/arcade": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场、3D 世界画廊与休闲小游戏" },
     "/rankings": { title: `社区排行榜与荣誉殿堂 - ${cfg.siteName}`, desc: "社员积分榜、游玩时长榜、魅力人气榜与游戏高分榜" },
+    "/live": { title: `视频与直播实况 - ${cfg.siteName}`, desc: "VRC 跑图实况、短视频分享与站内直播" },
     "/messages": { title: `社员私信 - ${cfg.siteName}`, desc: "社员点对点私信交流" },
     "/3d": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场与 3D 世界画廊" },
     "/admin": { title: `管理员后台 - ${cfg.siteName}`, desc: "账号管理、内容审核与站点配置" },
@@ -566,6 +607,10 @@ const server = http.createServer(async (req, res) => {
         framesCatalog: FRAME_CATALOG,
         themesCatalog: THEME_CATALOG,
         titlesCatalog: TITLE_CATALOG,
+        giftCatalog: GIFT_CATALOG,
+        pointsCap: user ? getPointsCap(user) : POINTS_CAP_FREE,
+        isVip: user ? isVipUser(user) : false,
+        ownedGames: user ? db.prepare("SELECT game_slug FROM user_owned_games WHERE user_id = ?").all(user.id).map((r) => r.game_slug) : [],
         unreadMessages: user ? db.prepare("SELECT COUNT(*) AS c FROM direct_messages WHERE receiver_id = ? AND is_read = 0").get(user.id).c : 0,
         pendingFriendRequests: user ? db.prepare("SELECT COUNT(*) AS c FROM friend_requests WHERE to_user_id = ? AND status = 'pending'").get(user.id).c : 0,
         presence: getPresenceSnapshot(),
@@ -605,13 +650,26 @@ const server = http.createServer(async (req, res) => {
       const vrc_device = String(body.vrc_device || "PCVR").trim().slice(0, 24);
       const bio = String(body.bio || "热爱 VRChat 与独立游戏的探索者").trim().slice(0, 200);
 
+      const rawInvite = String(body.invite_code || "").trim().toUpperCase();
+      const inviter = rawInvite ? db.prepare("SELECT id, vip_until FROM users WHERE UPPER(invite_code) = ?").get(rawInvite) : null;
+      const myInviteCode = `WT${crypto.randomBytes(3).toString("hex").toUpperCase().slice(0, 5)}`;
+
       const rolePick = CHIBI_ROLES[Math.floor(Math.random() * CHIBI_ROLES.length)];
       const info = db
         .prepare(
-          `INSERT INTO users (username, email, password_hash, nickname, avatar_url, avatar_frame, vrc_name, vrc_profile_url, vrc_rank, vrc_status, vrc_device, bio, last_login_at)
-           VALUES (?, ?, ?, ?, ?, 'starlight', ?, ?, ?, ?, ?, ?, datetime('now'))`
+          `INSERT INTO users (username, email, password_hash, nickname, avatar_url, avatar_frame, vrc_name, vrc_profile_url, vrc_rank, vrc_status, vrc_device, bio, invite_code, invited_by, last_login_at)
+           VALUES (?, ?, ?, ?, ?, 'starlight', ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
         )
-        .run(username, email, hashPassword(password), nickname, rolePick.url, vrc_name, vrc_profile_url, vrc_rank, vrc_status, vrc_device, bio);
+        .run(username, email, hashPassword(password), nickname, rolePick.url, vrc_name, vrc_profile_url, vrc_rank, vrc_status, vrc_device, bio, myInviteCode, inviter ? inviter.id : 0);
+
+      if (inviter) {
+        addPointsCapped(Number(info.lastInsertRowid), 80);
+        const invReward = isVipUser(inviter) ? 220 : 150;
+        addPointsCapped(inviter.id, invReward);
+        db.prepare("INSERT OR IGNORE INTO invite_records (inviter_id, invitee_id, reward_points) VALUES (?, ?, ?)").run(
+          inviter.id, Number(info.lastInsertRowid), invReward
+        );
+      }
 
       const token = crypto.randomBytes(32).toString("hex");
       db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, datetime('now', '+30 days'))").run(
@@ -849,7 +907,14 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       pending_request_id,
       friends_count,
       is_online: isUserOnline(targetId),
+      is_vip: isVipUser(user),
+      points_cap: getPointsCap(user),
     },
+    ownedGames: db.prepare("SELECT game_slug, cost_points, redeemed_at FROM user_owned_games WHERE user_id = ? ORDER BY redeemed_at DESC").all(targetId),
+    receivedGifts: db.prepare(
+      `SELECT g.gift_name, g.charm_gain, g.note, g.created_at, u.username AS sender_username, u.nickname AS sender_name
+       FROM gift_transactions g JOIN users u ON u.id = g.sender_id WHERE g.target_id = ? ORDER BY g.id DESC LIMIT 12`
+    ).all(targetId),
     gameStats,
     recentMatches,
     scores,
@@ -912,28 +977,45 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       return sendJson(res, 200, { user: updated });
     }
 
-    // Public User Profile, Gift (60m cooldown), Follow & Guestbook
+    // Public User Profile, Gift (5-tier shop + cooldown), Follow & Guestbook
     const userGiftMatch = pathname.match(/^\/api\/users\/([^/]+)\/gift$/);
     if (userGiftMatch && method === "POST") {
       const sender = getSessionUser(req);
       if (!requireActivePoster(sender, res)) return;
       const target = db.prepare("SELECT id, nickname, charm FROM users WHERE username = ?").get(userGiftMatch[1]);
       if (!target) return sendJson(res, 404, { error: "用户不存在" });
-      if (sender.id === target.id) return sendJson(res, 400, { error: "不能给自己送花哦，去给其他社员送花吧~" });
-      const nowSec = Math.floor(Date.now() / 1000);
-      const lastGift = db.prepare("SELECT created_at FROM user_gifts_log WHERE sender_id = ? AND target_id = ? ORDER BY created_at DESC LIMIT 1").get(sender.id, target.id);
-      if (lastGift && nowSec - lastGift.created_at < 3600) {
-        const remaining = 3600 - (nowSec - lastGift.created_at);
-        return sendJson(res, 429, { error: `送花冷却中，还需等待 ${Math.ceil(remaining / 60)} 分钟后再送`, retry_after_sec: remaining });
-      }
+      if (sender.id === target.id) return sendJson(res, 400, { error: "不能给自己送礼物哦，去给其他社员送礼物吧~" });
       const body = await readBody(req);
-      const gift_type = ["flower", "tea", "clover"].includes(body.gift_type) ? body.gift_type : "flower";
-      const note = String(body.note || (gift_type === "flower" ? "送你一朵小红花~" : "请你喝杯暖心红茶~")).trim().slice(0, 160);
-      db.prepare("INSERT INTO user_gifts_log (sender_id, target_id, gift_type, created_at) VALUES (?, ?, ?, ?)").run(sender.id, target.id, gift_type, nowSec);
-      db.prepare("UPDATE users SET charm = charm + 10, points = points + 2 WHERE id = ?").run(target.id);
-      db.prepare("INSERT INTO profile_guestbook (profile_user_id, author_id, content, gift_type) VALUES (?, ?, ?, ?)").run(target.id, sender.id, note, gift_type);
+      const giftId = String(body.gift_id || body.gift_type || "flower").trim();
+      const gift = GIFT_CATALOG.find((g) => g.id === giftId) || GIFT_CATALOG[0];
+      const nowSec = Math.floor(Date.now() / 1000);
+
+      if (gift.cooldownSec > 0) {
+        const lastGift = db.prepare("SELECT created_at FROM user_gifts_log WHERE sender_id = ? AND target_id = ? ORDER BY created_at DESC LIMIT 1").get(sender.id, target.id);
+        if (lastGift && nowSec - lastGift.created_at < gift.cooldownSec) {
+          const remaining = gift.cooldownSec - (nowSec - lastGift.created_at);
+          return sendJson(res, 429, { error: `${gift.name}冷却中，还需等待 ${Math.ceil(remaining / 60)} 分钟后再送`, retry_after_sec: remaining });
+        }
+      }
+      if (gift.cost > 0 && sender.points < gift.cost) {
+        return sendJson(res, 400, { error: `点数不足（需要 ${gift.cost} 点），请前往点数中心充值或邀请好友获取` });
+      }
+      if (gift.cooldownSec > 0) {
+        db.prepare("INSERT INTO user_gifts_log (sender_id, target_id, gift_type, created_at) VALUES (?, ?, ?, ?)").run(sender.id, target.id, gift.id, nowSec);
+      }
+      if (gift.cost > 0) {
+        db.prepare("UPDATE users SET points = points - ? WHERE id = ?").run(gift.cost, sender.id);
+      }
+      db.prepare("UPDATE users SET charm = charm + ? WHERE id = ?").run(gift.charm, target.id);
+      addPointsCapped(target.id, gift.backPoints);
+      const note = String(body.note || `送给你一份「${gift.name}」~`).trim().slice(0, 160);
+      db.prepare("INSERT INTO gift_transactions (sender_id, target_id, gift_id, gift_name, cost_points, charm_gain, note) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        sender.id, target.id, gift.id, gift.name, gift.cost, gift.charm, note
+      );
+      db.prepare("INSERT INTO profile_guestbook (profile_user_id, author_id, content, gift_type) VALUES (?, ?, ?, ?)").run(target.id, sender.id, note, gift.id);
       const updated = db.prepare("SELECT charm FROM users WHERE id = ?").get(target.id);
-      return sendJson(res, 200, { ok: true, charm: updated.charm, retry_after_sec: 3600 });
+      const senderAfter = db.prepare("SELECT points FROM users WHERE id = ?").get(sender.id);
+      return sendJson(res, 200, { ok: true, charm: updated.charm, sender_points: senderAfter.points, retry_after_sec: gift.cooldownSec });
     }
 
     const userFollowMatch = pathname.match(/^\/api\/users\/([^/]+)\/follow$/);
@@ -1720,10 +1802,225 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const exists = db.prepare("SELECT 1 FROM user_checkins WHERE user_id = ? AND checkin_date = ?").get(user.id, today);
       if (exists) return sendJson(res, 200, { ok: true, alreadyCheckedIn: true, points: user.points });
       db.prepare("INSERT INTO user_checkins (user_id, checkin_date) VALUES (?, ?)").run(user.id, today);
-      db.prepare("UPDATE users SET points = points + 15 WHERE id = ?").run(user.id);
+      const bonus = isVipUser(user) ? 30 : 15;
+      const resPts = addPointsCapped(user.id, bonus);
       const newlyUnlocked = grantBadge(user.id, "checkin_1") ? ["checkin_1"] : [];
+      return sendJson(res, 200, { ok: true, alreadyCheckedIn: false, points: resPts.points, added: resPts.added, capped: resPts.capped, newlyUnlocked });
+    }
+
+    // 6.6 Economy (Game Redeem, Card Codes, Orders, VIP, Invites)
+    if (pathname === "/api/economy/overview" && method === "GET") {
+      const user = getSessionUser(req);
+      const cfg = readSiteConfig();
+      let ownedGames = [];
+      let invite = { code: "", count: 0, invitees: [], claimedMilestones: [] };
+      let orders = [];
+      if (user) {
+        ownedGames = db.prepare("SELECT game_slug, cost_points, redeemed_at FROM user_owned_games WHERE user_id = ?").all(user.id);
+        const invitees = db.prepare(
+          `SELECT r.reward_points, r.created_at, u.username, u.nickname, u.avatar_url, u.avatar_frame
+           FROM invite_records r JOIN users u ON u.id = r.invitee_id WHERE r.inviter_id = ? ORDER BY r.id DESC LIMIT 30`
+        ).all(user.id);
+        const claimedMilestones = db.prepare("SELECT milestone_count FROM invite_milestone_claims WHERE user_id = ?").all(user.id).map((m) => m.milestone_count);
+        invite = { code: user.invite_code, count: invitees.length, invitees, claimedMilestones };
+        orders = db.prepare("SELECT * FROM recharge_orders WHERE user_id = ? ORDER BY id DESC LIMIT 15").all(user.id);
+      }
+      return sendJson(res, 200, {
+        userStats: user ? { points: user.points, cap: getPointsCap(user), isVip: isVipUser(user), vip_until: user.vip_until || "" } : null,
+        ownedGames,
+        giftCatalog: GIFT_CATALOG,
+        rechargePacks: RECHARGE_PACKS,
+        vipPlans: VIP_PLANS,
+        inviteMilestones: INVITE_MILESTONES,
+        invite,
+        orders,
+        checkoutUrls: cfg.checkoutUrls || {},
+      });
+    }
+
+    if (pathname === "/api/economy/redeem-game" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const slug = String(body.game_slug || "").trim();
+      const game = readGamesWithOverrides().find((g) => g.slug === slug);
+      if (!game) return sendJson(res, 404, { error: "未找到该作品" });
+      const owned = db.prepare("SELECT 1 FROM user_owned_games WHERE user_id = ? AND game_slug = ?").get(user.id, slug);
+      if (owned) return sendJson(res, 409, { error: "你已经兑换过该作品啦" });
+      const cost = Math.max(120, Math.round((Number(game.price_cny) || 18) * 15));
+      if (user.points < cost) return sendJson(res, 400, { error: `点数不足，兑换《${game.title_zh}》需要 ${cost} 点` });
+      db.prepare("UPDATE users SET points = points - ? WHERE id = ?").run(cost, user.id);
+      db.prepare("INSERT INTO user_owned_games (user_id, game_slug, cost_points) VALUES (?, ?, ?)").run(user.id, slug, cost);
       const updated = db.prepare("SELECT points FROM users WHERE id = ?").get(user.id);
-      return sendJson(res, 200, { ok: true, alreadyCheckedIn: false, points: updated.points, newlyUnlocked });
+      return sendJson(res, 200, { ok: true, points: updated.points, cost });
+    }
+
+    if (pathname === "/api/economy/redeem-code" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const code = String(body.code || "").trim().toUpperCase();
+      const row = db.prepare("SELECT * FROM redeem_codes WHERE UPPER(code) = ?").get(code);
+      if (!row) return sendJson(res, 404, { error: "兑换码无效或不存在" });
+      if (row.used_count >= row.max_uses) return sendJson(res, 400, { error: "该兑换码已被领完" });
+      const claimed = db.prepare("SELECT 1 FROM redeem_code_claims WHERE code = ? AND user_id = ?").get(row.code, user.id);
+      if (claimed) return sendJson(res, 409, { error: "你已经使用过该兑换码了" });
+      db.prepare("INSERT INTO redeem_code_claims (code, user_id) VALUES (?, ?)").run(row.code, user.id);
+      db.prepare("UPDATE redeem_codes SET used_count = used_count + 1 WHERE code = ?").run(row.code);
+      if (row.vip_days > 0) grantVipDays(user.id, row.vip_days);
+      const resPts = row.points_amount > 0 ? addPointsCapped(user.id, row.points_amount) : { added: 0, points: user.points, capped: false };
+      return sendJson(res, 200, { ok: true, points: resPts.points, added: resPts.added, vip_days: row.vip_days, capped: resPts.capped });
+    }
+
+    if (pathname === "/api/economy/order" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const item_type = body.item_type === "vip" ? "vip" : "points";
+      const item_key = String(body.item_key || "").trim();
+      const item = item_type === "vip" ? VIP_PLANS.find((v) => v.key === item_key) : RECHARGE_PACKS.find((p) => p.key === item_key);
+      if (!item) return sendJson(res, 400, { error: "无效的商品套餐" });
+      const order_no = `WT${Date.now().toString().slice(-8)}${crypto.randomInt(100, 999)}`;
+      const pts = item_type === "vip" ? item.bonus_points : item.points;
+      const vdays = item_type === "vip" ? item.vip_days : 0;
+      const pay_note = String(body.pay_note || "").trim().slice(0, 120);
+      db.prepare(
+        "INSERT INTO recharge_orders (order_no, user_id, item_type, item_key, title, amount_cny, points_amount, vip_days, status, pay_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)"
+      ).run(order_no, user.id, item_type, item_key, item.title, item.amount_cny, pts, vdays, pay_note);
+      const order = db.prepare("SELECT * FROM recharge_orders WHERE order_no = ?").get(order_no);
+      const cfg = readSiteConfig();
+      return sendJson(res, 201, { order, checkoutUrl: cfg.checkoutUrls?.pass || "" });
+    }
+
+    if (pathname === "/api/invites/claim" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const body = await readBody(req);
+      const mCount = Number(body.milestone || 0);
+      const ms = INVITE_MILESTONES.find((m) => m.count === mCount);
+      if (!ms) return sendJson(res, 400, { error: "无效的里程碑" });
+      const curCount = db.prepare("SELECT COUNT(*) AS c FROM invite_records WHERE inviter_id = ?").get(user.id).c;
+      if (curCount < ms.count) return sendJson(res, 400, { error: `还需邀请 ${ms.count - curCount} 位好友才能领取` });
+      const claimed = db.prepare("SELECT 1 FROM invite_milestone_claims WHERE user_id = ? AND milestone_count = ?").get(user.id, ms.count);
+      if (claimed) return sendJson(res, 409, { error: "该里程碑奖励已领取" });
+      db.prepare("INSERT INTO invite_milestone_claims (user_id, milestone_count, reward_points) VALUES (?, ?, ?)").run(user.id, ms.count, ms.points);
+      if (ms.vipDays > 0) grantVipDays(user.id, ms.vipDays);
+      const resPts = addPointsCapped(user.id, ms.points);
+      return sendJson(res, 200, { ok: true, points: resPts.points, added: resPts.added, vipDays: ms.vipDays });
+    }
+
+    // 6.7 Zero-Cost Video & Live Stream Hub
+    if (pathname === "/api/live" && method === "GET") {
+      const streams = db.prepare(
+        `SELECT l.*, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.vrc_name
+         FROM live_streams l JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 30`
+      ).all();
+      return sendJson(res, 200, { streams });
+    }
+
+    if (pathname === "/api/live" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const body = await readBody(req);
+      const title = String(body.title || "").trim().slice(0, 60);
+      const stream_url = String(body.stream_url || "").trim().slice(0, 260);
+      const vrc_world_url = String(body.vrc_world_url || "").trim().slice(0, 200);
+      const cover_url = isSafeMediaUrl(body.cover_url) ? body.cover_url : "/assets/vrc/dorm_cover.jpg";
+      if (title.length < 2 || !stream_url.startsWith("https://")) {
+        return sendJson(res, 400, { error: "请填写直播标题与有效的 https:// 直播间链接" });
+      }
+      let platform = "external";
+      let embed_url = "";
+      if (stream_url.includes("bilibili.com")) platform = "bilibili";
+      else if (stream_url.includes("twitch.tv/")) {
+        platform = "twitch";
+        const ch = stream_url.split("twitch.tv/")[1]?.split(/[/?#]/)[0];
+        if (ch) embed_url = `https://player.twitch.tv/?channel=${encodeURIComponent(ch)}&parent=wutongplay.top&parent=127.0.0.1`;
+      } else if (stream_url.includes("youtube.com") || stream_url.includes("youtu.be")) {
+        platform = "youtube";
+        const yt = stream_url.match(/(?:v=|youtu\.be\/|live\/)([0-9A-Za-z_-]{6,20})/);
+        if (yt) embed_url = `https://www.youtube-nocookie.com/embed/${yt[1]}`;
+      }
+      const info = db.prepare(
+        "INSERT INTO live_streams (user_id, title, platform, stream_url, embed_url, vrc_world_url, cover_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'live')"
+      ).run(user.id, title, platform, stream_url, embed_url, vrc_world_url, cover_url);
+      const stream = db.prepare("SELECT * FROM live_streams WHERE id = ?").get(info.lastInsertRowid);
+      return sendJson(res, 201, { stream });
+    }
+
+    const liveDelMatch = pathname.match(/^\/api\/live\/(\d+)$/);
+    if (liveDelMatch && method === "DELETE") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const row = db.prepare("SELECT user_id FROM live_streams WHERE id = ?").get(Number(liveDelMatch[1]));
+      if (!row) return sendJson(res, 404, { error: "直播间不存在" });
+      if (row.user_id !== user.id && user.role !== "admin") return sendJson(res, 403, { error: "无权删除" });
+      db.prepare("DELETE FROM live_streams WHERE id = ?").run(Number(liveDelMatch[1]));
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 6.8 VRChat Auto-Parser & Image Proxy
+    if (pathname === "/api/vrc/parse" && method === "GET") {
+      res._needsCloudSync = false;
+      const input = urlObj.searchParams.get("input") || "";
+      const parsed = await parseVrcInput(input);
+      return sendJson(res, parsed.ok ? 200 : 400, parsed);
+    }
+
+    if (pathname === "/api/vrc/img" && method === "GET") {
+      const targetUrl = urlObj.searchParams.get("url") || "";
+      if (!isAllowedVrcImgUrl(targetUrl)) {
+        res.writeHead(400);
+        return res.end("Invalid VRC image URL");
+      }
+      try {
+        const imgRes = await fetch(targetUrl, {
+          headers: { "User-Agent": "WutongPlayClub/1.0 (support@wutongplay.top)" },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!imgRes.ok) {
+          res.writeHead(imgRes.status);
+          return res.end();
+        }
+        const buf = Buffer.from(await imgRes.arrayBuffer());
+        res.writeHead(200, {
+          "Content-Type": imgRes.headers.get("content-type") || "image/png",
+          "Cache-Control": "public, max-age=86400",
+          "Content-Length": buf.length,
+        });
+        return res.end(buf);
+      } catch {
+        res.writeHead(502);
+        return res.end();
+      }
+    }
+
+    if (pathname === "/api/vrc/submit" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const body = await readBody(req);
+      const parsed = await parseVrcInput(body.input || "");
+      if (!parsed.ok || parsed.type !== "world") {
+        return sendJson(res, 400, { error: "请输入有效的 VRChat 世界链接或 wrld_ ID" });
+      }
+      const existing = db.prepare("SELECT id FROM vrc_worlds WHERE world_id = ?").get(parsed.id);
+      if (existing) return sendJson(res, 409, { error: "该 VRC 世界已经被收录到地图馆啦" });
+      const category = String(body.category || "休闲聚会").trim().slice(0, 20);
+      const info = db.prepare(
+        `INSERT INTO vrc_worlds (title, subtitle, world_url, world_id, category, cover_url, description, tags)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        parsed.title,
+        parsed.author ? `by ${parsed.author}` : "VRChat World",
+        parsed.web_url,
+        parsed.id,
+        category,
+        parsed.cover_url || "/assets/vrc/amberlake.svg",
+        parsed.description || "自动解析收录的 VRChat 世界",
+        (parsed.platforms || ["PC"]).join(",")
+      );
+      const world = db.prepare("SELECT * FROM vrc_worlds WHERE id = ?").get(info.lastInsertRowid);
+      return sendJson(res, 201, { world });
     }
 
     if (pathname === "/api/seals/unlock" && method === "POST") {
@@ -2149,6 +2446,40 @@ function buildUserProfilePayload(targetId, viewerId = null) {
         body.checkout_url !== undefined ? String(body.checkout_url).trim() : cur.checkout_url ?? "",
         body.featured !== undefined ? (body.featured ? 1 : 0) : cur.featured ?? null
       );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === "/api/admin/economy" && method === "GET") {
+      if (!requireAdmin(req, res)) return;
+      const orders = db.prepare(
+        `SELECT o.*, u.username, u.nickname FROM recharge_orders o JOIN users u ON u.id = o.user_id ORDER BY o.id DESC LIMIT 50`
+      ).all();
+      const codes = db.prepare("SELECT * FROM redeem_codes ORDER BY created_at DESC LIMIT 50").all();
+      return sendJson(res, 200, { orders, codes });
+    }
+
+    if (pathname === "/api/admin/redeem-codes" && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const body = await readBody(req);
+      const code = String(body.code || `WT${crypto.randomBytes(3).toString("hex").toUpperCase()}`).trim().toUpperCase().slice(0, 24);
+      const points_amount = Math.max(0, Math.round(Number(body.points_amount || 0)));
+      const vip_days = Math.max(0, Math.round(Number(body.vip_days || 0)));
+      const max_uses = Math.max(1, Math.round(Number(body.max_uses || 1)));
+      db.prepare("INSERT INTO redeem_codes (code, points_amount, vip_days, max_uses) VALUES (?, ?, ?, ?)").run(
+        code, points_amount, vip_days, max_uses
+      );
+      return sendJson(res, 201, { code });
+    }
+
+    const admOrderApprove = pathname.match(/^\/api\/admin\/orders\/(\d+)\/approve$/);
+    if (admOrderApprove && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const order = db.prepare("SELECT * FROM recharge_orders WHERE id = ?").get(Number(admOrderApprove[1]));
+      if (!order) return sendJson(res, 404, { error: "订单不存在" });
+      if (order.status === "paid") return sendJson(res, 409, { error: "该订单已确认充值" });
+      db.prepare("UPDATE recharge_orders SET status = 'paid', paid_at = CURRENT_TIMESTAMP WHERE id = ?").run(order.id);
+      if (order.vip_days > 0) grantVipDays(order.user_id, order.vip_days);
+      if (order.points_amount > 0) addPointsCapped(order.user_id, order.points_amount);
       return sendJson(res, 200, { ok: true });
     }
 

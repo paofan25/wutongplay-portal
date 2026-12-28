@@ -27,6 +27,7 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
     { id: "tickets", label: "客服工单" },
     { id: "games", label: "游戏与支付链接" },
     { id: "vrc", label: "VRChat 地图管理" },
+    { id: "economy", label: "点数订单与卡密" },
     { id: "site", label: "站点与域名设置" },
   ];
 
@@ -424,6 +425,56 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
         btn.onclick = async () => {
           await api(`/api/admin/vrc/${btn.dataset.delVrc}`, { method: "DELETE" });
           toast("已删除");
+          renderTab();
+        };
+      });
+      return;
+    }
+
+    if (activeTab === "economy") {
+      const data = await api("/api/admin/economy");
+      bodyEl.innerHTML = `
+        <h2 style="margin-top:0;">点数订单与卡密管理</h2>
+        <form id="adm-new-code-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;padding:12px;background:var(--paper);border:1px solid var(--border);border-radius:8px;">
+          <input class="input-field" name="code" placeholder="卡密（留空自动生成）" style="width:170px;" />
+          <input class="input-field" name="points_amount" type="number" value="200" placeholder="点数" style="width:100px;" />
+          <input class="input-field" name="vip_days" type="number" value="0" placeholder="VIP天数" style="width:100px;" />
+          <input class="input-field" name="max_uses" type="number" value="10" placeholder="可用次数" style="width:100px;" />
+          <button class="btn btn-sm btn-primary" type="submit">生成卡密</button>
+        </form>
+        <h3>充值与 VIP 订单 (${data.orders.length})</h3>
+        <table class="admin-table" style="margin-bottom:18px;">
+          <thead><tr><th>订单号</th><th>用户</th><th>商品</th><th>金额</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>
+            ${data.orders.map((o) => `
+              <tr>
+                <td style="font-family:var(--font-mono);font-size:12px;">${esc(o.order_no)}</td>
+                <td>${esc(o.nickname)} (@${esc(o.username)})</td>
+                <td>${esc(o.title)}</td>
+                <td>¥${o.amount_cny}</td>
+                <td><span class="status-badge ${o.status === "paid" ? "status-active" : "status-muted"}">${o.status === "paid" ? "已到账" : "待确认"}</span></td>
+                <td>${o.status === "pending" ? `<button class="btn btn-sm btn-primary" data-app-ord="${o.id}">确认到账并充值</button>` : "—"}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+        <h3>卡密列表 (${data.codes.length})</h3>
+        <table class="admin-table">
+          <thead><tr><th>卡密</th><th>点数</th><th>VIP天数</th><th>已用 / 上限</th></tr></thead>
+          <tbody>
+            ${data.codes.map((c) => `<tr><td style="font-family:var(--font-mono);font-weight:700;">${esc(c.code)}</td><td>${c.points_amount}</td><td>${c.vip_days}</td><td>${c.used_count} / ${c.max_uses}</td></tr>`).join("")}
+          </tbody>
+        </table>
+      `;
+      document.getElementById("adm-new-code-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const res = await api("/api/admin/redeem-codes", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+        toast(`已生成卡密：${res.code}`);
+        renderTab();
+      };
+      bodyEl.querySelectorAll("[data-app-ord]").forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/admin/orders/${b.dataset.appOrd}/approve`, { method: "POST" });
+          toast("已确认到账并充值！");
           renderTab();
         };
       });

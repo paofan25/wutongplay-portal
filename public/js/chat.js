@@ -1,4 +1,4 @@
-import { renderRichContent, mountStickerPopover, formatPreviewText } from "./stickers.js";
+import { renderRichContent, mountStickerPopover, formatPreviewText, hydrateVrcCards } from "./stickers.js";
 import { svgIcon } from "./icons.js";
 
 export async function renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType = "dm", targetId = null }) {
@@ -297,10 +297,12 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
         el.innerHTML = renderMessagesList(threadData.messages);
         el.scrollTop = el.scrollHeight;
         bindMessageActions();
+        hydrateVrcCards(el);
       }
     }
 
     bindMessageActions();
+    if (threadEl) hydrateVrcCards(threadEl);
     const nudgeBtn = document.getElementById("btn-nudge");
     if (nudgeBtn) nudgeBtn.onclick = () => sendNudge("");
 

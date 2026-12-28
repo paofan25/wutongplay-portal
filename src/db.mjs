@@ -62,6 +62,37 @@ export const TITLE_CATALOG = [
   "创世馆长",
 ];
 
+export const POINTS_CAP_FREE = 5000;
+export const POINTS_CAP_VIP = 25000;
+
+export const GIFT_CATALOG = [
+  { id: "flower", name: "小红花", cost: 0, charm: 10, backPoints: 2, cooldownSec: 3600, desc: "免费心意，每小时限送1次" },
+  { id: "milk_tea", name: "珍珠奶茶", cost: 30, charm: 35, backPoints: 5, cooldownSec: 0, desc: "暖心奶茶，对方获+5点" },
+  { id: "vrc_camera", name: "拍立得相机", cost: 80, charm: 100, backPoints: 15, cooldownSec: 0, desc: "记录VRC合照，对方获+15点" },
+  { id: "cat_ears", name: "猫耳发箍", cost: 180, charm: 240, backPoints: 30, cooldownSec: 0, desc: "萌系礼赠，对方获+30点" },
+  { id: "star_crown", name: "星光皇冠", cost: 500, charm: 700, backPoints: 80, cooldownSec: 0, desc: "尊贵礼赠，对方获+80点" },
+];
+
+export const RECHARGE_PACKS = [
+  { key: "p300", title: "300 社员点数", amount_cny: 6, points: 300, bonus: "" },
+  { key: "p1100", title: "1100 社员点数", amount_cny: 18, points: 1100, bonus: "加赠 10%" },
+  { key: "p3400", title: "3400 社员点数", amount_cny: 48, points: 3400, bonus: "加赠 15%" },
+  { key: "p8200", title: "8200 社员点数", amount_cny: 98, points: 8200, bonus: "加赠 25%" },
+];
+
+export const VIP_PLANS = [
+  { key: "vip_30", title: "月度 VIP 会员 (30天)", amount_cny: 15, vip_days: 30, bonus_points: 800, desc: "点数上限提至 25,000 + 双倍签到 + 邀请加成" },
+  { key: "vip_90", title: "季度 VIP 会员 (90天)", amount_cny: 39, vip_days: 90, bonus_points: 2500, desc: "点数上限提至 25,000 + 专属金色徽章" },
+  { key: "vip_forever", title: "永久荣誉 VIP 会员", amount_cny: 98, vip_days: 9999, bonus_points: 6000, desc: "终身 25,000 点数上限 + 全站最高礼遇" },
+];
+
+export const INVITE_MILESTONES = [
+  { count: 1, points: 100, vipDays: 0, label: "邀请 1 位好友" },
+  { count: 3, points: 350, vipDays: 0, label: "邀请 3 位好友" },
+  { count: 5, points: 700, vipDays: 7, label: "邀请 5 位好友 (赠7天VIP)" },
+  { count: 10, points: 1800, vipDays: 30, label: "邀请 10 位好友 (赠30天VIP)" },
+];
+
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
@@ -369,6 +400,97 @@ db.exec(`
     FOREIGN KEY (group_id) REFERENCES chat_groups(id) ON DELETE CASCADE,
     FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
   );
+
+  CREATE TABLE IF NOT EXISTS user_owned_games (
+    user_id INTEGER NOT NULL,
+    game_slug TEXT NOT NULL,
+    cost_points INTEGER DEFAULT 0,
+    redeemed_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, game_slug),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS gift_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sender_id INTEGER NOT NULL,
+    target_id INTEGER NOT NULL,
+    gift_id TEXT NOT NULL,
+    gift_name TEXT NOT NULL,
+    cost_points INTEGER DEFAULT 0,
+    charm_gain INTEGER DEFAULT 0,
+    note TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (target_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS recharge_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_no TEXT UNIQUE NOT NULL,
+    user_id INTEGER NOT NULL,
+    item_type TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    amount_cny REAL NOT NULL,
+    points_amount INTEGER DEFAULT 0,
+    vip_days INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'pending',
+    pay_note TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    paid_at TEXT DEFAULT '',
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS redeem_codes (
+    code TEXT PRIMARY KEY,
+    points_amount INTEGER DEFAULT 0,
+    vip_days INTEGER DEFAULT 0,
+    max_uses INTEGER DEFAULT 1,
+    used_count INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS redeem_code_claims (
+    code TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    claimed_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (code, user_id),
+    FOREIGN KEY (code) REFERENCES redeem_codes(code) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS invite_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    inviter_id INTEGER NOT NULL,
+    invitee_id INTEGER UNIQUE NOT NULL,
+    reward_points INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (inviter_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (invitee_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS invite_milestone_claims (
+    user_id INTEGER NOT NULL,
+    milestone_count INTEGER NOT NULL,
+    reward_points INTEGER DEFAULT 0,
+    claimed_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, milestone_count),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS live_streams (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    platform TEXT DEFAULT 'bilibili',
+    stream_url TEXT NOT NULL,
+    embed_url TEXT DEFAULT '',
+    vrc_world_url TEXT DEFAULT '',
+    cover_url TEXT DEFAULT '',
+    status TEXT DEFAULT 'live',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
 `);
 
 export function grantBadge(userId, badgeId) {
@@ -418,6 +540,9 @@ ensureColumn("users", "vrc_profile_url", "TEXT DEFAULT ''");
 ensureColumn("direct_messages", "msg_type", "TEXT DEFAULT 'text'");
 ensureColumn("direct_messages", "reply_to_id", "INTEGER DEFAULT 0");
 ensureColumn("direct_messages", "reply_preview", "TEXT DEFAULT ''");
+ensureColumn("users", "vip_until", "TEXT DEFAULT ''");
+ensureColumn("users", "invite_code", "TEXT DEFAULT ''");
+ensureColumn("users", "invited_by", "INTEGER DEFAULT 0");
 
 ensureColumn("forum_posts", "images_json", "TEXT DEFAULT '[]'");
 ensureColumn("forum_posts", "is_featured", "INTEGER DEFAULT 0");
@@ -655,6 +780,33 @@ seedDatabase();
       );
     }
   }
+
+  for (const u of db.prepare("SELECT id, invite_code FROM users").all()) {
+    if (!u.invite_code) {
+      const code = `WT${crypto.randomBytes(3).toString("hex").toUpperCase().slice(0, 4)}${u.id}`;
+      db.prepare("UPDATE users SET invite_code = ? WHERE id = ?").run(code, u.id);
+    }
+  }
+  db.prepare("UPDATE users SET vip_until = '2099-12-31' WHERE username = 'admin' AND (vip_until IS NULL OR vip_until = '')").run();
+  db.prepare("INSERT OR IGNORE INTO redeem_codes (code, points_amount, vip_days, max_uses) VALUES ('WUTONG2026', 100, 0, 999)").run();
+
+  const liveCount = db.prepare("SELECT COUNT(*) AS c FROM live_streams").get().c;
+  if (liveCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    if (admin) {
+      db.prepare(
+        "INSERT INTO live_streams (user_id, title, platform, stream_url, embed_url, vrc_world_url, cover_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'live')"
+      ).run(
+        admin.id,
+        "梧桐 VRC 跑图实况间 · 温馨宿舍重建挂机听雨",
+        "bilibili",
+        "https://live.bilibili.com/",
+        "",
+        "https://vrchat.com/home/worlds",
+        "/assets/vrc/dorm_cover.jpg"
+      );
+    }
+  }
 })();
 
 (function seedProfileAndRankings() {
@@ -773,6 +925,33 @@ seedDatabase();
       );
     }
   }
+
+  for (const u of db.prepare("SELECT id, invite_code FROM users").all()) {
+    if (!u.invite_code) {
+      const code = `WT${crypto.randomBytes(3).toString("hex").toUpperCase().slice(0, 4)}${u.id}`;
+      db.prepare("UPDATE users SET invite_code = ? WHERE id = ?").run(code, u.id);
+    }
+  }
+  db.prepare("UPDATE users SET vip_until = '2099-12-31' WHERE username = 'admin' AND (vip_until IS NULL OR vip_until = '')").run();
+  db.prepare("INSERT OR IGNORE INTO redeem_codes (code, points_amount, vip_days, max_uses) VALUES ('WUTONG2026', 100, 0, 999)").run();
+
+  const liveCount = db.prepare("SELECT COUNT(*) AS c FROM live_streams").get().c;
+  if (liveCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    if (admin) {
+      db.prepare(
+        "INSERT INTO live_streams (user_id, title, platform, stream_url, embed_url, vrc_world_url, cover_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'live')"
+      ).run(
+        admin.id,
+        "梧桐 VRC 跑图实况间 · 温馨宿舍重建挂机听雨",
+        "bilibili",
+        "https://live.bilibili.com/",
+        "",
+        "https://vrchat.com/home/worlds",
+        "/assets/vrc/dorm_cover.jpg"
+      );
+    }
+  }
 })();
 
 (function migrateVrcAndCleanCopy() {
@@ -844,6 +1023,33 @@ seedDatabase();
     if (admin && lin) {
       db.prepare("INSERT INTO friend_requests (from_user_id, to_user_id, message, vrc_id_snapshot, status) VALUES (?, ?, ?, ?, 'accepted')").run(
         lin.id, admin.id, "一起跑图加个 VRC 好友~", "Lin_Baker"
+      );
+    }
+  }
+
+  for (const u of db.prepare("SELECT id, invite_code FROM users").all()) {
+    if (!u.invite_code) {
+      const code = `WT${crypto.randomBytes(3).toString("hex").toUpperCase().slice(0, 4)}${u.id}`;
+      db.prepare("UPDATE users SET invite_code = ? WHERE id = ?").run(code, u.id);
+    }
+  }
+  db.prepare("UPDATE users SET vip_until = '2099-12-31' WHERE username = 'admin' AND (vip_until IS NULL OR vip_until = '')").run();
+  db.prepare("INSERT OR IGNORE INTO redeem_codes (code, points_amount, vip_days, max_uses) VALUES ('WUTONG2026', 100, 0, 999)").run();
+
+  const liveCount = db.prepare("SELECT COUNT(*) AS c FROM live_streams").get().c;
+  if (liveCount === 0) {
+    const admin = db.prepare("SELECT id FROM users WHERE username = 'admin'").get();
+    if (admin) {
+      db.prepare(
+        "INSERT INTO live_streams (user_id, title, platform, stream_url, embed_url, vrc_world_url, cover_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'live')"
+      ).run(
+        admin.id,
+        "梧桐 VRC 跑图实况间 · 温馨宿舍重建挂机听雨",
+        "bilibili",
+        "https://live.bilibili.com/",
+        "",
+        "https://vrchat.com/home/worlds",
+        "/assets/vrc/dorm_cover.jpg"
       );
     }
   }

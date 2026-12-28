@@ -7,9 +7,10 @@ import {
   sfx,
 } from "./games/arcade.js";
 import { renderAdminPage } from "./admin.js";
-import { renderRichContent, mountStickerPopover, insertAtCursor, formatPreviewText } from "./stickers.js";
+import { renderRichContent, mountStickerPopover, insertAtCursor, formatPreviewText, hydrateVrcCards } from "./stickers.js";
 import { svgIcon, stripEmoji } from "./icons.js";
 import { renderChatCenter } from "./chat.js";
+import { openGiftShopModal, renderStoreHub, renderLiveHub } from "./economy.js";
 
 const state = {
   siteConfig: {},
@@ -26,6 +27,10 @@ const state = {
   framesCatalog: [],
   themesCatalog: [],
   titlesCatalog: [],
+  giftCatalog: [],
+  pointsCap: 5000,
+  isVip: false,
+  ownedGames: [],
   unreadMessages: 0,
   pendingFriendRequests: 0,
   presence: { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
@@ -218,7 +223,9 @@ function renderHeader() {
   ];
   const navRight = [
     { path: "/vrc", label: "VRC 地图" },
+    { path: "/live", label: "视频直播" },
     { path: "/arcade", label: "3D与小游戏" },
+    { path: "/store", label: "点数与邀请" },
   ];
   if (state.user && state.user.role === "admin") {
     navRight.push({ path: "/admin", label: `${svgIcon("shield", 14)} 后台` });
@@ -805,6 +812,17 @@ async function renderVrcPage() {
           <div class="tab-pills">
             ${cats.map((c) => `<button class="tab-pill ${activeCat === c ? "active" : ""}" data-vrccat="${esc(c)}">${c || "全部世界"}</button>`).join("")}
           </div>
+          ${state.user ? `
+            <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input class="input-field" id="vrc-auto-in" placeholder="粘贴 VRChat 世界链接或 wrld_... 自动解析收录" style="flex:1;min-width:220px;" />
+              <select class="input-field" id="vrc-auto-cat" style="max-width:130px;">
+                <option value="休闲聚会">休闲聚会</option><option value="温馨居所">温馨居所</option><option value="奇幻探索">奇幻探索</option><option value="阈限空间">阈限空间</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-vrc-parse">解析预览</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-vrc-submit">一键收录</button>
+            </div>
+            <div id="vrc-parse-preview"></div>
+          ` : ""}
         </div>
         <div class="grid-3">
           ${shown
@@ -848,6 +866,34 @@ async function renderVrcPage() {
         toast("VRChat 世界链接已复制！");
       };
     });
+    const parseBtn = document.getElementById("btn-vrc-parse");
+    if (parseBtn) {
+      parseBtn.onclick = async () => {
+        const val = document.getElementById("vrc-auto-in").value.trim();
+        if (!val) return toast("请先粘贴 VRChat 世界链接或 wrld_ ID");
+        try {
+          const res = await api(`/api/vrc/parse?input=${encodeURIComponent(val)}`);
+          document.getElementById("vrc-parse-preview").innerHTML = `
+            <div class="vrc-auto-card" style="margin-top:10px;">
+              ${res.cover_url ? `<img class="vrc-auto-thumb" src="${esc(res.cover_url)}" />` : ""}
+              <div class="vrc-auto-body">
+                <strong>${esc(res.title)}</strong> <span class="board-tag">${esc(res.author || "VRChat")}</span>
+                <div style="font-size:12px;color:var(--ink-soft);margin-top:2px;">${esc(res.description)}</div>
+              </div>
+            </div>`;
+        } catch (err) { toast(err.message); }
+      };
+      document.getElementById("btn-vrc-submit").onclick = async () => {
+        const val = document.getElementById("vrc-auto-in").value.trim();
+        const cat = document.getElementById("vrc-auto-cat").value;
+        if (!val) return toast("请先粘贴 VRChat 世界链接或 wrld_ ID");
+        try {
+          await api("/api/vrc/submit", { method: "POST", body: JSON.stringify({ input: val, category: cat }) });
+          toast("已自动解析并收录到 VRC 地图馆！");
+          renderVrcPage();
+        } catch (err) { toast(err.message); }
+      };
+    }
   }
   drawVrc();
 }
@@ -1101,20 +1147,7 @@ async function renderForumPage(postId = null) {
 }
 
 function renderStorePage() {
-  const cfg = state.siteConfig;
-  document.getElementById("main-content").innerHTML = `
-    <div class="container section-block">
-      <div class="white-card">
-        <h1 style="margin-top:0;">支持创作与作品合集</h1>
-        <p style="color:var(--ink-soft);">本社区以兴趣交流为主，所有网页小游戏与论坛功能均免费开放。如果您喜欢我们的自研单机作品，欢迎通过下方方式支持服务器维护与后续创作：</p>
-        <div class="grid-3" style="margin-top:16px;">
-          <div class="panel"><h3>单品支持</h3><p>¥12 – ¥42 / $2.99–$7.99</p><a href="/games" data-nav class="btn btn-sm btn-secondary">浏览作品</a></div>
-          <div class="panel"><h3>全站合集支持</h3><p>¥98 / $14.99</p><button class="btn btn-sm btn-primary" onclick="alert('可在后台配置支付链接')">支持我们</button></div>
-          <div class="panel"><h3>客服邮箱</h3><p>${esc(cfg.supportEmail || "support@wutongplay.top")}</p><a href="/support" data-nav class="btn btn-sm btn-outline">联系我们</a></div>
-        </div>
-      </div>
-    </div>
-  `;
+  return renderStoreHub({ state, api, toast, esc, avatarHtml, navigate });
 }
 
 function renderSupportPage() {
@@ -1243,6 +1276,7 @@ function renderAuthPage(mode) {
               <input class="input-field" name="vrc_profile_url" placeholder="VRChat 主页链接（可选，如 https://vrchat.com/home/user/...）" />
             </div>
             <input class="input-field" name="bio" placeholder="一句话简介（可选）" />
+            <input class="input-field" name="invite_code" value="${esc(new URLSearchParams(window.location.search).get("invite") || "")}" placeholder="邀请码（选填，填写后双方各得点数奖励）" />
           ` : `<input class="input-field" name="account" placeholder="用户名或邮箱" required /><input class="input-field" name="password" type="password" placeholder="密码" required />`}
           <button class="btn btn-primary" type="submit">${mode === "register" ? "注册并前往定制主页" : "登录"}</button>
         </form>
@@ -1294,6 +1328,7 @@ async function renderProfilePage(publicUsername = null) {
             <div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <h1 style="margin:0;font-size:24px;">${esc(u.nickname)}</h1>
+                ${u.is_vip ? `<span class="vip-badge">VIP</span>` : ""}
                 <span class="title-chip">${esc(u.equipped_title || "见习小侦探")}</span>
                 <span style="font-family:var(--font-mono);font-size:12px;background:rgba(255,255,255,0.2);padding:2px 8px;border-radius:4px;">Lv.${u.level || 1} · UID ${u.uid_code || 100000 + u.id}</span>
               </div>
@@ -1306,7 +1341,7 @@ async function renderProfilePage(publicUsername = null) {
               <button class="btn btn-sm ${u.friend_status === "friends" ? "btn-outline" : "btn-primary"}" id="btn-vrc-friend" ${u.friend_status === "pending_sent" ? "disabled" : ""}>${svgIcon(u.friend_status === "friends" ? "userCheck" : "userPlus", 14)} ${u.friend_status === "friends" ? "VRC 好友 ✓" : u.friend_status === "pending_sent" ? "已发好友申请" : u.friend_status === "pending_received" ? "同意好友申请" : "申请加 VRC 好友"}</button>
               <button class="btn btn-sm ${u.is_following ? "btn-outline" : "btn-secondary"}" id="btn-follow-user">${u.is_mutual ? "互相关注" : u.is_following ? "已关注" : "关注"}</button>
               <a href="/messages/${esc(u.username)}" data-nav class="btn btn-sm btn-outline">${svgIcon("mail", 14)} 发私信</a>
-              <button class="btn btn-sm ${u.gift_cooldown_sec > 0 ? "btn-outline" : "btn-primary"}" id="btn-send-flower" ${u.gift_cooldown_sec > 0 ? "disabled" : ""}>${svgIcon("flower", 14)} ${u.gift_cooldown_sec > 0 ? `冷却中 (${Math.ceil(u.gift_cooldown_sec / 60)}分)` : "送一朵花 (+10魅力)"}</button>
+              <button class="btn btn-sm btn-primary" id="btn-send-flower">${svgIcon("flower", 14)} 送礼物</button>
             ` : ""}
             <button class="btn btn-sm btn-outline" id="btn-copy-profile">${svgIcon("copy", 14)} 复制主页</button>
             ${isSelf ? `<button class="btn btn-sm btn-outline" id="btn-logout-user">${svgIcon("logout", 14)} 退出登录</button>` : ""}
@@ -1316,7 +1351,7 @@ async function renderProfilePage(publicUsername = null) {
         <div class="profile-kpi-strip">
           <div class="kpi-card">
             <div class="kpi-label">${svgIcon("trophy", 14)} 社员积分</div>
-            <div class="kpi-val">${u.points}</div>
+            <div class="kpi-val">${u.points} <small style="font-size:12px;font-weight:600;color:var(--ink-muted);">/ ${u.points_cap || 5000}</small></div>
             <div class="kpi-sub">积分榜 第 ${u.rank_points || 1} 名</div>
           </div>
           <div class="kpi-card">
@@ -1382,6 +1417,7 @@ async function renderProfilePage(publicUsername = null) {
               <div class="panel-head"><h3 class="panel-title">社员档案</h3></div>
               <div style="font-size:13px;display:flex;flex-direction:column;gap:8px;color:var(--ink-soft);">
                 <div><strong>UID：</strong><span style="font-family:var(--font-mono);">${u.uid_code || 100000 + u.id}</span></div>
+                ${isSelf && u.invite_code ? `<div><strong>我的邀请码：</strong><span style="font-family:var(--font-mono);font-weight:700;color:var(--accent);">${esc(u.invite_code)}</span> <a href="/store" data-nav style="font-size:11.5px;color:var(--accent);">去邀请有礼 →</a></div>` : ""}
                 <div><strong>关注 / 粉丝：</strong>${u.following_count || 0} 关注 · ${u.followers_count || 0} 粉丝</div>
                 <div><strong>所属社团：</strong>${esc(u.guild_name || "梧桐游研社")}</div>
                 <div><strong>挚友 / 搭档：</strong>${esc(u.partner_name || "暂无")}</div>
@@ -1447,14 +1483,9 @@ async function renderProfilePage(publicUsername = null) {
     }
     const flowerBtn = document.getElementById("btn-send-flower");
     if (flowerBtn) {
-      flowerBtn.onclick = async () => {
+      flowerBtn.onclick = () => {
         if (!state.user) return navigate("/login");
-        try {
-          const res = await api(`/api/users/${u.username}/gift`, { method: "POST", body: JSON.stringify({ gift_type: "flower" }) });
-          u.charm = res.charm;
-          toast(`已向 ${u.nickname} 送出一朵花，魅力 +10！`);
-          renderProfilePage(publicUsername);
-        } catch (err) { toast(err.message); }
+        openGiftShopModal({ targetUser: u, state, api, toast, esc, onSent: () => renderProfilePage(publicUsername) });
       };
     }
     document.getElementById("btn-copy-profile").onclick = () => {
@@ -1914,6 +1945,7 @@ function renderRoute() {
   const fm = p.match(/^\/forum\/(\d+)$/);
   if (fm) return renderForumPage(fm[1]);
   if (p === "/store") return renderStorePage();
+  if (p === "/live") return renderLiveHub({ state, api, toast, esc, avatarHtml, navigate });
   if (p === "/support") return renderSupportPage();
   if (p === "/legal/terms") return renderLegalPage("terms");
   if (p === "/legal/privacy") return renderLegalPage("privacy");
@@ -1958,6 +1990,10 @@ async function init() {
     framesCatalog: boot.framesCatalog || [],
     themesCatalog: boot.themesCatalog || [],
     titlesCatalog: boot.titlesCatalog || [],
+    giftCatalog: boot.giftCatalog || [],
+    pointsCap: boot.pointsCap || 5000,
+    isVip: Boolean(boot.isVip),
+    ownedGames: boot.ownedGames || [],
     unreadMessages: boot.unreadMessages || 0,
     pendingFriendRequests: boot.pendingFriendRequests || 0,
     presence: boot.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },

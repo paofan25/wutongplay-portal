@@ -995,3 +995,63 @@ button, input, select, textarea { font-family: inherit; }
   font-size: 11px;
 }
 .bubble-actions button:hover { color: var(--accent); }
+
+/* Economy, VIP, Gift Shop, VRC Auto Card & Live */
+.vip-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--amber-soft);
+  color: #9A6320;
+  border: 1px solid #E7C998;
+}
+.cap-bar-track { width: 100%; height: 7px; background: var(--paper-alt); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+.cap-bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+
+.gift-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.gift-option {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  cursor: pointer;
+}
+.gift-option.active { border-color: var(--accent); background: var(--accent-soft); }
+
+.milestone-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.milestone-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  text-align: center;
+}
+
+.vrc-auto-card {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  margin: 8px 0;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.vrc-auto-thumb { width: 112px; height: 76px; object-fit: cover; border-radius: var(--radius-sm); flex-shrink: 0; }
+.vrc-auto-body { flex: 1; min-width: 0; }
+
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #FEE2E2;
+  color: #C94040;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+@media (max-width: 900px) { .milestone-grid, .gift-grid { grid-template-columns: 1fr; } }
