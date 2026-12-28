@@ -1231,6 +1231,14 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const info = db.prepare(
         "INSERT INTO direct_messages (sender_id, receiver_id, content, image_url, msg_type, reply_to_id, reply_preview) VALUES (?, ?, ?, ?, ?, ?, ?)"
       ).run(user.id, partner.id, content, image_url, msg_type, reply_to_id, reply_preview);
+      pushNotification({
+        userId: partner.id,
+        actorId: user.id,
+        type: "dm",
+        title: msg_type === "nudge" ? `${user.nickname} 戳了戳你` : `${user.nickname} 给你发来私信`,
+        body: content || "[图片]",
+        link: `/messages/${user.username}`,
+      });
       const message = db.prepare("SELECT * FROM direct_messages WHERE id = ?").get(info.lastInsertRowid);
       return sendJson(res, 201, { message });
     }

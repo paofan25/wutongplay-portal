@@ -68,7 +68,7 @@ function navigate(path) {
     clearInterval(window.__wtChatPoll);
     window.__wtChatPoll = null;
   }
-  if (window.location.pathname !== path) history.pushState({}, "", path);
+  if ((window.location.pathname + window.location.search) !== path) history.pushState({}, "", path);
   renderRoute();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -827,14 +827,16 @@ async function renderHome() {
     mountStickerPopover(document.getElementById("btn-quick-fp-stk"), document.getElementById("quick-fp-input"));
     document.getElementById("quick-fp-form").onsubmit = async (e) => {
       e.preventDefault();
-      if (!state.user) return navigate("/login");
-      const content = new FormData(e.target).get("content");
-      const file = document.getElementById("quick-fp-img").files[0];
-      const image_url = file ? await uploadImageFile(file) : "";
-      const res = await api("/api/footprints", { method: "POST", body: JSON.stringify({ content, image_url }) });
-      state.recentFootprints.unshift(res.footprint);
-      toast("印迹已发布！解锁「留下印迹」印记");
-      drawHome();
+      if (!state.user) return toast("请先登录后再发动态~");
+      try {
+        const content = new FormData(e.target).get("content");
+        const file = document.getElementById("quick-fp-img").files[0];
+        const image_url = file ? await uploadImageFile(file) : "";
+        const res = await api("/api/footprints", { method: "POST", body: JSON.stringify({ content, image_url }) });
+        state.recentFootprints.unshift(res.footprint);
+        toast("印迹已发布！解锁「留下印迹」印记");
+        drawHome();
+      } catch (err) { toast(err?.message || "发布失败"); }
     };
 
     const checkinBtn = document.getElementById("btn-checkin");
@@ -1966,10 +1968,13 @@ async function renderProfilePage(publicUsername = null) {
       mountStickerPopover(document.getElementById("btn-gb-stk"), document.getElementById("gb-ta"));
       document.getElementById("gb-form").onsubmit = async (e) => {
         e.preventDefault();
-        if (!state.user) return navigate("/login");
-        await api(`/api/users/${u.username}/guestbook`, { method: "POST", body: JSON.stringify({ content: new FormData(e.target).get("content") }) });
-        toast("留言已发布！");
-        renderProfilePage(publicUsername);
+        if (!state.user) return toast("请先登录后再留言");
+        try {
+          await api(`/api/users/${u.username}/guestbook`, { method: "POST", body: JSON.stringify({ content: new FormData(e.target).get("content") }) });
+          toast("留言已发布！");
+          activeTab = "guestbook";
+          renderProfilePage(publicUsername);
+        } catch (err) { toast(err?.message || "留言失败"); }
       };
       body.querySelectorAll("[data-del-gb]").forEach((b) => {
         b.onclick = async () => {
@@ -2324,6 +2329,7 @@ async function renderMessagesPage(targetUsername = null) {
 }
 
 function renderRoute() {
+  window.__wtRouteSeq = (window.__wtRouteSeq || 0) + 1;
   renderHeader();
   renderFooter();
   const p = window.location.pathname;
@@ -2393,8 +2399,10 @@ async function init() {
     pointsCap: boot.pointsCap || 5000,
     isVip: Boolean(boot.isVip),
     ownedGames: boot.ownedGames || [],
+    unreadNotifications: boot.unreadNotifications || 0,
     unreadMessages: boot.unreadMessages || 0,
     pendingFriendRequests: boot.pendingFriendRequests || 0,
+    followCounts: boot.followCounts || { followers_count: 0, following_count: 0 },
     presence: boot.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] },
     miniRankings: boot.miniRankings || { points: [], playtime: [], charm: [] },
     games: gamesRes.games,

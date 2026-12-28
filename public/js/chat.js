@@ -3,6 +3,7 @@ import { svgIcon } from "./icons.js";
 
 export async function renderChatCenter({ state, api, toast, esc, avatarHtml, uploadImageFile, navigate, targetType = "dm", targetId = null }) {
   if (!state.user) return navigate("/login");
+  const myRouteSeq = window.__wtRouteSeq || 0;
   if (window.__wtChatPoll) {
     clearInterval(window.__wtChatPoll);
     window.__wtChatPoll = null;
@@ -10,6 +11,8 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
 
   let activeSideTab = targetType === "group" ? "groups" : targetType === "friends" ? "friends" : "dm";
   let replyTo = null;
+  let draftText = "";
+  let isSending = false;
 
   const [convData, grpData, frData] = await Promise.all([
     api("/api/messages/conversations"),
@@ -35,6 +38,9 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
   } else if (curType === "group" && curId) {
     threadData = await api(`/api/groups/${curId}/messages`).catch(() => null);
   }
+
+  if (myRouteSeq !== (window.__wtRouteSeq || 0)) return;
+  let lastMsgSig = (threadData?.messages || []).map((m) => m.id).join(",");
 
   function renderMessagesList(messages) {
     if (!messages || !messages.length) {
@@ -108,6 +114,13 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
   }
 
   function draw() {
+    if (myRouteSeq !== (window.__wtRouteSeq || 0)) return;
+    const prevInput = document.getElementById("chat-input");
+    if (prevInput) draftText = prevInput.value;
+    if (window.__wtChatPoll) {
+      clearInterval(window.__wtChatPoll);
+      window.__wtChatPoll = null;
+    }
     document.getElementById("main-content").innerHTML = `
       <div class="container section-block">
         <div class="panel dm-layout">
@@ -234,11 +247,27 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
       </div>
     `;
 
+    async function switchThread(nextType, nextId) {
+      if (!nextId) return;
+      curType = nextType;
+      curId = nextId;
+      draftText = "";
+      replyTo = null;
+      const nextPath = nextType === "group" ? `/messages/group/${nextId}` : `/messages/${nextId}`;
+      if (window.location.pathname !== nextPath) history.replaceState({}, "", nextPath);
+      threadData = nextType === "group"
+        ? await api(`/api/groups/${nextId}/messages`).catch(() => null)
+        : await api(`/api/messages/${nextId}`).catch(() => null);
+      if (myRouteSeq !== (window.__wtRouteSeq || 0)) return;
+      lastMsgSig = (threadData?.messages || []).map((m) => m.id).join(",");
+      draw();
+    }
+
     document.querySelectorAll("[data-stab]").forEach((b) => (b.onclick = () => { activeSideTab = b.dataset.stab; draw(); }));
     const newPeer = document.getElementById("dm-new-peer");
-    if (newPeer) newPeer.onchange = (e) => { if (e.target.value) navigate(`/messages/${e.target.value}`); };
-    document.querySelectorAll("[data-dm-peer]").forEach((el) => (el.onclick = () => navigate(`/messages/${el.dataset.dmPeer}`)));
-    document.querySelectorAll("[data-grp-id]").forEach((el) => (el.onclick = () => navigate(`/messages/group/${el.dataset.grpId}`)));
+    if (newPeer) newPeer.onchange = (e) => { if (e.target.value) switchThread("dm", e.target.value); };
+    document.querySelectorAll("[data-dm-peer]").forEach((el) => (el.onclick = () => switchThread("dm", el.dataset.dmPeer)));
+    document.querySelectorAll("[data-grp-id]").forEach((el) => (el.onclick = () => switchThread("group", el.dataset.grpId)));
     const newGrpBtn = document.getElementById("btn-new-group");
     if (newGrpBtn) newGrpBtn.onclick = openCreateGroupModal;
 
@@ -286,14 +315,19 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
       } catch (err) { toast(err.message); }
     }
 
-    async function refreshThread() {
+    async function refreshThread(forceScroll = false) {
+      if (myRouteSeq !== (window.__wtRouteSeq || 0)) return;
       if (curType === "dm" && curId) {
         threadData = await api(`/api/messages/${curId}`);
       } else if (curType === "group" && curId) {
         threadData = await api(`/api/groups/${curId}/messages`);
       }
+      if (myRouteSeq !== (window.__wtRouteSeq || 0)) return;
       const el = document.getElementById("dm-thread");
       if (el && threadData) {
+        const nextSig = (threadData.messages || []).map((m) => m.id).join(",");
+        if (!forceScroll && nextSig === lastMsgSig) return;
+        lastMsgSig = nextSig;
         el.innerHTML = renderMessagesList(threadData.messages);
         el.scrollTop = el.scrollHeight;
         bindMessageActions();
@@ -333,28 +367,44 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
     const form = document.getElementById("chat-send-form");
     if (form) {
       const inp = document.getElementById("chat-input");
+      if (draftText) inp.value = draftText;
       mountStickerPopover(document.getElementById("btn-chat-stk"), inp);
       form.onsubmit = async (e) => {
         e.preventDefault();
+        if (isSending) return;
         const file = document.getElementById("chat-img-in").files[0];
-        const image_url = file ? await uploadImageFile(file) : "";
-        const content = inp.value;
-        const url = curType === "group" ? `/api/groups/${curId}/messages` : `/api/messages/${curId}`;
-        await api(url, {
-          method: "POST",
-          body: JSON.stringify({ content, image_url, reply_to_id: replyTo?.id || 0 }),
-        });
-        inp.value = "";
-        document.getElementById("chat-img-in").value = "";
-        replyTo = null;
-        document.getElementById("quote-bar-wrap").innerHTML = "";
-        await refreshThread();
+        const content = inp.value.trim();
+        if (!content && !file) return toast("请输入消息或选择图片");
+        isSending = true;
+        try {
+          const image_url = file ? await uploadImageFile(file) : "";
+          const url = curType === "group" ? `/api/groups/${curId}/messages` : `/api/messages/${curId}`;
+          await api(url, {
+            method: "POST",
+            body: JSON.stringify({ content: inp.value, image_url, reply_to_id: replyTo?.id || 0 }),
+          });
+          inp.value = "";
+          draftText = "";
+          document.getElementById("chat-img-in").value = "";
+          replyTo = null;
+          document.getElementById("quote-bar-wrap").innerHTML = "";
+          await refreshThread(true);
+        } catch (err) {
+          toast(err?.message || "发送失败，请重试");
+        } finally {
+          isSending = false;
+        }
       };
     }
 
     window.__wtChatPoll = setInterval(() => {
+      if (myRouteSeq !== (window.__wtRouteSeq || 0)) {
+        clearInterval(window.__wtChatPoll);
+        window.__wtChatPoll = null;
+        return;
+      }
       if (!document.hidden && document.getElementById("dm-thread")) {
-        refreshThread().catch(() => {});
+        refreshThread(false).catch(() => {});
       }
     }, 4000);
   }
