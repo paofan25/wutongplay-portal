@@ -2528,15 +2528,6 @@ function connectEventStream() {
         window.dispatchEvent(new CustomEvent("wt:vrc_status_update", { detail: d }));
       } catch {}
     });
-      if (!state.user) return;
-      state.unreadNotifications = (state.unreadNotifications || 0) + 1;
-      const badge = document.getElementById("notif-bell-badge");
-      const tot = state.unreadNotifications + (state.unreadMessages || 0) + (state.pendingFriendRequests || 0);
-      if (badge) {
-        badge.textContent = String(tot);
-        badge.style.display = tot > 0 ? "inline-block" : "none";
-      }
-    });
   } catch {}
 }
 
