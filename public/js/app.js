@@ -127,23 +127,56 @@ function openPanoramaModal(title, panoUrl) {
   };
 }
 
-async function uploadImageFile(file) {
+function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const res = await api("/api/upload/image", {
-          method: "POST",
-          body: JSON.stringify({ dataUrl: reader.result, filename: file.name }),
-        });
-        resolve(res.url);
-      } catch (err) {
-        reject(err);
-      }
-    };
+    reader.onload = () => resolve(String(reader.result || ""));
     reader.onerror = () => reject(new Error("读取图片失败"));
     reader.readAsDataURL(file);
   });
+}
+
+async function compressImageToDataUrl(file, { maxWidth = 1920, maxHeight = 1920, quality = 0.86 } = {}) {
+  if (file.type === "image/gif" && file.size <= 5 * 1024 * 1024) {
+    return readFileAsDataUrl(file);
+  }
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("图片解码失败"));
+      el.src = objUrl;
+    });
+    let { naturalWidth: w, naturalHeight: h } = img;
+    if (!w || !h) return readFileAsDataUrl(file);
+    const ratio = Math.min(1, maxWidth / w, maxHeight / h);
+    const tw = Math.max(1, Math.round(w * ratio));
+    const th = Math.max(1, Math.round(h * ratio));
+    const canvas = document.createElement("canvas");
+    canvas.width = tw;
+    canvas.height = th;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, tw, th);
+    let out = canvas.toDataURL("image/webp", quality);
+    if (!out.startsWith("data:image/webp")) {
+      out = canvas.toDataURL("image/jpeg", quality);
+    }
+    return out;
+  } catch {
+    return readFileAsDataUrl(file);
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
+async function uploadImageFile(file, opts = {}) {
+  const dataUrl = await compressImageToDataUrl(file, opts);
+  const res = await api("/api/upload/image", {
+    method: "POST",
+    body: JSON.stringify({ dataUrl, filename: file.name }),
+  });
+  return res.url;
 }
 
 async function uploadVideoFile(file) {
@@ -1695,6 +1728,12 @@ async function renderProfilePage(publicUsername = null) {
       let pickedTheme = u.profile_theme || "twilight_city";
       body.innerHTML = `
         <h3 style="margin:0 0 10px;font-size:15.5px;">选择社员形象与自定义头图</h3>
+        <div style="display:flex;align-items:center;gap:12px;padding:10px;background:var(--paper);border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
+          <img src="${esc(pickedAvatar)}" alt="当前头像" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--border-strong);flex-shrink:0;" />
+          <div style="flex:1;height:52px;border-radius:6px;border:1px solid var(--border);overflow:hidden;background:${pickedBanner ? `url('${esc(pickedBanner)}') center/cover no-repeat` : "linear-gradient(135deg,#f3ebe2,#e8dcd0)"};display:flex;align-items:center;justify-content:center;font-size:12px;color:${pickedBanner ? "#fff" : "var(--ink-muted)"};text-shadow:${pickedBanner ? "0 1px 3px rgba(0,0,0,0.6)" : "none"};">
+            ${pickedBanner ? "当前自定义头图 Banner" : "未设置自定义头图（使用主题背景）"}
+          </div>
+        </div>
         <div class="dressup-grid" style="margin-bottom:10px;">
           ${(state.chibiRoles || []).map((r) => `
             <div class="avatar-pick ${pickedAvatar === r.url ? "active" : ""}" data-pick-av="${esc(r.url)}">
@@ -1703,8 +1742,8 @@ async function renderProfilePage(publicUsername = null) {
             </div>`).join("")}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-          <label class="upload-chip">${svgIcon("image", 14)} 上传自定义头像 <input type="file" id="custom-av-file" accept="image/*" style="display:none;" /></label>
-          <label class="upload-chip">${svgIcon("image", 14)} 上传自定义头图 Banner <input type="file" id="custom-banner-file" accept="image/*" style="display:none;" /></label>
+          <label class="upload-chip" id="lbl-custom-av">${svgIcon("image", 14)} <span>上传自定义头像</span> <input type="file" id="custom-av-file" accept="image/*" style="display:none;" /></label>
+          <label class="upload-chip" id="lbl-custom-banner">${svgIcon("image", 14)} <span>上传自定义头图 Banner</span> <input type="file" id="custom-banner-file" accept="image/*" style="display:none;" /></label>
           ${pickedBanner ? `<button type="button" class="btn btn-sm btn-outline" id="btn-clear-banner">清除头图</button>` : ""}
         </div>
 
@@ -1771,27 +1810,68 @@ async function renderProfilePage(publicUsername = null) {
         };
       });
       document.getElementById("custom-av-file").onchange = async (e) => {
-        const f = e.target.files[0];
+        const f = e.target.files?.[0];
         if (!f) return;
-        pickedAvatar = await uploadImageFile(f);
-        toast("头像已上传，点击「保存档案与装扮」生效");
+        const lbl = document.querySelector("#lbl-custom-av span");
+        if (lbl) lbl.textContent = "头像上传中...";
+        try {
+          const url = await uploadImageFile(f, { maxWidth: 512, maxHeight: 512, quality: 0.88 });
+          const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ avatar_url: url }) });
+          u.avatar_url = res.user.avatar_url;
+          state.user = res.user;
+          toast("头像已上传并自动保存！");
+          renderHeader();
+          drawProfile();
+        } catch (err) {
+          toast("头像上传失败：" + (err?.message || "未知错误"));
+        } finally {
+          if (lbl) lbl.textContent = "上传自定义头像";
+          e.target.value = "";
+        }
       };
       document.getElementById("custom-banner-file").onchange = async (e) => {
-        const f = e.target.files[0];
+        const f = e.target.files?.[0];
         if (!f) return;
-        pickedBanner = await uploadImageFile(f);
-        toast("头图 Banner 已上传，点击「保存档案与装扮」生效");
+        const lbl = document.querySelector("#lbl-custom-banner span");
+        if (lbl) lbl.textContent = "头图上传中...";
+        try {
+          const url = await uploadImageFile(f, { maxWidth: 1600, maxHeight: 700, quality: 0.86 });
+          const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ banner_url: url }) });
+          u.banner_url = res.user.banner_url;
+          state.user = res.user;
+          toast("头图 Banner 已上传并自动保存！");
+          drawProfile();
+        } catch (err) {
+          toast("头图上传失败：" + (err?.message || "未知错误"));
+        } finally {
+          if (lbl) lbl.textContent = "上传自定义头图 Banner";
+          e.target.value = "";
+        }
       };
       const clearBanBtn = document.getElementById("btn-clear-banner");
-      if (clearBanBtn) clearBanBtn.onclick = () => { pickedBanner = ""; toast("已清除自定义头图，保存后生效"); };
+      if (clearBanBtn) {
+        clearBanBtn.onclick = async () => {
+          try {
+            const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ banner_url: "" }) });
+            u.banner_url = res.user.banner_url || "";
+            state.user = res.user;
+            toast("已清除自定义头图");
+            drawProfile();
+          } catch (err) { toast(err.message); }
+        };
+      }
       document.getElementById("profile-form").onsubmit = async (e) => {
         e.preventDefault();
-        const payload = { ...Object.fromEntries(new FormData(e.target)), avatar_url: pickedAvatar, banner_url: pickedBanner };
-        const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(payload) });
-        state.user = res.user;
-        toast("档案与装扮已保存！");
-        renderHeader();
-        renderProfilePage();
+        try {
+          const payload = { ...Object.fromEntries(new FormData(e.target)), avatar_url: pickedAvatar, banner_url: pickedBanner };
+          const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(payload) });
+          state.user = res.user;
+          toast("档案与装扮已保存！");
+          renderHeader();
+          renderProfilePage();
+        } catch (err) {
+          toast(err?.message || "保存失败");
+        }
       };
       document.getElementById("pw-change-form").onsubmit = async (e) => {
         e.preventDefault();

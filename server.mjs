@@ -308,22 +308,26 @@ function sendJson(res, status, data, extraHeaders = {}) {
 function readBody(req, maxBytes = 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0;
+    let tooLarge = false;
     const chunks = [];
     req.on("data", (chunk) => {
       size += chunk.length;
       if (size > maxBytes) {
-        reject(new Error("Payload too large"));
-        req.destroy();
+        tooLarge = true;
         return;
       }
       chunks.push(chunk);
     });
     req.on("end", () => {
+      if (tooLarge) {
+        reject(Object.assign(new Error("上传内容过大，请换一张小一点的图片或视频"), { statusCode: 413 }));
+        return;
+      }
       try {
         const raw = Buffer.concat(chunks).toString("utf-8");
         resolve(raw ? JSON.parse(raw) : {});
       } catch {
-        reject(new Error("Invalid JSON"));
+        reject(Object.assign(new Error("Invalid JSON"), { statusCode: 400 }));
       }
     });
     req.on("error", reject);
@@ -941,7 +945,10 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const signature = String(body.signature ?? user.signature).trim().slice(0, 120);
       const favorite_tags = String(body.favorite_tags ?? user.favorite_tags).trim().slice(0, 80);
       const social_link = String(body.social_link ?? user.social_link).trim().slice(0, 120);
-      const avatar_url = String(body.avatar_url ?? user.avatar_url).trim().slice(0, 200);
+      const rawAvatar = body.avatar_url !== undefined ? String(body.avatar_url).trim().slice(0, 500) : (user.avatar_url || "");
+      const avatar_url = (rawAvatar.startsWith("/assets/") || rawAvatar.startsWith("/api/vrc/img?url=") || isSafeMediaUrl(rawAvatar))
+        ? rawAvatar
+        : (user.avatar_url || "/assets/kawaii/roles/role_1.png");
       const avatar_frame = String(body.avatar_frame ?? user.avatar_frame).trim().slice(0, 40);
       const profile_theme = String(body.profile_theme ?? user.profile_theme).trim().slice(0, 40);
       const equipped_title = String(body.equipped_title ?? user.equipped_title).trim().slice(0, 24);
@@ -950,7 +957,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const guild_name = String(body.guild_name ?? user.guild_name ?? "梧桐游研社").trim().slice(0, 24);
       const partner_name = String(body.partner_name ?? user.partner_name ?? "").trim().slice(0, 24);
       const vrc_name = String(body.vrc_name ?? user.vrc_name ?? "").trim().slice(0, 40);
-      const vrc_rank = ["Visitor", "New User", "User", "Known User", "Trusted User"].includes(body.vrc_rank) ? body.vrc_rank : (user.vrc_rank || "User");
+      const vrc_rank = ["Visitor", "New User", "User", "Known", "Known User", "Trusted", "Trusted User"].includes(body.vrc_rank) ? body.vrc_rank : (user.vrc_rank || "User");
       const vrc_status = ["Join Me", "Active", "Ask Me", "Do Not Disturb"].includes(body.vrc_status) ? body.vrc_status : (user.vrc_status || "Join Me");
       const vrc_device = String(body.vrc_device ?? user.vrc_device ?? "PCVR").trim().slice(0, 24);
       const rawBanner = body.banner_url !== undefined ? String(body.banner_url).trim() : (user.banner_url || "");
@@ -1380,6 +1387,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
 
     // 3. Image & Video Upload
     if (pathname === "/api/upload/video" && method === "POST") {
+      res._needsCloudSync = false;
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录后再上传视频" });
       const body = await readBody(req, 22 * 1024 * 1024);
@@ -1387,31 +1395,42 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const m = dataUrl.match(/^data:video\/(mp4|webm|ogg);base64,([A-Za-z0-9+/=]+)$/);
       if (!m) return sendJson(res, 400, { error: "仅支持 MP4 / WEBM / OGG 视频" });
       const buf = Buffer.from(m[2], "base64");
-      if (buf.length > 15 * 1024 * 1024) return sendJson(res, 400, { error: "视频大小不能超过 15MB" });
+      if (buf.length > 15 * 1024 * 1024) return sendJson(res, 413, { error: "视频大小不能超过 15MB" });
       const fname = `vid_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${m[1]}`;
       if (isCloudEnabled()) {
-        const url = await uploadMediaToCloud(fname, buf, `video/${m[1]}`);
-        return sendJson(res, 201, { url });
+        try {
+          const url = await uploadMediaToCloud(fname, buf, `video/${m[1]}`);
+          return sendJson(res, 201, { url });
+        } catch (err) {
+          console.error("[UPLOAD]", err);
+          return sendJson(res, 502, { error: err.message || "云存储上传失败" });
+        }
       }
       fs.writeFileSync(path.join(UPLOADS_DIR, fname), buf);
       return sendJson(res, 201, { url: `/uploads/${fname}` });
     }
 
     if (pathname === "/api/upload/image" && method === "POST") {
+      res._needsCloudSync = false;
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录后再上传图片" });
-      const body = await readBody(req, 8 * 1024 * 1024);
+      const body = await readBody(req, 12 * 1024 * 1024);
       const dataUrl = String(body.dataUrl || "");
       const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/);
       if (!m) return sendJson(res, 400, { error: "仅支持 PNG / JPG / WEBP / GIF 图片" });
       const ext = m[1] === "jpeg" ? "jpg" : m[1];
       const buf = Buffer.from(m[2], "base64");
-      if (buf.length > 5 * 1024 * 1024) return sendJson(res, 400, { error: "图片大小不能超过 5MB" });
+      if (buf.length > 8 * 1024 * 1024) return sendJson(res, 413, { error: "图片大小不能超过 8MB" });
 
       const fname = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}.${ext}`;
       if (isCloudEnabled()) {
-        const url = await uploadMediaToCloud(fname, buf, `image/${ext === "jpg" ? "jpeg" : ext}`);
-        return sendJson(res, 201, { url });
+        try {
+          const url = await uploadMediaToCloud(fname, buf, `image/${ext === "jpg" ? "jpeg" : ext}`);
+          return sendJson(res, 201, { url });
+        } catch (err) {
+          console.error("[UPLOAD]", err);
+          return sendJson(res, 502, { error: err.message || "云存储上传失败" });
+        }
       }
       fs.writeFileSync(path.join(UPLOADS_DIR, fname), buf);
       return sendJson(res, 201, { url: `/uploads/${fname}` });
@@ -1587,7 +1606,7 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       const tags = String(body.tags || "").trim();
       const game_slug = String(body.game_slug || "").trim();
       const images = Array.isArray(body.images)
-        ? body.images.filter((x) => typeof x === "string" && x.startsWith("/uploads/")).slice(0, 4)
+        ? body.images.filter((x) => isSafeMediaUrl(x)).slice(0, 4)
         : [];
 
       if (title.length < 2 || content.length < 2) {
@@ -2519,7 +2538,9 @@ function buildUserProfilePayload(targetId, viewerId = null) {
     res.end(html);
   } catch (err) {
     console.error(err);
-    sendJson(res, 500, { error: "服务器内部错误" });
+    const code = Number(err?.statusCode) || 500;
+    const msg = err?.statusCode ? err.message : (err?.message?.startsWith("云存储") ? err.message : "服务器内部错误");
+    sendJson(res, code, { error: msg });
   }
 });
 

@@ -163,14 +163,20 @@ export function scheduleCloudSync(db, dbPath, delayMs = 15000) {
 }
 
 export async function uploadMediaToCloud(filename, buffer, contentType) {
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${MEDIA_BUCKET}/${filename}`, {
-    method: "POST",
-    headers: authHeaders({
-      "Content-Type": contentType,
-      "x-upsert": "true",
-    }),
-    body: buffer,
-  });
+  const postOnce = () =>
+    fetch(`${SUPABASE_URL}/storage/v1/object/${MEDIA_BUCKET}/${filename}`, {
+      method: "POST",
+      headers: authHeaders({
+        "Content-Type": contentType,
+        "x-upsert": "true",
+      }),
+      body: buffer,
+    });
+  let res = await postOnce();
+  if (!res.ok && (res.status === 400 || res.status === 404)) {
+    await ensureBuckets();
+    res = await postOnce();
+  }
   if (!res.ok) {
     const txt = await res.text().catch(() => "");
     throw new Error(`云存储上传失败 (HTTP ${res.status}): ${txt}`);
