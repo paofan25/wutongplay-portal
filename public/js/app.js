@@ -290,7 +290,10 @@ function renderHeader() {
         ${navLeft.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p === n.path ? "active" : ""}">${n.label}</a>`).join("")}
       </div>
       <div class="nav-group">
-        <span class="online-pill" title="实时在线人数"><span class="online-dot"></span>实时在线 <span class="online-count-num">${state.presence?.onlineTotal || 1}</span> 人</span>
+        <div class="notif-wrap">
+          <button type="button" class="online-pill" id="btn-online-pill" title="点击查看当前在线社员" style="cursor:pointer;"><span class="online-dot"></span>实时在线 <span class="online-count-num">${state.presence?.onlineTotal || 1}</span> 人</button>
+          <div class="notif-popover" id="online-popover" style="display:none;width:300px;"></div>
+        </div>
         ${navRight.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p.startsWith(n.path) ? "active" : ""}">${n.label}</a>`).join("")}
         ${
           state.user
@@ -308,6 +311,66 @@ function renderHeader() {
       </div>
     </div>
   `;
+
+  const onlineBtn = document.getElementById("btn-online-pill");
+  const onlinePop = document.getElementById("online-popover");
+  if (onlineBtn && onlinePop) {
+    const renderOnlinePopover = () => {
+      const pr = state.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] };
+      const members = pr.onlineMembers || [];
+      const guests = Math.max(0, (pr.onlineTotal || 1) - members.length);
+      onlinePop.innerHTML = `
+        <div class="notif-pop-head">
+          <strong style="font-size:13px;">当前在线 ${pr.onlineTotal || 1} 人</strong>
+          <span style="font-size:11.5px;color:var(--ink-muted);">社员 ${members.length} · 访客 ${guests}</span>
+        </div>
+        <div class="notif-pop-list">
+          ${members.length ? members.map((m) => `
+            <div class="notif-item" data-online-user="${esc(m.username)}">
+              ${avatarHtml(m, 30)}
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12.5px;font-weight:700;color:var(--ink);">${esc(m.nickname)}</div>
+                <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
+              </div>
+              ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
+            </div>
+          `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
+        </div>
+      `;
+      onlinePop.querySelectorAll("[data-online-user]").forEach((el) => {
+        el.onclick = () => {
+          onlinePop.style.display = "none";
+          navigate(`/user/${el.dataset.onlineUser}`);
+        };
+      });
+    };
+    onlineBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const notifPop = document.getElementById("notif-popover");
+      if (notifPop) notifPop.style.display = "none";
+      const open = onlinePop.style.display === "block";
+      onlinePop.style.display = open ? "none" : "block";
+      if (!open) {
+        renderOnlinePopover();
+        try {
+          const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid: localStorage.getItem("wt_cid") || "" }) });
+          state.presence = p;
+          document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
+          renderOnlinePopover();
+        } catch {}
+      }
+    };
+  }
+  if (!window.__wtOnlineOutsideBound) {
+    window.__wtOnlineOutsideBound = true;
+    document.addEventListener("click", (ev) => {
+      const oPop = document.getElementById("online-popover");
+      const oBtn = document.getElementById("btn-online-pill");
+      if (oPop && oPop.style.display === "block" && !oPop.contains(ev.target) && !oBtn?.contains(ev.target)) {
+        oPop.style.display = "none";
+      }
+    });
+  }
 
   if (state.user) {
     const bellBtn = document.getElementById("btn-notif-bell");
@@ -423,6 +486,66 @@ async function renderHome() {
   let taskState = tasksRes;
 
   let myBadges = [];
+  const onlineBtn = document.getElementById("btn-online-pill");
+  const onlinePop = document.getElementById("online-popover");
+  if (onlineBtn && onlinePop) {
+    const renderOnlinePopover = () => {
+      const pr = state.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] };
+      const members = pr.onlineMembers || [];
+      const guests = Math.max(0, (pr.onlineTotal || 1) - members.length);
+      onlinePop.innerHTML = `
+        <div class="notif-pop-head">
+          <strong style="font-size:13px;">当前在线 ${pr.onlineTotal || 1} 人</strong>
+          <span style="font-size:11.5px;color:var(--ink-muted);">社员 ${members.length} · 访客 ${guests}</span>
+        </div>
+        <div class="notif-pop-list">
+          ${members.length ? members.map((m) => `
+            <div class="notif-item" data-online-user="${esc(m.username)}">
+              ${avatarHtml(m, 30)}
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12.5px;font-weight:700;color:var(--ink);">${esc(m.nickname)}</div>
+                <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
+              </div>
+              ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
+            </div>
+          `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
+        </div>
+      `;
+      onlinePop.querySelectorAll("[data-online-user]").forEach((el) => {
+        el.onclick = () => {
+          onlinePop.style.display = "none";
+          navigate(`/user/${el.dataset.onlineUser}`);
+        };
+      });
+    };
+    onlineBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const notifPop = document.getElementById("notif-popover");
+      if (notifPop) notifPop.style.display = "none";
+      const open = onlinePop.style.display === "block";
+      onlinePop.style.display = open ? "none" : "block";
+      if (!open) {
+        renderOnlinePopover();
+        try {
+          const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid: localStorage.getItem("wt_cid") || "" }) });
+          state.presence = p;
+          document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
+          renderOnlinePopover();
+        } catch {}
+      }
+    };
+  }
+  if (!window.__wtOnlineOutsideBound) {
+    window.__wtOnlineOutsideBound = true;
+    document.addEventListener("click", (ev) => {
+      const oPop = document.getElementById("online-popover");
+      const oBtn = document.getElementById("btn-online-pill");
+      if (oPop && oPop.style.display === "block" && !oPop.contains(ev.target) && !oBtn?.contains(ev.target)) {
+        oPop.style.display = "none";
+      }
+    });
+  }
+
   if (state.user) {
     try { myBadges = JSON.parse(state.user.badges_json || "[]"); } catch {}
   }
@@ -958,6 +1081,66 @@ async function renderHome() {
 async function renderFootprintsPage() {
   const data = await api("/api/footprints");
   let myBadges = [];
+  const onlineBtn = document.getElementById("btn-online-pill");
+  const onlinePop = document.getElementById("online-popover");
+  if (onlineBtn && onlinePop) {
+    const renderOnlinePopover = () => {
+      const pr = state.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] };
+      const members = pr.onlineMembers || [];
+      const guests = Math.max(0, (pr.onlineTotal || 1) - members.length);
+      onlinePop.innerHTML = `
+        <div class="notif-pop-head">
+          <strong style="font-size:13px;">当前在线 ${pr.onlineTotal || 1} 人</strong>
+          <span style="font-size:11.5px;color:var(--ink-muted);">社员 ${members.length} · 访客 ${guests}</span>
+        </div>
+        <div class="notif-pop-list">
+          ${members.length ? members.map((m) => `
+            <div class="notif-item" data-online-user="${esc(m.username)}">
+              ${avatarHtml(m, 30)}
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12.5px;font-weight:700;color:var(--ink);">${esc(m.nickname)}</div>
+                <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
+              </div>
+              ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
+            </div>
+          `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
+        </div>
+      `;
+      onlinePop.querySelectorAll("[data-online-user]").forEach((el) => {
+        el.onclick = () => {
+          onlinePop.style.display = "none";
+          navigate(`/user/${el.dataset.onlineUser}`);
+        };
+      });
+    };
+    onlineBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const notifPop = document.getElementById("notif-popover");
+      if (notifPop) notifPop.style.display = "none";
+      const open = onlinePop.style.display === "block";
+      onlinePop.style.display = open ? "none" : "block";
+      if (!open) {
+        renderOnlinePopover();
+        try {
+          const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid: localStorage.getItem("wt_cid") || "" }) });
+          state.presence = p;
+          document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
+          renderOnlinePopover();
+        } catch {}
+      }
+    };
+  }
+  if (!window.__wtOnlineOutsideBound) {
+    window.__wtOnlineOutsideBound = true;
+    document.addEventListener("click", (ev) => {
+      const oPop = document.getElementById("online-popover");
+      const oBtn = document.getElementById("btn-online-pill");
+      if (oPop && oPop.style.display === "block" && !oPop.contains(ev.target) && !oBtn?.contains(ev.target)) {
+        oPop.style.display = "none";
+      }
+    });
+  }
+
   if (state.user) { try { myBadges = JSON.parse(state.user.badges_json || "[]"); } catch {} }
 
   document.getElementById("main-content").innerHTML = `
@@ -1204,7 +1387,67 @@ function renderArcadePage() {
   function startPlaytimeTracker(gameId, gameTitle) {
     if (window.__wtPlayTimer) clearInterval(window.__wtPlayTimer);
     playStartMs = Date.now();
-    if (state.user) {
+    const onlineBtn = document.getElementById("btn-online-pill");
+  const onlinePop = document.getElementById("online-popover");
+  if (onlineBtn && onlinePop) {
+    const renderOnlinePopover = () => {
+      const pr = state.presence || { onlineTotal: 1, onlineMembersCount: 0, onlineMembers: [] };
+      const members = pr.onlineMembers || [];
+      const guests = Math.max(0, (pr.onlineTotal || 1) - members.length);
+      onlinePop.innerHTML = `
+        <div class="notif-pop-head">
+          <strong style="font-size:13px;">当前在线 ${pr.onlineTotal || 1} 人</strong>
+          <span style="font-size:11.5px;color:var(--ink-muted);">社员 ${members.length} · 访客 ${guests}</span>
+        </div>
+        <div class="notif-pop-list">
+          ${members.length ? members.map((m) => `
+            <div class="notif-item" data-online-user="${esc(m.username)}">
+              ${avatarHtml(m, 30)}
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12.5px;font-weight:700;color:var(--ink);">${esc(m.nickname)}</div>
+                <div style="font-size:11px;color:var(--ink-muted);">@${esc(m.username)}${m.vrc_name ? ` · VRC: ${esc(m.vrc_name)}` : ""}</div>
+              </div>
+              ${state.user && state.user.username !== m.username ? `<a href="/messages/${esc(m.username)}" data-nav class="btn btn-sm btn-outline" style="padding:2px 7px;font-size:11px;flex-shrink:0;" onclick="event.stopPropagation()">私信</a>` : ""}
+            </div>
+          `).join("") : `<div style="padding:16px;text-align:center;font-size:12.5px;color:var(--ink-muted);">当前仅有访客在线，登录后可显示在这里~</div>`}
+        </div>
+      `;
+      onlinePop.querySelectorAll("[data-online-user]").forEach((el) => {
+        el.onclick = () => {
+          onlinePop.style.display = "none";
+          navigate(`/user/${el.dataset.onlineUser}`);
+        };
+      });
+    };
+    onlineBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const notifPop = document.getElementById("notif-popover");
+      if (notifPop) notifPop.style.display = "none";
+      const open = onlinePop.style.display === "block";
+      onlinePop.style.display = open ? "none" : "block";
+      if (!open) {
+        renderOnlinePopover();
+        try {
+          const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid: localStorage.getItem("wt_cid") || "" }) });
+          state.presence = p;
+          document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
+          renderOnlinePopover();
+        } catch {}
+      }
+    };
+  }
+  if (!window.__wtOnlineOutsideBound) {
+    window.__wtOnlineOutsideBound = true;
+    document.addEventListener("click", (ev) => {
+      const oPop = document.getElementById("online-popover");
+      const oBtn = document.getElementById("btn-online-pill");
+      if (oPop && oPop.style.display === "block" && !oPop.contains(ev.target) && !oBtn?.contains(ev.target)) {
+        oPop.style.display = "none";
+      }
+    });
+  }
+
+  if (state.user) {
       setTimeout(() => {
         if (!document.hidden) {
           api("/api/playtime/heartbeat", {
