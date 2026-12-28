@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 function normalizeCreatorSlug(raw) {
   let s = String(raw || "").trim();
   if (!s) return "";
-  s = s.replace(/^https?:\/\/(www\.)?afdian\.(com|net)\/a\//i, "");
+  s = s.replace(/^https?:\/\/(www\.)?(afdian|ifdian)\.(com|net)\/a\//i, "");
   s = s.replace(/^\/?a\//i, "");
   return s.replace(/\/+.*$/, "").trim();
 }
@@ -43,7 +43,7 @@ export async function queryAfdianOrders({ out_trade_no = "", page = 1, siteCfg =
   const ts = Math.floor(Date.now() / 1000);
   const paramsObj = out_trade_no ? { out_trade_no: String(out_trade_no).trim() } : { page: Number(page) || 1 };
   const payload = signAfdianParams(userId, token, paramsObj, ts);
-  const res = await fetch("https://afdian.com/api/open/query-order", {
+  const res = await fetch("https://ifdian.net/api/open/query-order", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -58,10 +58,10 @@ export async function queryAfdianOrders({ out_trade_no = "", page = 1, siteCfg =
 
 export function buildAfdianPayUrl({ orderNo, creatorSlug, planId }) {
   if (planId) {
-    return `https://afdian.com/order/create?product_type=0&plan_id=${encodeURIComponent(planId)}&custom_order_id=${encodeURIComponent(orderNo)}&remark=${encodeURIComponent(orderNo)}`;
+    return `https://ifdian.net/order/create?product_type=0&plan_id=${encodeURIComponent(planId)}&custom_order_id=${encodeURIComponent(orderNo)}&remark=${encodeURIComponent(orderNo)}`;
   }
   if (creatorSlug) {
-    return `https://afdian.com/a/${encodeURIComponent(creatorSlug)}?custom_order_id=${encodeURIComponent(orderNo)}`;
+    return `https://ifdian.net/a/${encodeURIComponent(creatorSlug)}?custom_order_id=${encodeURIComponent(orderNo)}`;
   }
   return "";
 }
