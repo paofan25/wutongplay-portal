@@ -292,14 +292,14 @@ function renderHeader() {
           <span class="brand-title">${esc(state.siteConfig.siteName || "梧桐游研社")}</span>
           <span class="brand-sub">VRC · 同好社区</span>
         </a>
-        ${navLeft.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p === n.path ? "active" : ""}">${n.label}</a>`).join("")}
+        ${navLeft.map((n) => `<a href="${n.path}" data-nav class="nav-link desktop-only-nav ${p === n.path ? "active" : ""}">${n.label}</a>`).join("")}
       </div>
       <div class="nav-group">
         <div class="notif-wrap">
-          <button type="button" class="online-pill" id="btn-online-pill" title="点击查看当前在线社员" style="cursor:pointer;"><span class="online-dot"></span>实时在线 <span class="online-count-num">${state.presence?.onlineTotal || 1}</span> 人</button>
+          <button type="button" class="online-pill" id="btn-online-pill" title="点击查看当前在线社员" style="cursor:pointer;"><span class="online-dot"></span><span class="online-label-text">实时在线 </span><span class="online-count-num">${state.presence?.onlineTotal || 1}</span><span class="online-label-text"> 人</span></button>
           <div class="notif-popover" id="online-popover" style="display:none;width:300px;"></div>
         </div>
-        ${navRight.map((n) => `<a href="${n.path}" data-nav class="nav-link ${p.startsWith(n.path) ? "active" : ""}">${n.label}</a>`).join("")}
+        ${navRight.map((n) => `<a href="${n.path}" data-nav class="nav-link desktop-only-nav ${p.startsWith(n.path) ? "active" : ""}">${n.label}</a>`).join("")}
         ${
           state.user
             ? `<div class="notif-wrap">
@@ -309,13 +309,63 @@ function renderHeader() {
                  </button>
                  <div class="notif-popover" id="notif-popover" style="display:none;"></div>
                </div>
-               <a href="/messages" data-nav class="nav-link ${p.startsWith("/messages") ? "active" : ""}">${svgIcon("mail", 14)} 消息${(state.unreadMessages + state.pendingFriendRequests) > 0 ? ` <span class="unread-dot">${state.unreadMessages + state.pendingFriendRequests}</span>` : ""}</a>
-               <a href="/profile" data-nav class="nav-link ${p === "/profile" ? "active" : ""}" style="display:inline-flex;align-items:center;gap:6px;">${avatarHtml(state.user, 24)} ${esc(state.user.nickname)}</a>`
-            : `<a href="/login" data-nav class="nav-link ${p === "/login" ? "active" : ""}">登录</a><a href="/register" data-nav class="btn btn-sm btn-primary">加入社团</a>`
+               <a href="/messages" data-nav class="nav-link desktop-only-nav ${p.startsWith("/messages") ? "active" : ""}">${svgIcon("mail", 14)} 消息${(state.unreadMessages + state.pendingFriendRequests) > 0 ? ` <span class="unread-dot">${state.unreadMessages + state.pendingFriendRequests}</span>` : ""}</a>
+               <a href="/profile" data-nav class="nav-link desktop-only-nav ${p === "/profile" ? "active" : ""}" style="display:inline-flex;align-items:center;gap:6px;">${avatarHtml(state.user, 24)} ${esc(state.user.nickname)}</a>`
+            : `<a href="/login" data-nav class="nav-link desktop-only-nav ${p === "/login" ? "active" : ""}">登录</a><a href="/register" data-nav class="btn btn-sm btn-primary desktop-only-nav">加入社团</a>`
         }
+        <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-label="展开导航菜单">☰</button>
+      </div>
+    </div>
+    <div class="mobile-nav-drawer" id="mobile-nav-drawer" style="display:none;">
+      <div class="container">
+        <div class="mobile-drawer-grid">
+          <a href="/forum" data-nav class="mobile-drawer-link ${p.startsWith("/forum") ? "active" : ""}">💬 论坛板块</a>
+          <a href="/xiangqi" data-nav class="mobile-drawer-link ${p.startsWith("/xiangqi") ? "active" : ""}">♟️ 象棋对弈</a>
+          <a href="/rankings" data-nav class="mobile-drawer-link ${p.startsWith("/rankings") ? "active" : ""}">🏆 排行榜</a>
+          <a href="/games" data-nav class="mobile-drawer-link ${p.startsWith("/games") || p.startsWith("/user-game") ? "active" : ""}">🎮 全部作品</a>
+          <a href="/vrc" data-nav class="mobile-drawer-link ${p.startsWith("/vrc") ? "active" : ""}">🌐 VRC 地图</a>
+          <a href="/live" data-nav class="mobile-drawer-link ${p.startsWith("/live") ? "active" : ""}">📺 视频直播</a>
+          <a href="/arcade" data-nav class="mobile-drawer-link ${p.startsWith("/arcade") || p.startsWith("/3d") ? "active" : ""}">🕹️ 3D与小游戏</a>
+          <a href="/store" data-nav class="mobile-drawer-link ${p.startsWith("/store") ? "active" : ""}">✨ 点数与邀请</a>
+          ${state.user && state.user.role === "admin" ? `<a href="/admin" data-nav class="mobile-drawer-link ${p.startsWith("/admin") ? "active" : ""}">🛡️ 站长后台</a>` : ""}
+          ${!state.user ? `<a href="/login" data-nav class="mobile-drawer-link">🔑 登录</a><a href="/register" data-nav class="mobile-drawer-link" style="background:var(--accent-soft);color:var(--accent);font-weight:700;">🌸 加入社团</a>` : ""}
+        </div>
       </div>
     </div>
   `;
+
+  const mbn = document.getElementById("mobile-bottom-nav");
+  if (mbn) {
+    const msgBadge = (state.unreadMessages || 0) + (state.pendingFriendRequests || 0);
+    mbn.innerHTML = `
+      <a href="/" data-nav class="mbn-item ${p === "/" ? "active" : ""}">${svgIcon("home", 19)}<span>主页</span></a>
+      <a href="/footprints" data-nav class="mbn-item ${p.startsWith("/footprints") ? "active" : ""}">${svgIcon("sparkles", 19)}<span>印迹</span></a>
+      <a href="/discover" data-nav class="mbn-item ${p.startsWith("/discover") ? "active" : ""}">${svgIcon("heart", 19)}<span>偶遇</span></a>
+      <a href="/messages" data-nav class="mbn-item ${p.startsWith("/messages") ? "active" : ""}">
+        ${svgIcon("mail", 19)}
+        ${msgBadge > 0 ? `<span class="mbn-badge">${msgBadge > 99 ? "99+" : msgBadge}</span>` : ""}
+        <span>消息</span>
+      </a>
+      <a href="${state.user ? "/profile" : "/login"}" data-nav class="mbn-item ${p === "/profile" || p === "/login" ? "active" : ""}">${svgIcon("user", 19)}<span>${state.user ? "我的" : "登录"}</span></a>
+    `;
+  }
+
+  const mMenuBtn = document.getElementById("btn-mobile-menu");
+  const mDrawer = document.getElementById("mobile-nav-drawer");
+  if (mMenuBtn && mDrawer) {
+    mMenuBtn.onclick = (e) => {
+      e.stopPropagation();
+      const open = mDrawer.style.display === "block";
+      mDrawer.style.display = open ? "none" : "block";
+      mMenuBtn.textContent = open ? "☰" : "✕";
+    };
+    mDrawer.querySelectorAll("[data-nav]").forEach((a) => {
+      a.addEventListener("click", () => {
+        mDrawer.style.display = "none";
+        mMenuBtn.textContent = "☰";
+      });
+    });
+  }
 
   const onlineBtn = document.getElementById("btn-online-pill");
   const onlinePop = document.getElementById("online-popover");

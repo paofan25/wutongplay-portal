@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>梧桐游研社 - 同好论坛 · 印迹 · VRChat地图与3D游戏</title>
   <meta name="description" content="同好论坛 · 印迹动态 · VRChat 地图与自研 3D/2D 作品分享" />
   <link rel="manifest" href="/manifest.json" />
@@ -10,13 +10,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="梧桐游研社" />
   <link rel="apple-touch-icon" href="/assets/kawaii/roles/role_1.png" />
-  <link rel="stylesheet" href="/css/style.css?v=40" />
+  <link rel="stylesheet" href="/css/style.css?v=41" />
 </head>
 <body>
   <div id="app">
     <header class="site-header" id="site-header"></header>
     <main id="main-content"></main>
     <footer class="site-footer" id="site-footer"></footer>
+    <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="移动端主导航"></nav>
   </div>
   <div id="modal-root"></div>
   <div id="toast-root"></div>
@@ -29,7 +30,7 @@
     </div>
   </noscript>
 
-  <script type="module" src="/js/app.js?v=40"></script>
+  <script type="module" src="/js/app.js?v=41"></script>
   <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});</script>
 </body>
 </html>
