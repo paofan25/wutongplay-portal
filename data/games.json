@@ -22,8 +22,8 @@
       "/assets/games/ember-clock-survivor/shot_2.png",
       "/assets/games/ember-clock-survivor/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 27.75,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\001_ember-clock-survivor\\dist\\cn_direct\\ember-clock-survivor-win64-cn-portable.zip",
@@ -31,7 +31,8 @@
     "local_webgl_dir": "public/webgl/ember-clock-survivor",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-26T17:35:05+08:00"
+    "updated_at": "2026-12-26T17:35:05+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-002",
@@ -56,8 +57,8 @@
       "/assets/games/sunstone-vault-dash/shot_2.png",
       "/assets/games/sunstone-vault-dash/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 27.54,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\002_sunstone-vault-dash\\dist\\cn_direct\\sunstone-vault-dash-win64-cn-portable.zip",
@@ -65,7 +66,8 @@
     "local_webgl_dir": "public/webgl/sunstone-vault-dash",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-26T19:36:20+08:00"
+    "updated_at": "2026-12-26T19:36:20+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-003",
@@ -90,8 +92,8 @@
       "/assets/games/tidelantern-deckrun/shot_2.png",
       "/assets/games/tidelantern-deckrun/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 30.3,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\003_tidelantern-deckrun\\dist\\cn_direct\\tidelantern-deckrun-win64-cn-portable.zip",
@@ -99,7 +101,8 @@
     "local_webgl_dir": "public/webgl/tidelantern-deckrun",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-26T21:34:53+08:00"
+    "updated_at": "2026-12-26T21:34:53+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-005",
@@ -124,8 +127,8 @@
       "/assets/games/mosstea-apothecary/shot_2.png",
       "/assets/games/mosstea-apothecary/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 31.26,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\005_mosstea-apothecary\\dist\\cn_direct\\mosstea-apothecary-win64-cn-portable.zip",
@@ -133,7 +136,8 @@
     "local_webgl_dir": "public/webgl/mosstea-apothecary",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-27T01:37:39+08:00"
+    "updated_at": "2026-12-27T01:37:39+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-006",
@@ -158,8 +162,8 @@
       "/assets/games/frostline-relay/shot_2.png",
       "/assets/games/frostline-relay/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 27.9,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\006_frostline-relay\\dist\\cn_direct\\frostline-relay-win64-cn-portable.zip",
@@ -167,7 +171,8 @@
     "local_webgl_dir": "public/webgl/frostline-relay",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T04:04:49+08:00"
+    "updated_at": "2026-12-27T04:04:49+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-007",
@@ -192,8 +197,8 @@
       "/assets/games/honeycomb-bastion/shot_2.png",
       "/assets/games/honeycomb-bastion/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 27.9,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\007_honeycomb-bastion\\dist\\cn_direct\\honeycomb-bastion-win64-cn-portable.zip",
@@ -201,7 +206,8 @@
     "local_webgl_dir": "public/webgl/honeycomb-bastion",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T06:05:14+08:00"
+    "updated_at": "2026-12-27T06:05:14+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-008",
@@ -226,8 +232,8 @@
       "/assets/games/porcelain-bell-run/shot_2.png",
       "/assets/games/porcelain-bell-run/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 27.64,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\008_porcelain-bell-run\\dist\\cn_direct\\porcelain-bell-run-win64-cn-portable.zip",
@@ -235,7 +241,8 @@
     "local_webgl_dir": "public/webgl/porcelain-bell-run",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T07:35:38+08:00"
+    "updated_at": "2026-12-27T07:35:38+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-009",
@@ -260,8 +267,8 @@
       "/assets/games/velvet-rail-deck/shot_2.png",
       "/assets/games/velvet-rail-deck/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 32.74,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\009_velvet-rail-deck\\dist\\cn_direct\\velvet-rail-deck-win64-cn-portable.zip",
@@ -269,7 +276,8 @@
     "local_webgl_dir": "public/webgl/velvet-rail-deck",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T10:07:23+08:00"
+    "updated_at": "2026-12-27T10:07:23+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-010",
@@ -294,8 +302,8 @@
       "/assets/games/saltplumb-flip/shot_2.png",
       "/assets/games/saltplumb-flip/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 28.09,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\010_saltplumb-flip\\dist\\cn_direct\\saltplumb-flip-win64-cn-portable.zip",
@@ -303,7 +311,8 @@
     "local_webgl_dir": "public/webgl/saltplumb-flip",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T12:05:54+08:00"
+    "updated_at": "2026-12-27T12:05:54+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-011",
@@ -328,8 +337,8 @@
       "/assets/games/flourbloom-bakery/shot_2.png",
       "/assets/games/flourbloom-bakery/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 31.37,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\011_flourbloom-bakery\\dist\\cn_direct\\flourbloom-bakery-win64-cn-portable.zip",
@@ -337,7 +346,8 @@
     "local_webgl_dir": "public/webgl/flourbloom-bakery",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T14:20:16+08:00"
+    "updated_at": "2026-12-27T14:20:16+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-012",
@@ -362,8 +372,8 @@
       "/assets/games/silverplate-hall/shot_2.png",
       "/assets/games/silverplate-hall/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 28.23,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\012_silverplate-hall\\dist\\cn_direct\\silverplate-hall-win64-cn-portable.zip",
@@ -371,7 +381,8 @@
     "local_webgl_dir": "public/webgl/silverplate-hall",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T16:26:20+08:00"
+    "updated_at": "2026-12-27T16:26:20+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-013",
@@ -396,8 +407,8 @@
       "/assets/games/glassreef-tideguard/shot_2.png",
       "/assets/games/glassreef-tideguard/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 28.24,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\013_glassreef-tideguard\\dist\\cn_direct\\glassreef-tideguard-win64-cn-portable.zip",
@@ -405,7 +416,8 @@
     "local_webgl_dir": "public/webgl/glassreef-tideguard",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T18:30:23+08:00"
+    "updated_at": "2026-12-27T18:30:23+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-014",
@@ -430,8 +442,8 @@
       "/assets/games/lavender-glassrun/shot_2.png",
       "/assets/games/lavender-glassrun/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 28.23,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\014_lavender-glassrun\\dist\\cn_direct\\lavender-glassrun-win64-cn-portable.zip",
@@ -439,7 +451,8 @@
     "local_webgl_dir": "public/webgl/lavender-glassrun",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T21:22:20+08:00"
+    "updated_at": "2026-12-27T21:22:20+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-015",
@@ -464,8 +477,8 @@
       "/assets/games/persimmon-press-deck/shot_2.png",
       "/assets/games/persimmon-press-deck/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 35.4,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\015_persimmon-press-deck\\dist\\cn_direct\\persimmon-press-deck-win64-cn-portable.zip",
@@ -473,7 +486,8 @@
     "local_webgl_dir": "public/webgl/persimmon-press-deck",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T23:19:46+08:00"
+    "updated_at": "2026-12-27T23:19:46+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-016",
@@ -498,8 +512,8 @@
       "/assets/games/sunpin-zip/shot_2.png",
       "/assets/games/sunpin-zip/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 29.5,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\016_sunpin-zip\\dist\\cn_direct\\sunpin-zip-win64-cn-portable.zip",
@@ -507,7 +521,8 @@
     "local_webgl_dir": "public/webgl/sunpin-zip",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-28T01:48:11+08:00"
+    "updated_at": "2026-12-28T01:48:11+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-017",
@@ -532,8 +547,8 @@
       "/assets/games/snowkiln-atelier/shot_2.png",
       "/assets/games/snowkiln-atelier/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 33.35,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\017_snowkiln-atelier\\dist\\cn_direct\\snowkiln-atelier-win64-cn-portable.zip",
@@ -541,7 +556,8 @@
     "local_webgl_dir": "public/webgl/snowkiln-atelier",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-28T03:49:40+08:00"
+    "updated_at": "2026-12-28T03:49:40+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-018",
@@ -566,8 +582,8 @@
       "/assets/games/ochre-windkeep/shot_2.png",
       "/assets/games/ochre-windkeep/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 28.67,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\018_ochre-windkeep\\dist\\cn_direct\\ochre-windkeep-win64-cn-portable.zip",
@@ -575,7 +591,8 @@
     "local_webgl_dir": "public/webgl/ochre-windkeep",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-28T05:50:36+08:00"
+    "updated_at": "2026-12-28T05:50:36+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-019",
@@ -600,8 +617,8 @@
       "/assets/games/inkseal-shadowrun/shot_2.png",
       "/assets/games/inkseal-shadowrun/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 28.3,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\019_inkseal-shadowrun\\dist\\cn_direct\\inkseal-shadowrun-win64-cn-portable.zip",
@@ -609,7 +626,8 @@
     "local_webgl_dir": "public/webgl/inkseal-shadowrun",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-28T07:44:57+08:00"
+    "updated_at": "2026-12-28T07:44:57+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-020",
@@ -634,8 +652,8 @@
       "/assets/games/cobalt-sailrun/shot_2.png",
       "/assets/games/cobalt-sailrun/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 28.54,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\020_cobalt-sailrun\\dist\\cn_direct\\cobalt-sailrun-win64-cn-portable.zip",
@@ -643,7 +661,8 @@
     "local_webgl_dir": "public/webgl/cobalt-sailrun",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-28T10:15:46+08:00"
+    "updated_at": "2026-12-28T10:15:46+08:00",
+    "free_trial": true
   },
   {
     "id": "1h-021",
@@ -668,8 +687,8 @@
       "/assets/games/lichen-loom-deck/shot_2.png",
       "/assets/games/lichen-loom-deck/shot_3.png"
     ],
-    "price_cny": 12,
-    "price_usd": 2.99,
+    "price_cny": 0,
+    "price_usd": 0,
     "file_size_mb": 33.79,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\021_lichen-loom-deck\\dist\\cn_direct\\lichen-loom-deck-win64-cn-portable.zip",
@@ -677,7 +696,8 @@
     "local_webgl_dir": "public/webgl/lichen-loom-deck",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-28T11:49:43+08:00"
+    "updated_at": "2026-12-28T11:49:43+08:00",
+    "free_trial": true
   },
   {
     "id": "story-01",
