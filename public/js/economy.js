@@ -1,4 +1,5 @@
 import { svgIcon } from "./icons.js";
+import { renderPromoKitSection, bindPromoKitEvents } from "./promo_kit.js";
 
 export function openGiftShopModal({ targetUser, state, api, toast, esc, onSent }) {
   const gifts = state.giftCatalog || [];
@@ -193,7 +194,9 @@ export async function renderStoreHub({ state, api, toast, esc, avatarHtml, navig
           <h3 style="margin-top:0;">已邀请的好友 (${inv.count})</h3>
           ${inv.invitees.map((u) => `<div class="match-row"><div style="display:flex;align-items:center;gap:8px;">${avatarHtml(u, 26)} <a href="/user/${esc(u.username)}" data-nav style="font-weight:700;">${esc(u.nickname)}</a></div><span style="font-family:var(--font-mono);color:var(--accent);">+${u.reward_points} 点</span></div>`).join("") || `<p style="font-size:13px;color:var(--ink-muted);">还没有邀请记录，快把链接发给 VRC 好友吧~</p>`}
         </div>
+        ${renderPromoKitSection({ inviteCode: inv.code, nickname: state.user?.nickname || "社员", esc })}
       `;
+      bindPromoKitEvents({ container: body, inviteCode: inv.code, nickname: state.user?.nickname || "社员", toast });
       document.getElementById("btn-copy-inv-link").onclick = () => {
         navigator.clipboard?.writeText(inviteLink);
         toast("专属邀请链接已复制！");

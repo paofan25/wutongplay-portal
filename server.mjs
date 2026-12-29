@@ -614,16 +614,53 @@ function buildSsrBody(pathname, cfg) {
     const worlds = db.prepare("SELECT title, subtitle, description FROM vrc_worlds ORDER BY sort_order ASC").all();
     return `<div class="container ssr-shell"><h1>VRChat 地图馆 - ${escHtml(cfg.siteName)}</h1><ul>${worlds.map((w) => `<li><strong>${escHtml(w.title)}</strong> (${escHtml(w.subtitle)})：${escHtml(w.description)}</li>`).join("")}</ul></div>`;
   }
+  const ugMatch = pathname.match(/^\/user-game\/(\d+)$/);
+  if (ugMatch) {
+    const g = db.prepare("SELECT g.*, u.nickname AS author_name FROM user_games g JOIN users u ON u.id = g.author_id WHERE g.id = ? AND g.status = 'published'").get(Number(ugMatch[1]));
+    if (g) {
+      const revs = db.prepare("SELECT r.rating, r.content, u.nickname FROM game_reviews r JOIN users u ON u.id = r.user_id WHERE r.game_slug = ? ORDER BY r.id DESC LIMIT 8").all(`cg-${g.id}`);
+      return `<div class="container ssr-shell"><h1>${escHtml(g.title)} - 玩家自研免费网页游戏 | ${escHtml(cfg.siteName)}</h1><p>作者：${escHtml(g.author_name)} · ${escHtml(g.dimension)} · ${escHtml(g.tags)}</p><p>${escHtml(g.summary)}</p><ul>${revs.map((r) => `<li>${escHtml(r.nickname)} (${r.rating}★)：${escHtml(r.content)}</li>`).join("")}</ul></div>`;
+    }
+  }
+  const gmMatch = pathname.match(/^\/games\/([^/]+)$/);
+  if (gmMatch) {
+    const g = readGamesWithOverrides().find((x) => x.slug === gmMatch[1]);
+    if (g) {
+      const revs = db.prepare("SELECT r.rating, r.content, u.nickname FROM game_reviews r JOIN users u ON u.id = r.user_id WHERE r.game_slug = ? ORDER BY r.id DESC LIMIT 8").all(g.slug);
+      return `<div class="container ssr-shell"><h1>${escHtml(g.title_zh)} (${escHtml(g.title_en)}) - ${escHtml(cfg.siteName)}</h1><p>${escHtml(g.summary_zh)}</p><ul>${revs.map((r) => `<li>${escHtml(r.nickname)} (${r.rating}★)：${escHtml(r.content)}</li>`).join("")}</ul></div>`;
+    }
+  }
+  const fmMatch = pathname.match(/^\/forum\/(\d+)$/);
+  if (fmMatch) {
+    const p = db.prepare("SELECT p.title, p.content, u.nickname FROM forum_posts p JOIN users u ON u.id = p.author_id WHERE p.id = ?").get(Number(fmMatch[1]));
+    if (p) {
+      return `<div class="container ssr-shell"><h1>${escHtml(p.title)} - ${escHtml(cfg.siteName)}</h1><p>作者：${escHtml(p.nickname)}</p><p>${escHtml(String(p.content || "").replace(/<[^>]+>/g, " ").slice(0, 600))}</p></div>`;
+    }
+  }
+  if (pathname === "/xiangqi") {
+    return `<div class="container ssr-shell"><h1>免费在线中国象棋 · 排位匹配与复盘分析 - ${escHtml(cfg.siteName)}</h1><p>支持实时在线天梯匹配、好友约战、5 档人机对弈、胜负统计与天天象棋式复盘分析，免下载打开即玩。</p></div>`;
+  }
+  if (pathname === "/discover") {
+    return `<div class="container ssr-shell"><h1>VRChat 扩列交友 · 偶遇划卡与随机对话 - ${escHtml(cfg.siteName)}</h1><p>寻找 VRChat 跑图搭子、改模同好与独立游戏伙伴，支持划卡配对、互关加好友与实时私信。</p></div>`;
+  }
+  if (pathname === "/games") {
+    const cgs = db.prepare("SELECT id, title, summary FROM user_games WHERE status = 'published' ORDER BY id DESC LIMIT 20").all();
+    const games = readGamesWithOverrides().slice(0, 30);
+    return `<div class="container ssr-shell"><h1>免费网页独立游戏与玩家自研作品库 - ${escHtml(cfg.siteName)}</h1><ul>${cgs.map((g) => `<li><a href="/user-game/${g.id}">${escHtml(g.title)}</a>：${escHtml(g.summary)}</li>`).join("")}${games.map((g) => `<li><a href="/games/${escHtml(g.slug)}">${escHtml(g.title_zh)}</a>：${escHtml(g.summary_zh)}</li>`).join("")}</ul></div>`;
+  }
   const posts = db.prepare("SELECT p.id, p.title, p.content, u.nickname FROM forum_posts p JOIN users u ON u.id = p.author_id ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT 12").all();
+  const cgs = db.prepare("SELECT id, title, dimension FROM user_games WHERE status = 'published' ORDER BY id DESC LIMIT 8").all();
   const games = readGamesWithOverrides().slice(0, 8);
   return `
     <div class="container ssr-shell">
-      <h1>${escHtml(cfg.siteName)} - VRC 与独立游戏同好社区</h1>
+      <h1>${escHtml(cfg.siteName)} (${escHtml(cfg.siteNameEn)}) - VRChat地图 · 免费网页独立游戏 · 在线象棋</h1>
       <p>${escHtml(cfg.tagline)}</p>
-      <nav><a href="/footprints">印迹广场</a><a href="/forum">论坛板块</a><a href="/vrc">VRChat 地图馆</a><a href="/arcade">3D与小游戏</a><a href="/games">全部作品</a></nav>
+      <nav><a href="/footprints">印迹广场</a><a href="/discover">偶遇划卡</a><a href="/xiangqi">在线象棋</a><a href="/forum">论坛板块</a><a href="/vrc">VRChat 地图馆</a><a href="/arcade">3D与小游戏</a><a href="/games">全部作品</a></nav>
+      <h2>玩家自研网页游戏</h2>
+      <ul>${cgs.map((g) => `<li><a href="/user-game/${g.id}">${escHtml(g.title)}</a> (${escHtml(g.dimension)})</li>`).join("")}</ul>
       <h2>最新论坛讨论</h2>
       <ul>${posts.map((p) => `<li><a href="/forum/${p.id}">${escHtml(p.title)}</a> - ${escHtml(p.nickname)}</li>`).join("")}</ul>
-      <h2>自研 3D / 2D 作品</h2>
+      <h2>站内 3D / 2D 作品</h2>
       <ul>${games.map((g) => `<li><a href="/games/${escHtml(g.slug)}">${escHtml(g.title_zh)}</a> (${escHtml(g.dimension)})</li>`).join("")}</ul>
     </div>
   `;
@@ -632,19 +669,19 @@ function buildSsrBody(pathname, cfg) {
 function renderIndexWithMeta(pathname) {
   const cfg = readSiteConfig();
   let html = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf-8");
-  const routeMeta = {
-    "/": { title: `${cfg.siteName} - VRC 跑图 · 同好论坛 · 印迹与 3D 作品`, desc: cfg.tagline },
-    "/games": { title: `全部自研游戏库 - ${cfg.siteName}`, desc: "浏览并下载全系列 2D/3D 独立游戏" },
+  let routeMeta = {
+    "/": { title: `${cfg.siteName} (${cfg.siteNameEn}) - VRChat地图 · 免费网页独立游戏 · 在线象棋与同好社区`, desc: cfg.tagline },
+    "/games": { title: `免费网页独立游戏与玩家自研作品库 - ${cfg.siteName}`, desc: "免下载在线试玩《数阵对决》等玩家自研游戏与 39+ 款 2D/3D 独立游戏" },
     "/play": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "即点即玩网页小游戏与 3D WebGL 作品" },
     "/forum": { title: `同好交流论坛 - ${cfg.siteName}`, desc: "VRC 跑图改模、攻略评测与玩家交流" },
-    "/discover": { title: `偶遇划卡与随机对话 - ${cfg.siteName}`, desc: "划卡交友、匿名随机对话与互关配对" },
-    "/xiangqi": { title: `相弈象棋 · 在线匹配对弈 - ${cfg.siteName}`, desc: "在线天梯匹配、好友邀战与人机对弈" },
-    "/store": { title: `支持创作与作品合集 - ${cfg.siteName}`, desc: "单品支持、全站合集与独立开发支持" },
+    "/discover": { title: `VRChat 扩列交友 · 偶遇划卡 - ${cfg.siteName}`, desc: "划卡交友、匿名随机对话与互关配对" },
+    "/xiangqi": { title: `免费在线中国象棋 · 排位匹配与复盘分析 - ${cfg.siteName}`, desc: "在线天梯匹配、好友邀战、5档人机对弈与复盘分析" },
+    "/store": { title: `点数中心与邀请有礼 - ${cfg.siteName}`, desc: "点数兑换、邀请好友与独立创作支持" },
     "/support": { title: `联系我们 - ${cfg.siteName}`, desc: `客服邮箱 ${cfg.supportEmail}` },
     "/footprints": { title: `印迹广场与印记图鉴 - ${cfg.siteName}`, desc: "社员动态、每日打卡与印记收集" },
     "/vrc": { title: `VRChat 地图馆 - ${cfg.siteName}`, desc: "自制 VRChat 世界链接与 360° 全景预览" },
     "/arcade": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场、3D 世界画廊与休闲小游戏" },
-    "/rankings": { title: `社区排行榜与荣誉殿堂 - ${cfg.siteName}`, desc: "社员积分榜、游玩时长榜、魅力人气榜与游戏高分榜" },
+    "/rankings": { title: `社区排行榜与成员展示墙 - ${cfg.siteName}`, desc: "社员积分榜、游玩时长榜、魅力人气榜与象棋排位榜" },
     "/live": { title: `视频与直播实况 - ${cfg.siteName}`, desc: "VRC 跑图实况、短视频分享与站内直播" },
     "/messages": { title: `社员私信 - ${cfg.siteName}`, desc: "社员点对点私信交流" },
     "/3d": { title: `3D 展厅与游乐场 - ${cfg.siteName}`, desc: "3D WebGL 实机剧场与 3D 世界画廊" },
@@ -654,7 +691,24 @@ function renderIndexWithMeta(pathname) {
     "/legal/terms": { title: `服务条款 - ${cfg.siteName}`, desc: "平台使用与数字内容条款" },
     "/legal/privacy": { title: `隐私政策 - ${cfg.siteName}`, desc: "用户数据与 Cookie 隐私保护说明" },
     "/legal/refund": { title: `退款政策 - ${cfg.siteName}`, desc: "数字作品退款规则" },
-  }[pathname] || { title: `${cfg.siteName} - ${cfg.siteNameEn}`, desc: cfg.tagline };
+  }[pathname];
+
+  if (!routeMeta) {
+    const ugM = pathname.match(/^\/user-game\/(\d+)$/);
+    const gmM = pathname.match(/^\/games\/([^/]+)$/);
+    const fmM = pathname.match(/^\/forum\/(\d+)$/);
+    if (ugM) {
+      const g = db.prepare("SELECT title, summary FROM user_games WHERE id = ? AND status = 'published'").get(Number(ugM[1]));
+      if (g) routeMeta = { title: `${g.title} - 免费网页游戏在线试玩 | ${cfg.siteName}`, desc: String(g.summary || cfg.tagline).slice(0, 140) };
+    } else if (gmM) {
+      const g = readGamesWithOverrides().find((x) => x.slug === gmM[1]);
+      if (g) routeMeta = { title: `${g.title_zh} (${g.title_en}) - ${cfg.siteName}`, desc: String(g.summary_zh || cfg.tagline).slice(0, 140) };
+    } else if (fmM) {
+      const p = db.prepare("SELECT title FROM forum_posts WHERE id = ?").get(Number(fmM[1]));
+      if (p) routeMeta = { title: `${p.title} - ${cfg.siteName}`, desc: cfg.tagline };
+    }
+  }
+  if (!routeMeta) routeMeta = { title: `${cfg.siteName} - ${cfg.siteNameEn}`, desc: cfg.tagline };
 
   const canonical = `https://${cfg.domain || "wutongplay.top"}${pathname}`;
   const sv = cfg.seoVerification || {};

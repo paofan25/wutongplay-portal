@@ -1671,6 +1671,7 @@ async function renderHome() {
         try {
           const res = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ account: fd.get("account"), password: fd.get("password") }) });
           state.user = res.user;
+      if (mode === "register") localStorage.removeItem("wt_pending_invite");
           toast(`欢迎回来，${res.user.nickname}！`);
           renderHeader();
           renderHome();
@@ -2384,6 +2385,7 @@ async function renderTapTapGameHub({ type = "official", id = null, slug = null }
                 ${downloadUrl ? `<a href="${esc(downloadUrl)}" ${isCommunity ? 'target="_blank" rel="noopener"' : ""} class="btn btn-sm btn-outline">⬇ 下载${g.file_size_mb ? ` (${g.file_size_mb} MB)` : ""}</a>` : ""}
                 ${hasPay ? `<button type="button" class="btn btn-sm btn-secondary" id="tap-pay-btn">${price > 0 ? `¥${price} 购买` : "赞助作者"}</button>` : ""}
                 ${isCommunity ? `<button type="button" class="btn btn-sm ${g.likedByMe ? "btn-primary" : "btn-outline"}" id="tap-like-btn">♥ ${g.likes_count || 0}</button>` : ""}
+                <button type="button" class="btn btn-sm btn-outline" id="tap-share-btn">🔗 分享作品</button>
               </div>
             </div>
             <div class="tap-score-box">
@@ -2443,6 +2445,14 @@ async function renderTapTapGameHub({ type = "official", id = null, slug = null }
           g.likes_count = r.likes_count;
           g.likedByMe = Boolean(r.liked);
           renderHub();
+        };
+      }
+      const tapShareBtn = document.getElementById("tap-share-btn");
+      if (tapShareBtn) {
+        tapShareBtn.onclick = () => {
+          const sUrl = buildShareUrl(isCommunity ? `/user-game/${g.id}` : `/games/${g.slug}`);
+          navigator.clipboard?.writeText(`【梧桐VRC】来试玩《${isCommunity ? g.title : g.title_zh}》：${sUrl}`);
+          toast("作品分享链接已复制（已自动附带你的邀请码）！");
         };
       }
       root.querySelectorAll("[data-taptab]").forEach((b) => {
@@ -3038,8 +3048,14 @@ function renderForgotPasswordPage() {
   };
 }
 
+function buildShareUrl(path = window.location.pathname) {
+  const url = new URL(path, window.location.origin);
+  if (state.user?.invite_code) url.searchParams.set("invite", state.user.invite_code);
+  return url.toString();
+}
+
 function renderAuthPage(mode) {
-  const urlInvite = new URLSearchParams(window.location.search).get("invite") || "";
+  const urlInvite = new URLSearchParams(window.location.search).get("invite") || localStorage.getItem("wt_pending_invite") || "";
   document.getElementById("main-content").innerHTML = `
     <div class="container section-block" style="max-width:460px;">
       <div class="white-card">
@@ -3143,6 +3159,7 @@ function renderAuthPage(mode) {
     try {
       const res = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
       state.user = res.user;
+      if (mode === "register") localStorage.removeItem("wt_pending_invite");
       if (mode === "register") {
         state.unreadMessages = 1;
         state.unreadNotifications = 1;
@@ -3320,7 +3337,7 @@ async function openUserMiniCard(username) {
       ...(String(u.favorite_tags || "").split(/[,，/\s]+/).filter(Boolean).slice(0, 3)),
     ].filter(Boolean).slice(0, 6);
 
-    const cardUrl = `${window.location.origin}/user/${u.username}?card=1`;
+    const cardUrl = buildShareUrl(`/user/${u.username}?card=1`);
     const ranks = [
       { label: `🏆 积分 #${u.rank_points || "-"}`, n: u.rank_points || 999 },
       { label: `🌸 魅力 #${u.rank_charm || "-"}`, n: u.rank_charm || 999 },
@@ -3748,6 +3765,7 @@ async function renderProfilePage(publicUsername = null) {
         if (res.profileCompletion) state.profileCompletion = res.profileCompletion;
         if (res.user) {
           state.user = res.user;
+      if (mode === "register") localStorage.removeItem("wt_pending_invite");
           u.points = res.user.points;
         }
         renderHeader();
@@ -4169,6 +4187,7 @@ async function renderProfilePage(publicUsername = null) {
           const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ avatar_url: url }) });
           u.avatar_url = res.user.avatar_url;
           state.user = res.user;
+      if (mode === "register") localStorage.removeItem("wt_pending_invite");
           toast("头像已上传并自动保存！");
           renderHeader();
           drawProfile();
@@ -4189,6 +4208,7 @@ async function renderProfilePage(publicUsername = null) {
           const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ banner_url: url }) });
           u.banner_url = res.user.banner_url;
           state.user = res.user;
+      if (mode === "register") localStorage.removeItem("wt_pending_invite");
           toast("头图 Banner 已上传并自动保存！");
           drawProfile();
         } catch (err) {
@@ -4205,6 +4225,7 @@ async function renderProfilePage(publicUsername = null) {
             const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ banner_url: "" }) });
             u.banner_url = res.user.banner_url || "";
             state.user = res.user;
+      if (mode === "register") localStorage.removeItem("wt_pending_invite");
             toast("已清除自定义头图");
             drawProfile();
           } catch (err) { toast(err.message); }
@@ -4233,6 +4254,7 @@ async function renderProfilePage(publicUsername = null) {
             const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ swipe_cover_url: url }) });
             u.swipe_cover_url = res.user.swipe_cover_url;
             state.user = res.user;
+      if (mode === "register") localStorage.removeItem("wt_pending_invite");
             if (res.profileCompletion) state.profileCompletion = res.profileCompletion;
             toast(res.totalRewardAdded > 0 ? `划卡封面已上传！完善档案奖励 +${res.totalRewardAdded} 积分` : "划卡封面已上传！");
             renderHeader();
@@ -4252,6 +4274,7 @@ async function renderProfilePage(publicUsername = null) {
           };
           const res = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(payload) });
           state.user = res.user;
+      if (mode === "register") localStorage.removeItem("wt_pending_invite");
           if (res.profileCompletion) state.profileCompletion = res.profileCompletion;
           toast(res.totalRewardAdded > 0 ? `档案已保存！完善资料奖励 +${res.totalRewardAdded} 积分！` : "档案与装扮已保存！");
           renderHeader();
@@ -4695,6 +4718,8 @@ function connectEventStream() {
 }
 
 async function init() {
+  const pendingInv = new URLSearchParams(window.location.search).get("invite");
+  if (pendingInv) localStorage.setItem("wt_pending_invite", pendingInv.trim().toUpperCase());
   const [boot, gamesRes] = await Promise.all([api("/api/bootstrap"), api("/api/games")]);
   Object.assign(state, {
     siteConfig: boot.siteConfig,

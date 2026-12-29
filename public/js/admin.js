@@ -1,4 +1,5 @@
 // Admin Console ES Module
+import { renderPromoKitSection, bindPromoKitEvents } from "./promo_kit.js";
 
 export async function renderAdminPage({ state, api, toast, esc, navigate }) {
   const main = document.getElementById("main-content");
@@ -640,7 +641,9 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
             <button class="btn btn-outline" type="button" id="adm-push-baidu">🚀 一键推送全站到百度</button>
           </div>
         </form>
+        ${renderPromoKitSection({ inviteCode: state.user?.invite_code || "", nickname: state.user?.nickname || "站长", esc })}
       `;
+      bindPromoKitEvents({ container: bodyEl, inviteCode: state.user?.invite_code || "", nickname: state.user?.nickname || "站长", toast });
       document.getElementById("adm-seo-form").onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);

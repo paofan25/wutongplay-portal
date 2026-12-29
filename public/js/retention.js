@@ -25,7 +25,7 @@ export function openQuickAuthModal({ state, api, toast, esc, onSuccess, reasonTe
               <input class="input-field" name="password" type="password" minlength="6" placeholder="设置密码（至少6位）" required />
               <input class="input-field" name="nickname" maxlength="24" placeholder="昵称（选填，默认同用户名）" />
               <input class="input-field" name="vrc_input" placeholder="VRChat 主页链接或昵称（选填，自动识别）" />
-              <input class="input-field" name="invite_code" placeholder="好友邀请码（选填，双方各得点数）" style="text-transform:uppercase;" />
+              <input class="input-field" name="invite_code" value="${esc(localStorage.getItem("wt_pending_invite") || "")}" placeholder="好友邀请码（选填，双方各得点数）" style="text-transform:uppercase;" />
             ` : `
               <input class="input-field" name="account" placeholder="用户名或邮箱" required />
               <input class="input-field" name="password" type="password" placeholder="密码" required />
@@ -48,6 +48,7 @@ export function openQuickAuthModal({ state, api, toast, esc, onSuccess, reasonTe
           body: JSON.stringify(payload),
         });
         state.user = res.user;
+        if (mode === "register") localStorage.removeItem("wt_pending_invite");
         root.innerHTML = "";
         toast(mode === "register" ? "欢迎入社！+100 积分已到账~" : `欢迎回来，${res.user.nickname}！`);
         if (onSuccess) onSuccess(res.user);
