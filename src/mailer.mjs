@@ -136,3 +136,48 @@ export async function sendFeedbackEmail({ toEmails = [], category = "网站报�
   }
   return { ok: false, error: "mailer_unconfigured" };
 }
+
+
+export async function sendRecallEmail({ toEmail, nickname, title, body, link = "/" }) {
+  const to = String(toEmail || "").trim();
+  if (!to || !to.includes("@")) return { ok: false, reason: "invalid_email" };
+  const escH = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const safeName = escH(nickname || "社员");
+  const safeTitle = escH(title || "你有新的社区动态");
+  const safeBody = escH(body || "快回梧桐游研社看看吧~");
+  const ctaUrl = `https://wutongplay.top${String(link || "/").startsWith("/") ? link : "/"}`;
+  const subject = `【梧桐游研社】${String(title || "你有新消息").slice(0, 80)}`;
+  const text = `${safeName} 你好，\n\n${title}\n${body || ""}\n\n点击查看：${ctaUrl}\n\n（可在个人主页 -> 装扮与设置中关闭离线邮件提醒）`;
+  const html = `
+    <div style="font-family:'PingFang SC','Microsoft YaHei',sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#FAF7F2;color:#2C272B;border:1px solid #E8E0D7;border-radius:12px;">
+      <h2 style="margin:0 0 10px;font-size:18px;color:#D95B7A;">梧桐游研社 · 离线动态提醒</h2>
+      <p style="margin:0 0 12px;font-size:14px;color:#685F66;">${safeName} 你好，你离线期间有新的互动：</p>
+      <div style="background:#FFFFFF;border:1px solid #E8E0D7;border-radius:10px;padding:16px;margin-bottom:16px;">
+        <div style="font-weight:700;font-size:15px;color:#2C272B;margin-bottom:6px;">${safeTitle}</div>
+        <div style="font-size:13.5px;color:#685F66;line-height:1.6;">${safeBody}</div>
+      </div>
+      <a href="${escH(ctaUrl)}" style="display:inline-block;padding:10px 20px;background:#D95B7A;color:#FFFFFF;text-decoration:none;border-radius:8px;font-weight:700;font-size:14px;">立即前往查看 →</a>
+      <p style="margin:16px 0 0;font-size:11.5px;color:#9A9098;">每小时最多发送 1 封提醒；如需退订，请前往「个人主页 → 装扮与设置」关闭离线邮件提醒。</p>
+    </div>
+  `;
+
+  if (RESEND_API_KEY) {
+    const res = await fetch(`${RESEND_API_BASE}/emails`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, html, text }),
+    });
+    return { ok: res.ok, mode: "resend", status: res.status };
+  }
+  if (BREVO_API_KEY) {
+    const emailMatch = MAIL_FROM.match(/<([^>]+)>/);
+    const senderEmail = emailMatch ? emailMatch[1] : "noreply@wutongplay.top";
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": BREVO_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ sender: { name: "梧桐游研社", email: senderEmail }, to: [{ email: to, name: safeName }], subject, htmlContent: html, textContent: text }),
+    });
+    return { ok: res.ok, mode: "brevo", status: res.status };
+  }
+  return { ok: false, reason: "unconfigured" };
+}

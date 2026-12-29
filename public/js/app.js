@@ -13,6 +13,19 @@ import { renderChatCenter } from "./chat.js";
 import { openGiftShopModal, renderStoreHub, renderLiveHub } from "./economy.js";
 import { renderDiscoverPage } from "./social_match.js";
 import { renderXiangqiPage, renderXiangqiHomeCard } from "./xiangqi.js";
+import {
+  openQuickAuthModal,
+  mountGuestRewardBar,
+  renderCheckinStreakCard,
+  bindCheckinStreakEvents,
+  renderDailyPollCard,
+  bindDailyPollEvents,
+  renderCommunityPulseBar,
+  bindPulseBarEvents,
+  renderNewcomerWelcomeCard,
+  bindNewcomerWelcomeEvents,
+  mountPwaInstallBanner,
+} from "./retention.js";
 
 const state = {
   siteConfig: {},
@@ -1156,10 +1169,12 @@ async function renderHome() {
           <img src="/assets/kawaii/hero_chiffon_cutout.png" alt="戚风看板娘" class="banner-mascot" />
         </section>
 
+        <div id="home-pulse-wrap" style="margin-top:14px;">${renderCommunityPulseBar(state.pulse, esc)}</div>
         <div id="home-xiangqi-widget" style="margin-bottom:16px;"></div>
 
         <div class="forum-main-grid">
           <div class="main-col">
+            ${renderDailyPollCard({ poll: state.dailyPoll, esc })}
             <div class="panel">
               <div class="tab-bar">
                 <div class="tab-pills">
@@ -1279,7 +1294,8 @@ async function renderHome() {
           </div>
 
           <aside class="side-col">
-            ${loginCardHtml}
+            ${state.user ? renderCheckinStreakCard({ checkinState: state.checkinState, user: state.user, esc }) : loginCardHtml}
+            ${renderNewcomerWelcomeCard({ newcomers: state.newcomers, user: state.user, esc, avatarHtml })}
 
             <div class="panel">
               <div class="panel-head" style="margin-bottom:4px;">
@@ -1609,16 +1625,10 @@ async function renderHome() {
       } catch (err) { toast(err?.message || "发布失败"); }
     };
 
-    const checkinBtn = document.getElementById("btn-checkin");
-    if (checkinBtn) {
-      checkinBtn.onclick = async () => {
-        const res = await api("/api/checkin", { method: "POST" });
-        state.checkedInToday = true;
-        state.user.points = res.points;
-        toast(res.alreadyCheckedIn ? "今天已经签过到啦" : "签到成功！积分 +15，解锁「晨光打卡」印记");
-        renderHome();
-      };
-    }
+    bindCheckinStreakEvents({ state, api, toast, onUpdated: () => { renderHeader(); renderHome(); } });
+    bindDailyPollEvents({ state, api, toast, esc, onUpdated: () => { renderHeader(); renderHome(); } });
+    bindPulseBarEvents(state.pulse, navigate);
+    bindNewcomerWelcomeEvents({ state, api, toast, esc, onUpdated: () => { renderHeader(); renderHome(); } });
 
     document.querySelectorAll("[data-hboard]").forEach((b) => (b.onclick = () => { activeBoard = b.dataset.hboard; drawHome(); }));
     document.querySelectorAll("[data-hsort]").forEach((b) => (b.onclick = () => { sortMode = b.dataset.hsort; drawHome(); }));
@@ -4543,6 +4553,10 @@ async function init() {
     siteConfig: boot.siteConfig,
     user: boot.user,
     checkedInToday: boot.checkedInToday,
+    checkinState: boot.checkinState || null,
+    dailyPoll: boot.dailyPoll || null,
+    pulse: boot.pulse || [],
+    newcomers: boot.newcomers || [],
     stats: boot.stats,
     boards: boot.boards || [],
     announcements: boot.announcements || [],
@@ -4671,7 +4685,7 @@ async function init() {
   }
   const pingPresence = async () => {
     try {
-      const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid }) });
+      const p = await api("/api/presence/ping", { method: "POST", body: JSON.stringify({ cid, path: window.location.pathname }) });
       state.presence = p;
       document.querySelectorAll(".online-count-num").forEach((el) => (el.textContent = String(p.onlineTotal || 1)));
       if (state.user && p.unreadNotifications !== undefined) {
@@ -4689,6 +4703,8 @@ async function init() {
   };
   pingPresence();
   setInterval(pingPresence, 25000);
+  mountGuestRewardBar({ state, api, toast, esc, onAuthed: () => { renderHeader(); render(); } });
+  mountPwaInstallBanner(toast);
 }
 
 init();

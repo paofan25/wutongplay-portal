@@ -13,7 +13,7 @@ import {
   scheduleCloudSync,
   uploadMediaToCloud,
 } from "./src/cloud_sync.mjs";
-import { getMailerProvider, isMailerConfigured, sendResetCodeEmail, sendFeedbackEmail } from "./src/mailer.mjs";
+import { getMailerProvider, isMailerConfigured, sendResetCodeEmail, sendFeedbackEmail, sendRecallEmail } from "./src/mailer.mjs";
 import { parseVrcInput, isAllowedVrcImgUrl, fetchLiveVrcUserStatus, clearVrcLiveCache, testVrcAuthCookie, loginVrcServiceAccount } from "./src/vrc_parser.mjs";
 import {
   getAfdianConfig,
@@ -88,7 +88,7 @@ const MIME = {
   ".ogg": "video/ogg",
 };
 
-const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, COALESCE(xiangqi_elo, 1200) AS xiangqi_elo, COALESCE(swipe_enabled, 1) AS swipe_enabled, swipe_cover_url, swipe_headline, swipe_looking_for, swipe_active_time, swipe_mbti, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, nudge_emoji, nudge_action, last_login_at, created_at`;
+const SAFE_USER_COLS = `id, username, email, nickname, avatar_emoji, avatar_bg, avatar_url, avatar_frame, profile_theme, signature, favorite_tags, social_link, badges_json, equipped_title, role, status, bio, points, charm, profile_views, gender, birthday, guild_name, partner_name, playtime_seconds, wins_count, matches_count, COALESCE(xiangqi_elo, 1200) AS xiangqi_elo, COALESCE(swipe_enabled, 1) AS swipe_enabled, swipe_cover_url, swipe_headline, swipe_looking_for, swipe_active_time, swipe_mbti, vrc_name, vrc_rank, vrc_status, vrc_status_desc, vrc_current_world, vrc_device, banner_url, vrc_profile_url, vip_until, invite_code, invited_by, nudge_emoji, nudge_action, COALESCE(email_notify_enabled, 1) AS email_notify_enabled, last_login_at, created_at`;
 
 function isVipUser(u) {
   const today = new Date().toISOString().slice(0, 10);
@@ -373,7 +373,7 @@ function getSessionUser(req) {
               u.avatar_frame, u.profile_theme, u.signature, u.favorite_tags, u.social_link,
               u.badges_json, u.equipped_title, u.role, u.status, u.bio, u.points,
               u.charm, u.profile_views, u.gender, u.birthday, u.guild_name, u.partner_name,
-              u.playtime_seconds, u.wins_count, u.matches_count, COALESCE(u.xiangqi_elo, 1200) AS xiangqi_elo, COALESCE(u.swipe_enabled, 1) AS swipe_enabled, u.swipe_cover_url, u.swipe_headline, u.swipe_looking_for, u.swipe_active_time, u.swipe_mbti, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_status_desc, u.vrc_current_world, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.nudge_emoji, u.nudge_action, u.last_login_at, u.created_at
+              u.playtime_seconds, u.wins_count, u.matches_count, COALESCE(u.xiangqi_elo, 1200) AS xiangqi_elo, COALESCE(u.swipe_enabled, 1) AS swipe_enabled, u.swipe_cover_url, u.swipe_headline, u.swipe_looking_for, u.swipe_active_time, u.swipe_mbti, u.vrc_name, u.vrc_rank, u.vrc_status, u.vrc_status_desc, u.vrc_current_world, u.vrc_device, u.banner_url, u.vrc_profile_url, u.vip_until, u.invite_code, u.invited_by, u.nudge_emoji, u.nudge_action, COALESCE(u.email_notify_enabled, 1) AS email_notify_enabled, u.last_login_at, u.created_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`
@@ -700,6 +700,117 @@ const server = http.createServer(async (req, res) => {
     res._needsCloudSync = method === "POST" || method === "PATCH" || method === "DELETE";
     res._debounceCloudSync = pathname !== "/api/webhooks/afdian" && pathname !== "/api/auth/register";
 
+const STREAK_REWARDS = [15, 20, 35, 40, 60, 75, 150];
+const DAILY_POLLS = [
+  { question: "今晚打算在梧桐游研社怎么玩？", options: ["去 VRChat 跑图拍照", "来几局象棋排位上分", "试玩站内小游戏 / 自研作品", "在印迹广场摸鱼聊天"] },
+  { question: "你最期待站内下一批新增什么内容？", options: ["更多自制 VRChat 世界", "新的联机小游戏 / 棋牌", "长篇剧情向独立游戏", "更多社区活动与徽章"] },
+  { question: "平时在 VRC 里最常处于哪种状态？", options: ["Join Me 欢迎来找我", "Ask Me 先问一下", "镜前挂机听歌发呆", "和固定搭子跑恐怖/解密图"] },
+  { question: "你更喜欢哪种独立游戏节奏？", options: ["10分钟一局的爽快肉鸽", "烧脑推理与多结局剧情", "轻松治愈的探索收集", "硬核策略或卡牌对战"] },
+];
+const FORTUNE_POOL = [
+  { title: "上上签 · 欧皇附体", points: 66, text: "今日运势爆棚！适合开新图、冲象棋排位" },
+  { title: "大吉 · 镜前好运", points: 45, text: "今天在镜前很容易遇到合拍的同好" },
+  { title: "中吉 · 跑图顺风", points: 30, text: "宜探索新世界、发一条印迹记录心情" },
+  { title: "中吉 · 棋开得胜", points: 28, text: "棋路通畅，适合来一局 10 分钟快棋" },
+  { title: "小吉 · 灵感迸发", points: 22, text: "适合逛逛玩家自研作品并留下一条评价" },
+  { title: "吉 · 暖茶一刻", points: 18, text: "泡杯热茶，在论坛看看大家的日常分享" },
+];
+let pulseCache = { ts: 0, events: [] };
+
+function dateOffsetIso(daysOffset = 0) {
+  const d = new Date(Date.now() + daysOffset * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
+function computeCheckinState(user) {
+  if (!user) return null;
+  const today = dateOffsetIso(0);
+  const yesterday = dateOffsetIso(-1);
+  const dayBefore = dateOffsetIso(-2);
+  const rows = db.prepare("SELECT checkin_date FROM user_checkins WHERE user_id = ? AND checkin_date >= ? ORDER BY checkin_date DESC").all(user.id, dateOffsetIso(-20));
+  const set = new Set(rows.map((r) => r.checkin_date));
+  const checkedInToday = set.has(today);
+  let streak = 0;
+  let cursor = checkedInToday ? 0 : -1;
+  while (set.has(dateOffsetIso(cursor))) {
+    streak += 1;
+    cursor -= 1;
+    if (streak >= 30) break;
+  }
+  const canMakeupYesterday = !set.has(yesterday) && set.has(dayBefore);
+  const cycleDone = checkedInToday ? ((streak - 1) % 7) + 1 : (streak % 7);
+  const calendar7Days = STREAK_REWARDS.map((reward, idx) => {
+    const day = idx + 1;
+    return {
+      day,
+      reward,
+      vip: day === 7,
+      done: day <= cycleDone,
+      isToday: checkedInToday ? day === cycleDone : day === cycleDone + 1,
+    };
+  });
+  const todayDrawn = db.prepare("SELECT fortune_title, reward_points, reward_text FROM daily_fortune_draws WHERE draw_date = ? AND user_id = ?").get(today, user.id) || null;
+  return { streak, checkedInToday, dayInCycle: cycleDone, canMakeupYesterday, todayDrawn, calendar7Days };
+}
+
+function getDailyPoll(user) {
+  const today = dateOffsetIso(0);
+  const dayNum = Math.floor(Date.now() / 86400000);
+  const tpl = DAILY_POLLS[dayNum % DAILY_POLLS.length];
+  const counts = new Array(tpl.options.length).fill(0);
+  const rows = db.prepare("SELECT option_idx, COUNT(*) AS c FROM daily_poll_votes WHERE poll_date = ? GROUP BY option_idx").all(today);
+  let totalVotes = 0;
+  for (const r of rows) {
+    if (r.option_idx >= 0 && r.option_idx < counts.length) {
+      counts[r.option_idx] = r.c;
+      totalVotes += r.c;
+    }
+  }
+  const myRow = user ? db.prepare("SELECT option_idx FROM daily_poll_votes WHERE poll_date = ? AND user_id = ?").get(today, user.id) : null;
+  return {
+    date: today,
+    question: tpl.question,
+    totalVotes,
+    myVote: myRow ? myRow.option_idx : null,
+    options: tpl.options.map((text, idx) => ({
+      idx,
+      text,
+      votes: counts[idx],
+      pct: totalVotes ? Math.round((counts[idx] / totalVotes) * 100) : 0,
+    })),
+  };
+}
+
+function getCommunityPulse() {
+  const now = Date.now();
+  if (pulseCache.events.length && now - pulseCache.ts < 20000) return pulseCache.events;
+  const events = [];
+  for (const g of db.prepare("SELECT g.id, g.title, g.created_at, u.nickname FROM user_games g JOIN users u ON u.id = g.author_id WHERE g.status = 'published' ORDER BY g.id DESC LIMIT 3").all()) {
+    events.push({ text: `${g.nickname} 投稿了自研作品《${g.title}》`, link: `/user-game/${g.id}`, time: String(g.created_at || "").slice(5, 16) });
+  }
+  for (const p of db.prepare("SELECT p.id, p.title, p.created_at, u.nickname FROM forum_posts p JOIN users u ON u.id = p.author_id ORDER BY p.id DESC LIMIT 4").all()) {
+    events.push({ text: `${p.nickname} 发布了新帖《${p.title}》`, link: `/forum/${p.id}`, time: String(p.created_at || "").slice(5, 16) });
+  }
+  for (const r of db.prepare("SELECT r.game_slug, r.rating, r.created_at, u.nickname FROM game_reviews r JOIN users u ON u.id = r.user_id ORDER BY r.id DESC LIMIT 3").all()) {
+    const link = r.game_slug.startsWith("cg-") ? `/user-game/${r.game_slug.slice(3)}` : `/games/${r.game_slug}`;
+    events.push({ text: `${r.nickname} 给作品打了 ${r.rating}★ 评价`, link, time: String(r.created_at || "").slice(5, 16) });
+  }
+  pulseCache = { ts: now, events: events.slice(0, 10) };
+  return pulseCache.events;
+}
+
+function getRecentNewcomers(viewerId = 0) {
+  const rows = db.prepare(
+    `SELECT u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, u.created_at,
+            (SELECT COUNT(*) FROM newcomer_welcomes w WHERE w.newcomer_id = u.id) AS welcome_count
+     FROM users u WHERE u.status = 'active' ORDER BY u.id DESC LIMIT 4`
+  ).all();
+  const mySet = viewerId
+    ? new Set(db.prepare("SELECT newcomer_id FROM newcomer_welcomes WHERE welcomer_id = ?").all(viewerId).map((r) => r.newcomer_id))
+    : new Set();
+  return rows.map((r) => ({ ...r, welcomedByMe: mySet.has(r.id) }));
+}
+
 function pushNotification({ userId, actorId = 0, type, title, body = "", link = "/" }) {
   if (!userId || (actorId && Number(userId) === Number(actorId))) return;
   try {
@@ -707,6 +818,14 @@ function pushNotification({ userId, actorId = 0, type, title, body = "", link = 
       "INSERT INTO user_notifications (user_id, actor_id, type, title, body, link) VALUES (?, ?, ?, ?, ?, ?)"
     ).run(Number(userId), Number(actorId || 0), String(type || "system"), String(title || "").slice(0, 120), String(body || "").slice(0, 240), String(link || "/").slice(0, 200));
     sendEventToUsers([Number(userId)], "notification", { type, title, body, link });
+    if (isMailerConfigured() && !isUserOnline(userId) && ["dm", "friend_request", "swipe_match", "review", "reply", "system"].includes(type)) {
+      const target = db.prepare("SELECT email, nickname, COALESCE(email_notify_enabled, 1) AS email_notify_enabled, COALESCE(last_recall_email_at, 0) AS last_recall_email_at FROM users WHERE id = ?").get(Number(userId));
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (target?.email && target.email.includes("@") && Number(target.email_notify_enabled) === 1 && nowSec - Number(target.last_recall_email_at || 0) >= 3600) {
+        db.prepare("UPDATE users SET last_recall_email_at = ? WHERE id = ?").run(nowSec, Number(userId));
+        sendRecallEmail({ toEmail: target.email, nickname: target.nickname, title, body, link }).catch(() => {});
+      }
+    }
   } catch {}
 }
 
@@ -824,7 +943,21 @@ function fulfillOrderFromAfdian(afdianOrder) {
       res._needsCloudSync = false;
       const body = await readBody(req).catch(() => ({}));
       const user = getSessionUser(req);
-      recordPresence(req, user, String(body.cid || "").slice(0, 40));
+      const cid = String(body.cid || "").slice(0, 40);
+      recordPresence(req, user, cid);
+      try {
+        const today = dateOffsetIso(0);
+        const vKey = user ? `u:${user.id}` : `g:${cid || getClientIp(req)}`;
+        const lastPath = String(body.path || "/").slice(0, 120);
+        db.prepare(
+          `INSERT INTO site_daily_visits (visit_date, visitor_key, user_id, last_path, hits)
+           VALUES (?, ?, ?, ?, 1)
+           ON CONFLICT(visit_date, visitor_key) DO UPDATE SET
+             user_id = CASE WHEN excluded.user_id > 0 THEN excluded.user_id ELSE site_daily_visits.user_id END,
+             last_path = excluded.last_path,
+             hits = site_daily_visits.hits + 1`
+        ).run(today, vKey, user ? user.id : 0, lastPath);
+      } catch {}
       const snap = getPresenceSnapshot();
       if (user) {
         snap.unreadNotifications = db.prepare("SELECT COUNT(*) AS c FROM user_notifications WHERE user_id = ? AND is_read = 0").get(user.id).c;
@@ -912,6 +1045,10 @@ function fulfillOrderFromAfdian(afdianOrder) {
         siteConfig: cfg,
         user,
         checkedInToday,
+        checkinState: computeCheckinState(user),
+        dailyPoll: getDailyPoll(user),
+        pulse: getCommunityPulse(),
+        newcomers: getRecentNewcomers(user ? user.id : 0),
         stats: {
           totalGames: games.length,
           webglGames: games.filter((g) => g.webgl_playable).length,
@@ -1041,6 +1178,13 @@ function fulfillOrderFromAfdian(afdianOrder) {
           link: `/messages/${adminUser.username}`,
         });
       }
+      try {
+        db.prepare("INSERT INTO footprints (user_id, mood, content) VALUES (?, ?, ?)").run(
+          newUid,
+          "🌸 新人报到",
+          `大家好！我是刚入社的 ${nickname}，欢迎一起跑图、下棋或聊聊喜欢的游戏~`
+        );
+      } catch {}
 
       const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(info.lastInsertRowid);
       return sendJson(res, 201, { user }, {
@@ -1639,13 +1783,14 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
       const emailDup = db.prepare("SELECT id FROM users WHERE LOWER(email) = ? AND id != ?").get(email, user.id);
       if (emailDup) return sendJson(res, 409, { error: "该邮箱已被其他账号使用" });
 
+      const email_notify_enabled = body.email_notify_enabled !== undefined ? (body.email_notify_enabled ? 1 : 0) : Number(user.email_notify_enabled ?? 1);
       db.prepare(
         `UPDATE users SET nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
          avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ?,
          gender = ?, birthday = ?, guild_name = ?, partner_name = ?, email = ?,
          vrc_name = ?, vrc_rank = ?, vrc_status = ?, vrc_device = ?, banner_url = ?, vrc_profile_url = ?, nudge_emoji = ?, nudge_action = ?,
-         swipe_enabled = ?, swipe_cover_url = ?, swipe_headline = ?, swipe_looking_for = ?, swipe_active_time = ?, swipe_mbti = ? WHERE id = ?`
-      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, nudge_emoji || "🐾", nudge_action || "戳了戳", swipe_enabled, swipe_cover_url, swipe_headline, swipe_looking_for, swipe_active_time, swipe_mbti, user.id);
+         swipe_enabled = ?, swipe_cover_url = ?, swipe_headline = ?, swipe_looking_for = ?, swipe_active_time = ?, swipe_mbti = ?, email_notify_enabled = ? WHERE id = ?`
+      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, nudge_emoji || "🐾", nudge_action || "戳了戳", swipe_enabled, swipe_cover_url, swipe_headline, swipe_looking_for, swipe_active_time, swipe_mbti, email_notify_enabled, user.id);
 
       const profileCompletion = evaluateAndAwardProfileMilestones(user.id, true);
       const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);
@@ -2948,14 +3093,121 @@ function evaluateUserTasks(user) {
     if (pathname === "/api/checkin" && method === "POST") {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录后再签到" });
-      const today = new Date().toISOString().slice(0, 10);
+      const today = dateOffsetIso(0);
       const exists = db.prepare("SELECT 1 FROM user_checkins WHERE user_id = ? AND checkin_date = ?").get(user.id, today);
-      if (exists) return sendJson(res, 200, { ok: true, alreadyCheckedIn: true, points: user.points });
+      if (exists) return sendJson(res, 200, { ok: true, alreadyCheckedIn: true, points: user.points, checkinState: computeCheckinState(user) });
       db.prepare("INSERT INTO user_checkins (user_id, checkin_date) VALUES (?, ?)").run(user.id, today);
-      const bonus = isVipUser(user) ? 30 : 15;
+      const cs = computeCheckinState(user);
+      const dayIdx = Math.max(0, Math.min(6, (cs.dayInCycle || 1) - 1));
+      const baseBonus = STREAK_REWARDS[dayIdx] || 15;
+      const bonus = isVipUser(user) ? baseBonus + 15 : baseBonus;
+      let vipBonusDays = 0;
+      if (cs.dayInCycle === 7) {
+        grantVipDays(user.id, 1);
+        vipBonusDays = 1;
+      }
       const resPts = addPointsCapped(user.id, bonus);
       const newlyUnlocked = grantBadge(user.id, "checkin_1") ? ["checkin_1"] : [];
-      return sendJson(res, 200, { ok: true, alreadyCheckedIn: false, points: resPts.points, added: resPts.added, capped: resPts.capped, newlyUnlocked });
+      return sendJson(res, 200, {
+        ok: true,
+        alreadyCheckedIn: false,
+        points: resPts.points,
+        added: resPts.added,
+        capped: resPts.capped,
+        streak: cs.streak,
+        dayInCycle: cs.dayInCycle,
+        vipBonusDays,
+        newlyUnlocked,
+        checkinState: cs,
+      });
+    }
+
+    if (pathname === "/api/checkin/makeup" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const cs = computeCheckinState(user);
+      if (!cs.canMakeupYesterday) return sendJson(res, 400, { error: "当前无需补签或已断签超过 1 天" });
+      if (user.points < 30) return sendJson(res, 400, { error: "积分不足 30 点，无法补签" });
+      db.prepare("UPDATE users SET points = points - 30 WHERE id = ?").run(user.id);
+      db.prepare("INSERT OR IGNORE INTO user_checkins (user_id, checkin_date) VALUES (?, ?)").run(user.id, dateOffsetIso(-1));
+      const updated = db.prepare("SELECT points FROM users WHERE id = ?").get(user.id);
+      return sendJson(res, 200, { ok: true, points: updated.points, checkinState: computeCheckinState(user) });
+    }
+
+    if (pathname === "/api/fortune/draw" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const today = dateOffsetIso(0);
+      const existing = db.prepare("SELECT fortune_title, reward_points, reward_text FROM daily_fortune_draws WHERE draw_date = ? AND user_id = ?").get(today, user.id);
+      if (existing) return sendJson(res, 409, { error: "今天已经抽过运势签啦", draw: existing });
+      const pick = FORTUNE_POOL[Math.floor(Math.random() * FORTUNE_POOL.length)];
+      db.prepare("INSERT INTO daily_fortune_draws (draw_date, user_id, fortune_title, reward_points, reward_text) VALUES (?, ?, ?, ?, ?)").run(
+        today, user.id, pick.title, pick.points, pick.text
+      );
+      const resPts = addPointsCapped(user.id, pick.points);
+      return sendJson(res, 200, {
+        ok: true,
+        draw: { fortune_title: pick.title, reward_points: pick.points, reward_text: pick.text },
+        points: resPts.points,
+        added: resPts.added,
+      });
+    }
+
+    if (pathname === "/api/daily-poll" && method === "GET") {
+      return sendJson(res, 200, { poll: getDailyPoll(getSessionUser(req)) });
+    }
+
+    if (pathname === "/api/daily-poll/vote" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录后再投票" });
+      const body = await readBody(req);
+      const optIdx = Number(body.option_idx);
+      const today = dateOffsetIso(0);
+      const curPoll = getDailyPoll(user);
+      if (!Number.isInteger(optIdx) || optIdx < 0 || optIdx >= curPoll.options.length) {
+        return sendJson(res, 400, { error: "无效的投票选项" });
+      }
+      const already = db.prepare("SELECT 1 FROM daily_poll_votes WHERE poll_date = ? AND user_id = ?").get(today, user.id);
+      db.prepare(
+        "INSERT INTO daily_poll_votes (poll_date, user_id, option_idx) VALUES (?, ?, ?) ON CONFLICT(poll_date, user_id) DO UPDATE SET option_idx = excluded.option_idx"
+      ).run(today, user.id, optIdx);
+      let added = 0;
+      let points = user.points;
+      if (!already) {
+        const resPts = addPointsCapped(user.id, 10);
+        added = resPts.added;
+        points = resPts.points;
+      }
+      return sendJson(res, 200, { ok: true, poll: getDailyPoll(user), points, added });
+    }
+
+    if (pathname === "/api/pulse" && method === "GET") {
+      return sendJson(res, 200, { events: getCommunityPulse() });
+    }
+
+    const welcomeMatch = pathname.match(/^\/api\/newcomers\/(\d+)\/welcome$/);
+    if (welcomeMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const newcomerId = Number(welcomeMatch[1]);
+      if (newcomerId === user.id) return sendJson(res, 400, { error: "不能欢迎自己哦" });
+      const target = db.prepare("SELECT id, nickname FROM users WHERE id = ? AND status = 'active'").get(newcomerId);
+      if (!target) return sendJson(res, 404, { error: "未找到该社员" });
+      const exists = db.prepare("SELECT 1 FROM newcomer_welcomes WHERE newcomer_id = ? AND welcomer_id = ?").get(newcomerId, user.id);
+      if (exists) return sendJson(res, 409, { error: "你已经欢迎过 TA 啦" });
+      db.prepare("INSERT INTO newcomer_welcomes (newcomer_id, welcomer_id) VALUES (?, ?)").run(newcomerId, user.id);
+      const myPts = addPointsCapped(user.id, 5);
+      addPointsCapped(newcomerId, 5);
+      db.prepare("UPDATE users SET charm = charm + 1 WHERE id = ?").run(newcomerId);
+      pushNotification({
+        userId: newcomerId,
+        actorId: user.id,
+        type: "system",
+        title: `${user.nickname} 欢迎你加入梧桐游研社！`,
+        body: "对方送了你一点小心意（+5 积分 · +1 魅力），快去回访一下吧~",
+        link: `/user/${user.username}`,
+      });
+      return sendJson(res, 200, { ok: true, points: myPts.points, added: myPts.added });
     }
 
     // 6.6 Economy (Game Redeem, Card Codes, Orders, VIP, Invites)
@@ -4056,6 +4308,29 @@ function evaluateUserTasks(user) {
     if (pathname === "/api/admin/overview" && method === "GET") {
       if (!requireAdmin(req, res)) return;
       const games = readGamesWithOverrides();
+      const days7 = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = dateOffsetIso(-i);
+        const uv = db.prepare("SELECT COUNT(*) AS c FROM site_daily_visits WHERE visit_date = ?").get(d).c;
+        const dau = db.prepare("SELECT COUNT(DISTINCT user_id) AS c FROM site_daily_visits WHERE visit_date = ? AND user_id > 0").get(d).c;
+        const newUsers = db.prepare("SELECT COUNT(*) AS c FROM users WHERE date(created_at) = ?").get(d).c;
+        const checkins = db.prepare("SELECT COUNT(*) AS c FROM user_checkins WHERE checkin_date = ?").get(d).c;
+        const pollVotes = db.prepare("SELECT COUNT(*) AS c FROM daily_poll_votes WHERE poll_date = ?").get(d).c;
+        days7.push({ date: d, uv, dau, newUsers, checkins, pollVotes });
+      }
+      const yesterday = dateOffsetIso(-1);
+      const today = dateOffsetIso(0);
+      const yUsers = db.prepare("SELECT COUNT(DISTINCT user_id) AS c FROM site_daily_visits WHERE visit_date = ? AND user_id > 0").get(yesterday).c;
+      const retained = db.prepare(
+        `SELECT COUNT(DISTINCT a.user_id) AS c FROM site_daily_visits a
+         JOIN site_daily_visits b ON a.user_id = b.user_id
+         WHERE a.visit_date = ? AND b.visit_date = ? AND a.user_id > 0`
+      ).get(yesterday, today).c;
+      const d1RetentionPct = yUsers > 0 ? Math.round((retained / yUsers) * 100) : 0;
+      const topPaths = db.prepare(
+        "SELECT last_path, SUM(hits) AS hits FROM site_daily_visits WHERE visit_date >= ? GROUP BY last_path ORDER BY hits DESC LIMIT 8"
+      ).all(dateOffsetIso(-6));
+
       return sendJson(res, 200, {
         stats: {
           usersTotal: db.prepare("SELECT COUNT(*) AS c FROM users").get().c,
@@ -4067,6 +4342,14 @@ function evaluateUserTasks(user) {
           downloadsTotal: db.prepare("SELECT COALESCE(SUM(count), 0) AS c FROM game_downloads").get().c,
           ticketsOpen: db.prepare("SELECT COUNT(*) AS c FROM support_tickets WHERE status = 'open'").get().c,
           gamesTotal: games.length,
+        },
+        retention: {
+          days7,
+          todayUv: days7[6]?.uv || 0,
+          todayDau: days7[6]?.dau || 0,
+          todayCheckins: days7[6]?.checkins || 0,
+          d1RetentionPct,
+          topPaths,
         },
         recentUsers: db.prepare(`SELECT ${SAFE_USER_COLS} FROM users ORDER BY created_at DESC LIMIT 8`).all(),
         openTickets: db.prepare("SELECT * FROM support_tickets WHERE status = 'open' ORDER BY created_at DESC LIMIT 8").all(),

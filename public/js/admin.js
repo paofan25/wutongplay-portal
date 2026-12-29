@@ -58,14 +58,30 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
     if (activeTab === "overview") {
       const data = await api("/api/admin/overview");
       const s = data.stats;
+      const ret = data.retention || {};
       bodyEl.innerHTML = `
-        <h2 style="margin-top:0;">平台数据总览</h2>
+        <h2 style="margin-top:0;">平台数据总览与留存看板</h2>
         <div class="grid-4" style="margin-bottom:18px;">
           <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>总用户</div><strong style="font-size:24px;color:var(--accent);">${s.usersTotal}</strong></div>
-          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>正常 / 禁言 / 封禁</div><strong style="font-size:18px;">${s.usersActive} / ${s.usersMuted} / ${s.usersBanned}</strong></div>
-          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>帖子 / 评论</div><strong style="font-size:24px;color:#7c3aed;">${s.postsTotal} / ${s.reviewsTotal}</strong></div>
-          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>待处理工单</div><strong style="font-size:24px;color:var(--danger);">${s.ticketsOpen}</strong></div>
+          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>今日 UV / DAU</div><strong style="font-size:22px;color:#0284c7;">${ret.todayUv || 0} / ${ret.todayDau || 0}</strong></div>
+          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>次日留存率</div><strong style="font-size:24px;color:#10b981;">${ret.d1RetentionPct || 0}%</strong></div>
+          <div style="background:var(--paper);padding:14px;border-radius:8px;border:1px solid var(--border);"><div>今日签到 / 待处理工单</div><strong style="font-size:20px;">${ret.todayCheckins || 0} / <span style="color:var(--danger);">${s.ticketsOpen}</span></strong></div>
         </div>
+        ${(ret.days7 || []).length ? `
+          <h3>近 7 天活跃与留存趋势</h3>
+          <table class="admin-table" style="margin-bottom:18px;">
+            <thead><tr><th>日期</th><th>总访客(UV)</th><th>登录活跃(DAU)</th><th>新注册</th><th>签到数</th><th>投票数</th></tr></thead>
+            <tbody>
+              ${ret.days7.map((d) => `<tr><td>${esc(d.date)}</td><td>${d.uv}</td><td>${d.dau}</td><td>${d.newUsers}</td><td>${d.checkins}</td><td>${d.pollVotes}</td></tr>`).join("")}
+            </tbody>
+          </table>
+        ` : ""}
+        ${(ret.topPaths || []).length ? `
+          <h3>近 7 天热门页面 Top 8</h3>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;">
+            ${ret.topPaths.map((p) => `<span class="board-tag">${esc(p.last_path || "/")} · ${p.hits} 次</span>`).join("")}
+          </div>
+        ` : ""}
         <h3>最近注册用户</h3>
         <table class="admin-table">
           <thead><tr><th>ID</th><th>用户名</th><th>昵称</th><th>身份</th><th>状态</th><th>积分</th></tr></thead>

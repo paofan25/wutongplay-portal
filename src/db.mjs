@@ -336,6 +336,42 @@ db.exec(`
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
+  CREATE TABLE IF NOT EXISTS daily_poll_votes (
+    poll_date TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    option_idx INTEGER NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (poll_date, user_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS daily_fortune_draws (
+    draw_date TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    fortune_title TEXT NOT NULL,
+    reward_points INTEGER DEFAULT 0,
+    reward_text TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (draw_date, user_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS newcomer_welcomes (
+    newcomer_id INTEGER NOT NULL,
+    welcomer_id INTEGER NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (newcomer_id, welcomer_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS site_daily_visits (
+    visit_date TEXT NOT NULL,
+    visitor_key TEXT NOT NULL,
+    user_id INTEGER DEFAULT 0,
+    last_path TEXT DEFAULT '/',
+    hits INTEGER DEFAULT 1,
+    PRIMARY KEY (visit_date, visitor_key)
+  );
+
   CREATE TABLE IF NOT EXISTS vrc_worlds (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -666,6 +702,8 @@ ensureColumn("users", "nudge_emoji", "TEXT DEFAULT '🐾'");
 ensureColumn("users", "nudge_action", "TEXT DEFAULT '戳了戳'");
 ensureColumn("users", "vrc_status_desc", "TEXT DEFAULT ''");
 ensureColumn("users", "vrc_current_world", "TEXT DEFAULT ''");
+ensureColumn("users", "email_notify_enabled", "INTEGER DEFAULT 1");
+ensureColumn("users", "last_recall_email_at", "INTEGER DEFAULT 0");
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
