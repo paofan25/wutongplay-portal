@@ -140,7 +140,9 @@ def main() -> None:
         if not zip_candidates and (gdir / "dist" / "itch").exists():
             zip_candidates = list((gdir / "dist" / "itch").glob("*.zip"))
         zip_path = zip_candidates[0] if zip_candidates else None
-        webgl_dir = gdir / "builds" / "webgl_base"
+        webgl_dir = gdir / "builds" / "webgl_mobile"
+        if not (webgl_dir / "index.html").exists():
+            webgl_dir = gdir / "builds" / "webgl_base"
         webgl_ok = (webgl_dir / "index.html").exists()
 
         games.append({

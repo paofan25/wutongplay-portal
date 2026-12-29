@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Porcelain Bellrun</title>
   <style>
     html, body {
@@ -129,6 +129,7 @@
         frameworkUrl: "Build/webgl_base.framework.js.unityweb",
         codeUrl: "Build/webgl_base.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         companyName: "IndieMatrixFactory",
         productName: "Porcelain Bellrun",
         productVersion: "1.0.0",
@@ -153,5 +154,7 @@
       });
     })();
   </script>
+<script>window.__WUTONG_MOBILE_CFG__ = { genre: "dash3d", story: false, slug: "porcelain-bell-run" };</script>
+  <script src="mobile-touch.js"></script>
 </body>
 </html>

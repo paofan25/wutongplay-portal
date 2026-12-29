@@ -15,15 +15,15 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/ember-clock-survivor/cover.jpg",
+    "cover_url": "/assets/games/ember-clock-survivor/cover.png",
     "screenshots": [
-      "/assets/games/ember-clock-survivor/cover.jpg",
-      "/assets/games/ember-clock-survivor/shot_1.jpg",
-      "/assets/games/ember-clock-survivor/shot_2.jpg",
-      "/assets/games/ember-clock-survivor/shot_3.jpg"
+      "/assets/games/ember-clock-survivor/cover.png",
+      "/assets/games/ember-clock-survivor/shot_1.png",
+      "/assets/games/ember-clock-survivor/shot_2.png",
+      "/assets/games/ember-clock-survivor/shot_3.png"
     ],
-    "price_cny": 0,
-    "price_usd": 0,
+    "price_cny": 12,
+    "price_usd": 2.99,
     "file_size_mb": 27.75,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\001_ember-clock-survivor\\dist\\cn_direct\\ember-clock-survivor-win64-cn-portable.zip",
@@ -31,8 +31,7 @@
     "local_webgl_dir": "public/webgl/ember-clock-survivor",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-26T17:35:05+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-26T17:35:05+08:00"
   },
   {
     "id": "1h-002",
@@ -50,15 +49,15 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/sunstone-vault-dash/cover.jpg",
+    "cover_url": "/assets/games/sunstone-vault-dash/cover.png",
     "screenshots": [
-      "/assets/games/sunstone-vault-dash/cover.jpg",
-      "/assets/games/sunstone-vault-dash/shot_1.jpg",
-      "/assets/games/sunstone-vault-dash/shot_2.jpg",
-      "/assets/games/sunstone-vault-dash/shot_3.jpg"
+      "/assets/games/sunstone-vault-dash/cover.png",
+      "/assets/games/sunstone-vault-dash/shot_1.png",
+      "/assets/games/sunstone-vault-dash/shot_2.png",
+      "/assets/games/sunstone-vault-dash/shot_3.png"
     ],
-    "price_cny": 0,
-    "price_usd": 0,
+    "price_cny": 12,
+    "price_usd": 2.99,
     "file_size_mb": 27.54,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\002_sunstone-vault-dash\\dist\\cn_direct\\sunstone-vault-dash-win64-cn-portable.zip",
@@ -66,8 +65,7 @@
     "local_webgl_dir": "public/webgl/sunstone-vault-dash",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-26T19:36:20+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-26T19:36:20+08:00"
   },
   {
     "id": "1h-003",
@@ -85,15 +83,15 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/tidelantern-deckrun/cover.jpg",
+    "cover_url": "/assets/games/tidelantern-deckrun/cover.png",
     "screenshots": [
-      "/assets/games/tidelantern-deckrun/cover.jpg",
-      "/assets/games/tidelantern-deckrun/shot_1.jpg",
-      "/assets/games/tidelantern-deckrun/shot_2.jpg",
-      "/assets/games/tidelantern-deckrun/shot_3.jpg"
+      "/assets/games/tidelantern-deckrun/cover.png",
+      "/assets/games/tidelantern-deckrun/shot_1.png",
+      "/assets/games/tidelantern-deckrun/shot_2.png",
+      "/assets/games/tidelantern-deckrun/shot_3.png"
     ],
-    "price_cny": 0,
-    "price_usd": 0,
+    "price_cny": 12,
+    "price_usd": 2.99,
     "file_size_mb": 30.3,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\003_tidelantern-deckrun\\dist\\cn_direct\\tidelantern-deckrun-win64-cn-portable.zip",
@@ -101,8 +99,7 @@
     "local_webgl_dir": "public/webgl/tidelantern-deckrun",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-26T21:34:53+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-26T21:34:53+08:00"
   },
   {
     "id": "1h-005",
@@ -120,15 +117,15 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/mosstea-apothecary/cover.jpg",
+    "cover_url": "/assets/games/mosstea-apothecary/cover.png",
     "screenshots": [
-      "/assets/games/mosstea-apothecary/cover.jpg",
-      "/assets/games/mosstea-apothecary/shot_1.jpg",
-      "/assets/games/mosstea-apothecary/shot_2.jpg",
-      "/assets/games/mosstea-apothecary/shot_3.jpg"
+      "/assets/games/mosstea-apothecary/cover.png",
+      "/assets/games/mosstea-apothecary/shot_1.png",
+      "/assets/games/mosstea-apothecary/shot_2.png",
+      "/assets/games/mosstea-apothecary/shot_3.png"
     ],
-    "price_cny": 0,
-    "price_usd": 0,
+    "price_cny": 12,
+    "price_usd": 2.99,
     "file_size_mb": 31.26,
     "sha256": "",
     "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\005_mosstea-apothecary\\dist\\cn_direct\\mosstea-apothecary-win64-cn-portable.zip",
@@ -136,8 +133,7 @@
     "local_webgl_dir": "public/webgl/mosstea-apothecary",
     "webgl_playable": true,
     "featured": true,
-    "updated_at": "2026-12-27T01:37:39+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-27T01:37:39+08:00"
   },
   {
     "id": "1h-006",
@@ -155,12 +151,12 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/frostline-relay/cover.jpg",
+    "cover_url": "/assets/games/frostline-relay/cover.png",
     "screenshots": [
-      "/assets/games/frostline-relay/cover.jpg",
-      "/assets/games/frostline-relay/shot_1.jpg",
-      "/assets/games/frostline-relay/shot_2.jpg",
-      "/assets/games/frostline-relay/shot_3.jpg"
+      "/assets/games/frostline-relay/cover.png",
+      "/assets/games/frostline-relay/shot_1.png",
+      "/assets/games/frostline-relay/shot_2.png",
+      "/assets/games/frostline-relay/shot_3.png"
     ],
     "price_cny": 12,
     "price_usd": 2.99,
@@ -171,8 +167,7 @@
     "local_webgl_dir": "public/webgl/frostline-relay",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T04:04:49+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-27T04:04:49+08:00"
   },
   {
     "id": "1h-007",
@@ -190,12 +185,12 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/honeycomb-bastion/cover.jpg",
+    "cover_url": "/assets/games/honeycomb-bastion/cover.png",
     "screenshots": [
-      "/assets/games/honeycomb-bastion/cover.jpg",
-      "/assets/games/honeycomb-bastion/shot_1.jpg",
-      "/assets/games/honeycomb-bastion/shot_2.jpg",
-      "/assets/games/honeycomb-bastion/shot_3.jpg"
+      "/assets/games/honeycomb-bastion/cover.png",
+      "/assets/games/honeycomb-bastion/shot_1.png",
+      "/assets/games/honeycomb-bastion/shot_2.png",
+      "/assets/games/honeycomb-bastion/shot_3.png"
     ],
     "price_cny": 12,
     "price_usd": 2.99,
@@ -206,8 +201,7 @@
     "local_webgl_dir": "public/webgl/honeycomb-bastion",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T06:05:14+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-27T06:05:14+08:00"
   },
   {
     "id": "1h-008",
@@ -225,12 +219,12 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/porcelain-bell-run/cover.jpg",
+    "cover_url": "/assets/games/porcelain-bell-run/cover.png",
     "screenshots": [
-      "/assets/games/porcelain-bell-run/cover.jpg",
-      "/assets/games/porcelain-bell-run/shot_1.jpg",
-      "/assets/games/porcelain-bell-run/shot_2.jpg",
-      "/assets/games/porcelain-bell-run/shot_3.jpg"
+      "/assets/games/porcelain-bell-run/cover.png",
+      "/assets/games/porcelain-bell-run/shot_1.png",
+      "/assets/games/porcelain-bell-run/shot_2.png",
+      "/assets/games/porcelain-bell-run/shot_3.png"
     ],
     "price_cny": 12,
     "price_usd": 2.99,
@@ -241,8 +235,7 @@
     "local_webgl_dir": "public/webgl/porcelain-bell-run",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T07:35:38+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-27T07:35:38+08:00"
   },
   {
     "id": "1h-009",
@@ -260,12 +253,12 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/velvet-rail-deck/cover.jpg",
+    "cover_url": "/assets/games/velvet-rail-deck/cover.png",
     "screenshots": [
-      "/assets/games/velvet-rail-deck/cover.jpg",
-      "/assets/games/velvet-rail-deck/shot_1.jpg",
-      "/assets/games/velvet-rail-deck/shot_2.jpg",
-      "/assets/games/velvet-rail-deck/shot_3.jpg"
+      "/assets/games/velvet-rail-deck/cover.png",
+      "/assets/games/velvet-rail-deck/shot_1.png",
+      "/assets/games/velvet-rail-deck/shot_2.png",
+      "/assets/games/velvet-rail-deck/shot_3.png"
     ],
     "price_cny": 12,
     "price_usd": 2.99,
@@ -276,8 +269,7 @@
     "local_webgl_dir": "public/webgl/velvet-rail-deck",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T10:07:23+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-27T10:07:23+08:00"
   },
   {
     "id": "1h-010",
@@ -295,12 +287,12 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/saltplumb-flip/cover.jpg",
+    "cover_url": "/assets/games/saltplumb-flip/cover.png",
     "screenshots": [
-      "/assets/games/saltplumb-flip/cover.jpg",
-      "/assets/games/saltplumb-flip/shot_1.jpg",
-      "/assets/games/saltplumb-flip/shot_2.jpg",
-      "/assets/games/saltplumb-flip/shot_3.jpg"
+      "/assets/games/saltplumb-flip/cover.png",
+      "/assets/games/saltplumb-flip/shot_1.png",
+      "/assets/games/saltplumb-flip/shot_2.png",
+      "/assets/games/saltplumb-flip/shot_3.png"
     ],
     "price_cny": 12,
     "price_usd": 2.99,
@@ -311,8 +303,7 @@
     "local_webgl_dir": "public/webgl/saltplumb-flip",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T12:05:54+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-27T12:05:54+08:00"
   },
   {
     "id": "1h-011",
@@ -330,12 +321,12 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/flourbloom-bakery/cover.jpg",
+    "cover_url": "/assets/games/flourbloom-bakery/cover.png",
     "screenshots": [
-      "/assets/games/flourbloom-bakery/cover.jpg",
-      "/assets/games/flourbloom-bakery/shot_1.jpg",
-      "/assets/games/flourbloom-bakery/shot_2.jpg",
-      "/assets/games/flourbloom-bakery/shot_3.jpg"
+      "/assets/games/flourbloom-bakery/cover.png",
+      "/assets/games/flourbloom-bakery/shot_1.png",
+      "/assets/games/flourbloom-bakery/shot_2.png",
+      "/assets/games/flourbloom-bakery/shot_3.png"
     ],
     "price_cny": 12,
     "price_usd": 2.99,
@@ -346,8 +337,7 @@
     "local_webgl_dir": "public/webgl/flourbloom-bakery",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T14:20:16+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-27T14:20:16+08:00"
   },
   {
     "id": "1h-012",
@@ -365,12 +355,12 @@
       "60分钟精品",
       "WebGL可玩"
     ],
-    "cover_url": "/assets/games/silverplate-hall/cover.jpg",
+    "cover_url": "/assets/games/silverplate-hall/cover.png",
     "screenshots": [
-      "/assets/games/silverplate-hall/cover.jpg",
-      "/assets/games/silverplate-hall/shot_1.jpg",
-      "/assets/games/silverplate-hall/shot_2.jpg",
-      "/assets/games/silverplate-hall/shot_3.jpg"
+      "/assets/games/silverplate-hall/cover.png",
+      "/assets/games/silverplate-hall/shot_1.png",
+      "/assets/games/silverplate-hall/shot_2.png",
+      "/assets/games/silverplate-hall/shot_3.png"
     ],
     "price_cny": 12,
     "price_usd": 2.99,
@@ -381,8 +371,313 @@
     "local_webgl_dir": "public/webgl/silverplate-hall",
     "webgl_playable": true,
     "featured": false,
-    "updated_at": "2026-12-27T16:26:20+08:00",
-    "free_trial": true
+    "updated_at": "2026-12-27T16:26:20+08:00"
+  },
+  {
+    "id": "1h-013",
+    "slug": "glassreef-tideguard",
+    "title_zh": "琉璃礁卫：60分钟潮涌",
+    "title_en": "Glassreef Tideguard: 60-Min Tide",
+    "collection": "1小时精品矩阵",
+    "dimension": "2D",
+    "genre": "2D Action Roguelite / Arena Survivor",
+    "playtime": "60 分钟精选",
+    "summary_zh": "琉璃礁卫：60分钟潮涌 是一款节奏紧凑的 2D 2D Action Roguelite / Arena Survivor 独立游戏，完整单局约 1 小时，支持 Windows 64位离线畅玩与 WebGL 网页试玩。",
+    "summary_en": "Glassreef Tideguard: 60-Min Tide is a focused 60-minute 2D 2D Action Roguelite / Arena Survivor indie game.",
+    "tags": [
+      "2D",
+      "60分钟精品",
+      "WebGL可玩"
+    ],
+    "cover_url": "/assets/games/glassreef-tideguard/cover.png",
+    "screenshots": [
+      "/assets/games/glassreef-tideguard/cover.png",
+      "/assets/games/glassreef-tideguard/shot_1.png",
+      "/assets/games/glassreef-tideguard/shot_2.png",
+      "/assets/games/glassreef-tideguard/shot_3.png"
+    ],
+    "price_cny": 12,
+    "price_usd": 2.99,
+    "file_size_mb": 28.24,
+    "sha256": "",
+    "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\013_glassreef-tideguard\\dist\\cn_direct\\glassreef-tideguard-win64-cn-portable.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "public/webgl/glassreef-tideguard",
+    "webgl_playable": true,
+    "featured": false,
+    "updated_at": "2026-12-27T18:30:23+08:00"
+  },
+  {
+    "id": "1h-014",
+    "slug": "lavender-glassrun",
+    "title_zh": "暮紫花房：60分钟疾跃",
+    "title_en": "Lavender Glassrun: 60-Min",
+    "collection": "1小时精品矩阵",
+    "dimension": "3D",
+    "genre": "Stylized Low-Poly 3D Arcade / Dungeon / Time-Attack",
+    "playtime": "60 分钟精选",
+    "summary_zh": "暮紫花房：60分钟疾跃 是一款节奏紧凑的 3D Stylized Low-Poly 3D Arcade / Dungeon / Time-Attack 独立游戏，完整单局约 1 小时，支持 Windows 64位离线畅玩与 WebGL 网页试玩。",
+    "summary_en": "Lavender Glassrun: 60-Min is a focused 60-minute 3D Stylized Low-Poly 3D Arcade / Dungeon / Time-Attack indie game.",
+    "tags": [
+      "3D",
+      "60分钟精品",
+      "WebGL可玩"
+    ],
+    "cover_url": "/assets/games/lavender-glassrun/cover.png",
+    "screenshots": [
+      "/assets/games/lavender-glassrun/cover.png",
+      "/assets/games/lavender-glassrun/shot_1.png",
+      "/assets/games/lavender-glassrun/shot_2.png",
+      "/assets/games/lavender-glassrun/shot_3.png"
+    ],
+    "price_cny": 12,
+    "price_usd": 2.99,
+    "file_size_mb": 28.23,
+    "sha256": "",
+    "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\014_lavender-glassrun\\dist\\cn_direct\\lavender-glassrun-win64-cn-portable.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "public/webgl/lavender-glassrun",
+    "webgl_playable": true,
+    "featured": false,
+    "updated_at": "2026-12-27T21:22:20+08:00"
+  },
+  {
+    "id": "1h-015",
+    "slug": "persimmon-press-deck",
+    "title_zh": "柿印百景：60分钟版画远征",
+    "title_en": "Persimmon Press: 60-Min Deckrun",
+    "collection": "1小时精品矩阵",
+    "dimension": "2D",
+    "genre": "2D Tactical Deckbuilder / Relic Run",
+    "playtime": "60 分钟精选",
+    "summary_zh": "柿印百景：60分钟版画远征 是一款节奏紧凑的 2D 2D Tactical Deckbuilder / Relic Run 独立游戏，完整单局约 1 小时，支持 Windows 64位离线畅玩与 WebGL 网页试玩。",
+    "summary_en": "Persimmon Press: 60-Min Deckrun is a focused 60-minute 2D 2D Tactical Deckbuilder / Relic Run indie game.",
+    "tags": [
+      "2D",
+      "60分钟精品",
+      "WebGL可玩"
+    ],
+    "cover_url": "/assets/games/persimmon-press-deck/cover.png",
+    "screenshots": [
+      "/assets/games/persimmon-press-deck/cover.png",
+      "/assets/games/persimmon-press-deck/shot_1.png",
+      "/assets/games/persimmon-press-deck/shot_2.png",
+      "/assets/games/persimmon-press-deck/shot_3.png"
+    ],
+    "price_cny": 12,
+    "price_usd": 2.99,
+    "file_size_mb": 35.4,
+    "sha256": "",
+    "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\015_persimmon-press-deck\\dist\\cn_direct\\persimmon-press-deck-win64-cn-portable.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "public/webgl/persimmon-press-deck",
+    "webgl_playable": true,
+    "featured": false,
+    "updated_at": "2026-12-27T23:19:46+08:00"
+  },
+  {
+    "id": "1h-016",
+    "slug": "sunpin-zip",
+    "title_zh": "晴锚疾影：60分钟夏塔",
+    "title_en": "Sunpin Zip: 60-Min Ascent",
+    "collection": "1小时精品矩阵",
+    "dimension": "2D",
+    "genre": "2D Precision Puzzle-Platformer / Single-Twist Mechanic",
+    "playtime": "60 分钟精选",
+    "summary_zh": "晴锚疾影：60分钟夏塔 是一款节奏紧凑的 2D 2D Precision Puzzle-Platformer / Single-Twist Mechanic 独立游戏，完整单局约 1 小时，支持 Windows 64位离线畅玩与 WebGL 网页试玩。",
+    "summary_en": "Sunpin Zip: 60-Min Ascent is a focused 60-minute 2D 2D Precision Puzzle-Platformer / Single-Twist Mechanic indie game.",
+    "tags": [
+      "2D",
+      "60分钟精品",
+      "WebGL可玩"
+    ],
+    "cover_url": "/assets/games/sunpin-zip/cover.png",
+    "screenshots": [
+      "/assets/games/sunpin-zip/cover.png",
+      "/assets/games/sunpin-zip/shot_1.png",
+      "/assets/games/sunpin-zip/shot_2.png",
+      "/assets/games/sunpin-zip/shot_3.png"
+    ],
+    "price_cny": 12,
+    "price_usd": 2.99,
+    "file_size_mb": 29.5,
+    "sha256": "",
+    "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\016_sunpin-zip\\dist\\cn_direct\\sunpin-zip-win64-cn-portable.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "public/webgl/sunpin-zip",
+    "webgl_playable": true,
+    "featured": false,
+    "updated_at": "2026-12-28T01:48:11+08:00"
+  },
+  {
+    "id": "1h-017",
+    "slug": "snowkiln-atelier",
+    "title_zh": "雪窑璃坊：60分钟琉璃灯",
+    "title_en": "Snowkiln Atelier: 60-Min Glass",
+    "collection": "1小时精品矩阵",
+    "dimension": "2D",
+    "genre": "2D Cozy 1-Hour Workshop / Alchemy / Shop Sim",
+    "playtime": "60 分钟精选",
+    "summary_zh": "雪窑璃坊：60分钟琉璃灯 是一款节奏紧凑的 2D 2D Cozy 1-Hour Workshop / Alchemy / Shop Sim 独立游戏，完整单局约 1 小时，支持 Windows 64位离线畅玩与 WebGL 网页试玩。",
+    "summary_en": "Snowkiln Atelier: 60-Min Glass is a focused 60-minute 2D 2D Cozy 1-Hour Workshop / Alchemy / Shop Sim indie game.",
+    "tags": [
+      "2D",
+      "60分钟精品",
+      "WebGL可玩"
+    ],
+    "cover_url": "/assets/games/snowkiln-atelier/cover.png",
+    "screenshots": [
+      "/assets/games/snowkiln-atelier/cover.png",
+      "/assets/games/snowkiln-atelier/shot_1.png",
+      "/assets/games/snowkiln-atelier/shot_2.png",
+      "/assets/games/snowkiln-atelier/shot_3.png"
+    ],
+    "price_cny": 12,
+    "price_usd": 2.99,
+    "file_size_mb": 33.35,
+    "sha256": "",
+    "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\017_snowkiln-atelier\\dist\\cn_direct\\snowkiln-atelier-win64-cn-portable.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "public/webgl/snowkiln-atelier",
+    "webgl_playable": true,
+    "featured": false,
+    "updated_at": "2026-12-28T03:49:40+08:00"
+  },
+  {
+    "id": "1h-018",
+    "slug": "ochre-windkeep",
+    "title_zh": "赭岩风塔：60分钟沙影",
+    "title_en": "Ochre Windkeep: 60-Min Escape",
+    "collection": "1小时精品矩阵",
+    "dimension": "3D",
+    "genre": "Stylized Low-Poly 3D Short Atmospheric Mystery / Light Horror Escape",
+    "playtime": "60 分钟精选",
+    "summary_zh": "赭岩风塔：60分钟沙影 是一款节奏紧凑的 3D Stylized Low-Poly 3D Short Atmospheric Mystery / Light Horror Escape 独立游戏，完整单局约 1 小时，支持 Windows 64位离线畅玩与 WebGL 网页试玩。",
+    "summary_en": "Ochre Windkeep: 60-Min Escape is a focused 60-minute 3D Stylized Low-Poly 3D Short Atmospheric Mystery / Light Horror Escape indie game.",
+    "tags": [
+      "3D",
+      "60分钟精品",
+      "WebGL可玩"
+    ],
+    "cover_url": "/assets/games/ochre-windkeep/cover.png",
+    "screenshots": [
+      "/assets/games/ochre-windkeep/cover.png",
+      "/assets/games/ochre-windkeep/shot_1.png",
+      "/assets/games/ochre-windkeep/shot_2.png",
+      "/assets/games/ochre-windkeep/shot_3.png"
+    ],
+    "price_cny": 12,
+    "price_usd": 2.99,
+    "file_size_mb": 28.67,
+    "sha256": "",
+    "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\018_ochre-windkeep\\dist\\cn_direct\\ochre-windkeep-win64-cn-portable.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "public/webgl/ochre-windkeep",
+    "webgl_playable": true,
+    "featured": false,
+    "updated_at": "2026-12-28T05:50:36+08:00"
+  },
+  {
+    "id": "1h-019",
+    "slug": "inkseal-shadowrun",
+    "title_zh": "朱印影戏：60分钟墨潮",
+    "title_en": "Inkseal Theater: 60-Min Swarm",
+    "collection": "1小时精品矩阵",
+    "dimension": "2D",
+    "genre": "2D Action Roguelite / Arena Survivor",
+    "playtime": "60 分钟精选",
+    "summary_zh": "朱印影戏：60分钟墨潮 是一款节奏紧凑的 2D 2D Action Roguelite / Arena Survivor 独立游戏，完整单局约 1 小时，支持 Windows 64位离线畅玩与 WebGL 网页试玩。",
+    "summary_en": "Inkseal Theater: 60-Min Swarm is a focused 60-minute 2D 2D Action Roguelite / Arena Survivor indie game.",
+    "tags": [
+      "2D",
+      "60分钟精品",
+      "WebGL可玩"
+    ],
+    "cover_url": "/assets/games/inkseal-shadowrun/cover.png",
+    "screenshots": [
+      "/assets/games/inkseal-shadowrun/cover.png",
+      "/assets/games/inkseal-shadowrun/shot_1.png",
+      "/assets/games/inkseal-shadowrun/shot_2.png",
+      "/assets/games/inkseal-shadowrun/shot_3.png"
+    ],
+    "price_cny": 12,
+    "price_usd": 2.99,
+    "file_size_mb": 28.3,
+    "sha256": "",
+    "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\019_inkseal-shadowrun\\dist\\cn_direct\\inkseal-shadowrun-win64-cn-portable.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "public/webgl/inkseal-shadowrun",
+    "webgl_playable": true,
+    "featured": false,
+    "updated_at": "2026-12-28T07:44:57+08:00"
+  },
+  {
+    "id": "1h-020",
+    "slug": "cobalt-sailrun",
+    "title_zh": "白垩风车：60分钟疾航",
+    "title_en": "Cobalt Sailrun: 60-Min",
+    "collection": "1小时精品矩阵",
+    "dimension": "3D",
+    "genre": "Stylized Low-Poly 3D Arcade / Dungeon / Time-Attack",
+    "playtime": "60 分钟精选",
+    "summary_zh": "白垩风车：60分钟疾航 是一款节奏紧凑的 3D Stylized Low-Poly 3D Arcade / Dungeon / Time-Attack 独立游戏，完整单局约 1 小时，支持 Windows 64位离线畅玩与 WebGL 网页试玩。",
+    "summary_en": "Cobalt Sailrun: 60-Min is a focused 60-minute 3D Stylized Low-Poly 3D Arcade / Dungeon / Time-Attack indie game.",
+    "tags": [
+      "3D",
+      "60分钟精品",
+      "WebGL可玩"
+    ],
+    "cover_url": "/assets/games/cobalt-sailrun/cover.png",
+    "screenshots": [
+      "/assets/games/cobalt-sailrun/cover.png",
+      "/assets/games/cobalt-sailrun/shot_1.png",
+      "/assets/games/cobalt-sailrun/shot_2.png",
+      "/assets/games/cobalt-sailrun/shot_3.png"
+    ],
+    "price_cny": 12,
+    "price_usd": 2.99,
+    "file_size_mb": 28.54,
+    "sha256": "",
+    "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\020_cobalt-sailrun\\dist\\cn_direct\\cobalt-sailrun-win64-cn-portable.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "public/webgl/cobalt-sailrun",
+    "webgl_playable": true,
+    "featured": false,
+    "updated_at": "2026-12-28T10:15:46+08:00"
+  },
+  {
+    "id": "1h-021",
+    "slug": "lichen-loom-deck",
+    "title_zh": "青梭织卷：60分钟锦局",
+    "title_en": "Lichenloom: 60-Min Deckrun",
+    "collection": "1小时精品矩阵",
+    "dimension": "2D",
+    "genre": "2D Tactical Deckbuilder / Relic Run",
+    "playtime": "60 分钟精选",
+    "summary_zh": "青梭织卷：60分钟锦局 是一款节奏紧凑的 2D 2D Tactical Deckbuilder / Relic Run 独立游戏，完整单局约 1 小时，支持 Windows 64位离线畅玩与 WebGL 网页试玩。",
+    "summary_en": "Lichenloom: 60-Min Deckrun is a focused 60-minute 2D 2D Tactical Deckbuilder / Relic Run indie game.",
+    "tags": [
+      "2D",
+      "60分钟精品",
+      "WebGL可玩"
+    ],
+    "cover_url": "/assets/games/lichen-loom-deck/cover.png",
+    "screenshots": [
+      "/assets/games/lichen-loom-deck/cover.png",
+      "/assets/games/lichen-loom-deck/shot_1.png",
+      "/assets/games/lichen-loom-deck/shot_2.png",
+      "/assets/games/lichen-loom-deck/shot_3.png"
+    ],
+    "price_cny": 12,
+    "price_usd": 2.99,
+    "file_size_mb": 33.79,
+    "sha256": "",
+    "local_zip_path": "F:\\Indie_1h_Matrix_Factory\\games\\021_lichen-loom-deck\\dist\\cn_direct\\lichen-loom-deck-win64-cn-portable.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "public/webgl/lichen-loom-deck",
+    "webgl_playable": true,
+    "featured": false,
+    "updated_at": "2026-12-28T11:49:43+08:00"
   },
   {
     "id": "story-01",
@@ -406,7 +701,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75,
+    "file_size_mb": 75.0,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -437,7 +732,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75,
+    "file_size_mb": 75.0,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -468,7 +763,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75,
+    "file_size_mb": 75.0,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -499,7 +794,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75,
+    "file_size_mb": 75.0,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -530,7 +825,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75,
+    "file_size_mb": 75.0,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -561,7 +856,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75,
+    "file_size_mb": 75.0,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -592,7 +887,7 @@
     ],
     "price_cny": 28,
     "price_usd": 4.99,
-    "file_size_mb": 75,
+    "file_size_mb": 75.0,
     "sha256": "",
     "local_zip_path": "",
     "external_download_url": "",
@@ -600,6 +895,161 @@
     "webgl_playable": false,
     "featured": false,
     "updated_at": "2026-12-27T09:20:45Z"
+  },
+  {
+    "id": "story-08",
+    "slug": "08botanicaoftheforgottenglass",
+    "title_zh": "雾玻植物园：停在暴雨季的九号温室",
+    "title_en": "Botanica of Forgotten Glass: Conservatory Nine in Endless Rain",
+    "collection": "长篇剧情殿堂",
+    "dimension": "2D",
+    "genre": "长篇叙事 / 悬疑剧情",
+    "playtime": "4.5 - 5.2 小时",
+    "summary_zh": "长篇多结局叙事作品（42,202 字 / 4.52h（8幕/699节点/4结局）），包含 8 幕主线、4 大结局与精美场景演出。",
+    "summary_en": "Long-form narrative adventure (Botanica of Forgotten Glass: Conservatory Nine in Endless Rain) with 8 acts and 4 endings.",
+    "tags": [
+      "2D",
+      "长篇剧情",
+      "多结局"
+    ],
+    "cover_url": "/assets/games/08botanicaoftheforgottenglass/cover.svg",
+    "screenshots": [
+      "/assets/games/08botanicaoftheforgottenglass/cover.svg"
+    ],
+    "price_cny": 28,
+    "price_usd": 4.99,
+    "file_size_mb": 75.0,
+    "sha256": "",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T12:50:01Z"
+  },
+  {
+    "id": "story-09",
+    "slug": "09foundryofquietbells",
+    "title_zh": "静钟铸造局：悬崖海港的第七声潮鸣",
+    "title_en": "Foundry of Quiet Bells: The Seventh Tide Over Cliff Harbor",
+    "collection": "长篇剧情殿堂",
+    "dimension": "3D",
+    "genre": "长篇叙事 / 悬疑剧情",
+    "playtime": "4.5 - 5.2 小时",
+    "summary_zh": "长篇多结局叙事作品（45,824 字 / 4.78h（8幕/830节点/4结局）），包含 8 幕主线、4 大结局与精美场景演出。",
+    "summary_en": "Long-form narrative adventure (Foundry of Quiet Bells: The Seventh Tide Over Cliff Harbor) with 8 acts and 4 endings.",
+    "tags": [
+      "3D",
+      "长篇剧情",
+      "多结局"
+    ],
+    "cover_url": "/assets/games/09foundryofquietbells/cover.svg",
+    "screenshots": [
+      "/assets/games/09foundryofquietbells/cover.svg"
+    ],
+    "price_cny": 28,
+    "price_usd": 4.99,
+    "file_size_mb": 75.0,
+    "sha256": "",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T17:05:22Z"
+  },
+  {
+    "id": "story-10",
+    "slug": "10postofficeoflostorbits",
+    "title_zh": "失轨邮局：赤道太空梯的最后夜班",
+    "title_en": "Post Office of Lost Orbits: Final Night Shift on the Equatorial Tether",
+    "collection": "长篇剧情殿堂",
+    "dimension": "2D",
+    "genre": "长篇叙事 / 悬疑剧情",
+    "playtime": "4.5 - 5.2 小时",
+    "summary_zh": "长篇多结局叙事作品（42,065 字 / 4.48h（8幕/930节点/4结局）），包含 8 幕主线、4 大结局与精美场景演出。",
+    "summary_en": "Long-form narrative adventure (Post Office of Lost Orbits: Final Night Shift on the Equatorial Tether) with 8 acts and 4 endings.",
+    "tags": [
+      "2D",
+      "长篇剧情",
+      "多结局"
+    ],
+    "cover_url": "/assets/games/10postofficeoflostorbits/cover.svg",
+    "screenshots": [
+      "/assets/games/10postofficeoflostorbits/cover.svg"
+    ],
+    "price_cny": 28,
+    "price_usd": 4.99,
+    "file_size_mb": 75.0,
+    "sha256": "",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T20:05:42Z"
+  },
+  {
+    "id": "story-11",
+    "slug": "11stepsofthekarstmonastery",
+    "title_zh": "云梯喀斯特：雨雾石窟里的七幅残壁",
+    "title_en": "Steps of the Karst Cloister: Seven Broken Murals in the Rain Caves",
+    "collection": "长篇剧情殿堂",
+    "dimension": "3D",
+    "genre": "长篇叙事 / 悬疑剧情",
+    "playtime": "4.5 - 5.2 小时",
+    "summary_zh": "长篇多结局叙事作品（43,085 字 / 4.54h（8幕/1,008节点/4结局）），包含 8 幕主线、4 大结局与精美场景演出。",
+    "summary_en": "Long-form narrative adventure (Steps of the Karst Cloister: Seven Broken Murals in the Rain Caves) with 8 acts and 4 endings.",
+    "tags": [
+      "3D",
+      "长篇剧情",
+      "多结局"
+    ],
+    "cover_url": "/assets/games/11stepsofthekarstmonastery/cover.svg",
+    "screenshots": [
+      "/assets/games/11stepsofthekarstmonastery/cover.svg"
+    ],
+    "price_cny": 28,
+    "price_usd": 4.99,
+    "file_size_mb": 75.0,
+    "sha256": "",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-28T00:05:30Z"
+  },
+  {
+    "id": "story-12",
+    "slug": "12nocturneofredneondiner",
+    "title_zh": "红灯夜宵摊：台风停电前的最后一晚",
+    "title_en": "Red-Neon Midnight Diner: Last Night Before the Typhoon Blackout",
+    "collection": "长篇剧情殿堂",
+    "dimension": "2D",
+    "genre": "长篇叙事 / 悬疑剧情",
+    "playtime": "4.5 - 5.2 小时",
+    "summary_zh": "长篇多结局叙事作品（42,178 字 / 4.61h（8幕/981节点/4结局）），包含 8 幕主线、4 大结局与精美场景演出。",
+    "summary_en": "Long-form narrative adventure (Red-Neon Midnight Diner: Last Night Before the Typhoon Blackout) with 8 acts and 4 endings.",
+    "tags": [
+      "2D",
+      "长篇剧情",
+      "多结局"
+    ],
+    "cover_url": "/assets/games/12nocturneofredneondiner/cover.svg",
+    "screenshots": [
+      "/assets/games/12nocturneofredneondiner/cover.svg"
+    ],
+    "price_cny": 28,
+    "price_usd": 4.99,
+    "file_size_mb": 75.0,
+    "sha256": "",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-28T03:05:14Z"
   },
   {
     "id": "emergent-001",
@@ -617,16 +1067,16 @@
       "涌现沙盒",
       "纯离线"
     ],
-    "cover_url": "/assets/games/embercrucible/cover.jpg",
+    "cover_url": "/assets/games/embercrucible/cover.png",
     "screenshots": [
-      "/assets/games/embercrucible/cover.jpg",
-      "/assets/games/embercrucible/shot_1.jpg",
-      "/assets/games/embercrucible/shot_2.jpg",
-      "/assets/games/embercrucible/shot_3.jpg"
+      "/assets/games/embercrucible/cover.png",
+      "/assets/games/embercrucible/shot_1.png",
+      "/assets/games/embercrucible/shot_2.png",
+      "/assets/games/embercrucible/shot_3.png"
     ],
     "price_cny": 36,
     "price_usd": 6.99,
-    "file_size_mb": 450,
+    "file_size_mb": 450.0,
     "sha256": "844A7EF7442B4911F0255450D8A31498FC0D43F3F40E52D616395D06AB204B8D",
     "local_zip_path": "",
     "external_download_url": "",
@@ -651,16 +1101,16 @@
       "涌现沙盒",
       "纯离线"
     ],
-    "cover_url": "/assets/games/clockworkisles/cover.jpg",
+    "cover_url": "/assets/games/clockworkisles/cover.png",
     "screenshots": [
-      "/assets/games/clockworkisles/cover.jpg",
-      "/assets/games/clockworkisles/shot_1.jpg",
-      "/assets/games/clockworkisles/shot_2.jpg",
-      "/assets/games/clockworkisles/shot_3.jpg"
+      "/assets/games/clockworkisles/cover.png",
+      "/assets/games/clockworkisles/shot_1.png",
+      "/assets/games/clockworkisles/shot_2.png",
+      "/assets/games/clockworkisles/shot_3.png"
     ],
     "price_cny": 36,
     "price_usd": 6.99,
-    "file_size_mb": 450,
+    "file_size_mb": 450.0,
     "sha256": "239D62D3445D49D013C1AA63921E798E7EBA30ECE13582AF2802A04232105338",
     "local_zip_path": "",
     "external_download_url": "",
@@ -685,16 +1135,16 @@
       "涌现沙盒",
       "纯离线"
     ],
-    "cover_url": "/assets/games/aetherfoundry/cover.jpg",
+    "cover_url": "/assets/games/aetherfoundry/cover.png",
     "screenshots": [
-      "/assets/games/aetherfoundry/cover.jpg",
-      "/assets/games/aetherfoundry/shot_1.jpg",
-      "/assets/games/aetherfoundry/shot_2.jpg",
-      "/assets/games/aetherfoundry/shot_3.jpg"
+      "/assets/games/aetherfoundry/cover.png",
+      "/assets/games/aetherfoundry/shot_1.png",
+      "/assets/games/aetherfoundry/shot_2.png",
+      "/assets/games/aetherfoundry/shot_3.png"
     ],
     "price_cny": 36,
     "price_usd": 6.99,
-    "file_size_mb": 450,
+    "file_size_mb": 450.0,
     "sha256": "949F4CD3A6D046461B909FA4E8899DAE9F1AA3099D43784A45751BD4A64DFC83",
     "local_zip_path": "",
     "external_download_url": "",
@@ -725,7 +1175,7 @@
     ],
     "price_cny": 36,
     "price_usd": 6.99,
-    "file_size_mb": 450,
+    "file_size_mb": 450.0,
     "sha256": "3DAA3B006398449635F484CC5527AA8462CEEA84B8EE2C1563C847D108F81F9A",
     "local_zip_path": "",
     "external_download_url": "",
@@ -733,6 +1183,192 @@
     "webgl_playable": false,
     "featured": true,
     "updated_at": "2026-12-27T08:29:44Z"
+  },
+  {
+    "id": "emergent-005",
+    "slug": "sigilloom",
+    "title_zh": "律织院",
+    "title_en": "Sigilloom",
+    "collection": "涌现无限世界",
+    "dimension": "3D",
+    "genre": "涌现沙盒 (Baba Is You, Outer Wilds, Caves of Qud)",
+    "playtime": "无限重玩 / 沙盒",
+    "summary_zh": "灵感源自 Baba Is You, Outer Wilds, Caves of Qud，内置 24 条涌现规则与 5 位梧桐角色，100% 纯离线零内购。",
+    "summary_en": "Emergent sandbox inspired by Baba Is You, Outer Wilds, Caves of Qud with 24 systemic rules.",
+    "tags": [
+      "3D",
+      "涌现沙盒",
+      "纯离线"
+    ],
+    "cover_url": "/assets/games/sigilloom/cover.svg",
+    "screenshots": [
+      "/assets/games/sigilloom/cover.svg"
+    ],
+    "price_cny": 36,
+    "price_usd": 6.99,
+    "file_size_mb": 450.0,
+    "sha256": "34DEBF5D6DEFDE7B52AD0B67DFC1147C046DC33C28C789059ACC28A1A5A10554",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-27T11:16:50Z"
+  },
+  {
+    "id": "emergent-006",
+    "slug": "sporedrifter",
+    "title_zh": "雾汐行",
+    "title_en": "Sporedrifter",
+    "collection": "涌现无限世界",
+    "dimension": "3D",
+    "genre": "涌现沙盒 (Rain World, Don't Starve, Spelunky)",
+    "playtime": "无限重玩 / 沙盒",
+    "summary_zh": "灵感源自 Rain World, Don't Starve, Spelunky，内置 24 条涌现规则与 5 位梧桐角色，100% 纯离线零内购。",
+    "summary_en": "Emergent sandbox inspired by Rain World, Don't Starve, Spelunky with 24 systemic rules.",
+    "tags": [
+      "3D",
+      "涌现沙盒",
+      "纯离线"
+    ],
+    "cover_url": "/assets/games/sporedrifter/cover.svg",
+    "screenshots": [
+      "/assets/games/sporedrifter/cover.svg"
+    ],
+    "price_cny": 36,
+    "price_usd": 6.99,
+    "file_size_mb": 450.0,
+    "sha256": "2920C05C682EBE6A86FED8C72FF5B9946A287B46C7E0A576700A5C36F7199796",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-27T14:51:07Z"
+  },
+  {
+    "id": "emergent-007",
+    "slug": "runehearth",
+    "title_zh": "炉脉渊",
+    "title_en": "Runehearth",
+    "collection": "涌现无限世界",
+    "dimension": "3D",
+    "genre": "涌现沙盒 (Noita, Caves of Qud, Magicka)",
+    "playtime": "无限重玩 / 沙盒",
+    "summary_zh": "灵感源自 Noita, Caves of Qud, Magicka，内置 24 条涌现规则与 5 位梧桐角色，100% 纯离线零内购。",
+    "summary_en": "Emergent sandbox inspired by Noita, Caves of Qud, Magicka with 24 systemic rules.",
+    "tags": [
+      "3D",
+      "涌现沙盒",
+      "纯离线"
+    ],
+    "cover_url": "/assets/games/runehearth/cover.svg",
+    "screenshots": [
+      "/assets/games/runehearth/cover.svg"
+    ],
+    "price_cny": 36,
+    "price_usd": 6.99,
+    "file_size_mb": 450.0,
+    "sha256": "D7EF53F69310CDC9693A073E737DA3723CD227A56A6F7F3F652A81F9D5ABDA52",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-27T19:48:53Z"
+  },
+  {
+    "id": "emergent-008",
+    "slug": "prismrails",
+    "title_zh": "折光驿",
+    "title_en": "Prismrails",
+    "collection": "涌现无限世界",
+    "dimension": "3D",
+    "genre": "涌现沙盒 (Factorio, Minecraft, Terraria)",
+    "playtime": "无限重玩 / 沙盒",
+    "summary_zh": "灵感源自 Factorio, Minecraft, Terraria，内置 24 条涌现规则与 5 位梧桐角色，100% 纯离线零内购。",
+    "summary_en": "Emergent sandbox inspired by Factorio, Minecraft, Terraria with 24 systemic rules.",
+    "tags": [
+      "3D",
+      "涌现沙盒",
+      "纯离线"
+    ],
+    "cover_url": "/assets/games/prismrails/cover.svg",
+    "screenshots": [
+      "/assets/games/prismrails/cover.svg"
+    ],
+    "price_cny": 36,
+    "price_usd": 6.99,
+    "file_size_mb": 450.0,
+    "sha256": "A9BDA513CD7DA5363C989DB974C22CDDD9D50CAAA393F337C6AC63F3208EDB22",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-27T22:18:49Z"
+  },
+  {
+    "id": "emergent-009",
+    "slug": "persimmoncourt",
+    "title_zh": "柿庭栖记",
+    "title_en": "Persimmoncourt",
+    "collection": "涌现无限世界",
+    "dimension": "3D",
+    "genre": "涌现沙盒 (RimWorld, Oxygen Not Included, Dwarf Fortress)",
+    "playtime": "无限重玩 / 沙盒",
+    "summary_zh": "灵感源自 RimWorld, Oxygen Not Included, Dwarf Fortress，内置 24 条涌现规则与 5 位梧桐角色，100% 纯离线零内购。",
+    "summary_en": "Emergent sandbox inspired by RimWorld, Oxygen Not Included, Dwarf Fortress with 24 systemic rules.",
+    "tags": [
+      "3D",
+      "涌现沙盒",
+      "纯离线"
+    ],
+    "cover_url": "/assets/games/persimmoncourt/cover.svg",
+    "screenshots": [
+      "/assets/games/persimmoncourt/cover.svg"
+    ],
+    "price_cny": 36,
+    "price_usd": 6.99,
+    "file_size_mb": 450.0,
+    "sha256": "D31F6FDF67D009BD215E84C28B9748E17501506267C850727EB0B96E11889EF0",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-28T01:26:44Z"
+  },
+  {
+    "id": "emergent-010",
+    "slug": "inktides",
+    "title_zh": "墨潮录",
+    "title_en": "Inktides",
+    "collection": "涌现无限世界",
+    "dimension": "3D",
+    "genre": "涌现沙盒 (Baba Is You, Outer Wilds, Caves of Qud)",
+    "playtime": "无限重玩 / 沙盒",
+    "summary_zh": "灵感源自 Baba Is You, Outer Wilds, Caves of Qud，内置 24 条涌现规则与 5 位梧桐角色，100% 纯离线零内购。",
+    "summary_en": "Emergent sandbox inspired by Baba Is You, Outer Wilds, Caves of Qud with 24 systemic rules.",
+    "tags": [
+      "3D",
+      "涌现沙盒",
+      "纯离线"
+    ],
+    "cover_url": "/assets/games/inktides/cover.svg",
+    "screenshots": [
+      "/assets/games/inktides/cover.svg"
+    ],
+    "price_cny": 36,
+    "price_usd": 6.99,
+    "file_size_mb": 450.0,
+    "sha256": "08036C230A131A65BCF1E1E37264F74D77CBE839D7BE2D742E131FEF41E8CE47",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-28T03:47:31Z"
   },
   {
     "id": "liminal-001",
@@ -750,16 +1386,16 @@
       "阈限空间",
       "牌组构筑"
     ],
-    "cover_url": "/assets/games/crimson-ledger-joker-vault/cover.jpg",
+    "cover_url": "/assets/games/crimson-ledger-joker-vault/cover.png",
     "screenshots": [
-      "/assets/games/crimson-ledger-joker-vault/cover.jpg",
-      "/assets/games/crimson-ledger-joker-vault/shot_1.jpg",
-      "/assets/games/crimson-ledger-joker-vault/shot_2.jpg",
-      "/assets/games/crimson-ledger-joker-vault/shot_3.jpg"
+      "/assets/games/crimson-ledger-joker-vault/cover.png",
+      "/assets/games/crimson-ledger-joker-vault/shot_1.png",
+      "/assets/games/crimson-ledger-joker-vault/shot_2.png",
+      "/assets/games/crimson-ledger-joker-vault/shot_3.png"
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55,
+    "file_size_mb": 55.0,
     "sha256": "a2778b35b20ebc223713c25f47f307b11d0c8dd60646911efafab4482627931f",
     "local_zip_path": "",
     "external_download_url": "",
@@ -784,16 +1420,16 @@
       "阈限空间",
       "牌组构筑"
     ],
-    "cover_url": "/assets/games/threshold-scale-backrooms/cover.jpg",
+    "cover_url": "/assets/games/threshold-scale-backrooms/cover.png",
     "screenshots": [
-      "/assets/games/threshold-scale-backrooms/cover.jpg",
-      "/assets/games/threshold-scale-backrooms/shot_1.jpg",
-      "/assets/games/threshold-scale-backrooms/shot_2.jpg",
-      "/assets/games/threshold-scale-backrooms/shot_3.jpg"
+      "/assets/games/threshold-scale-backrooms/cover.png",
+      "/assets/games/threshold-scale-backrooms/shot_1.png",
+      "/assets/games/threshold-scale-backrooms/shot_2.png",
+      "/assets/games/threshold-scale-backrooms/shot_3.png"
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55,
+    "file_size_mb": 55.0,
     "sha256": "553e70ca7cd627c135d4b33cefae45e67160d2281c05a53872e38bbceaa9a7fb",
     "local_zip_path": "",
     "external_download_url": "",
@@ -818,16 +1454,16 @@
       "阈限空间",
       "牌组构筑"
     ],
-    "cover_url": "/assets/games/glass-corridor-infinity/cover.jpg",
+    "cover_url": "/assets/games/glass-corridor-infinity/cover.png",
     "screenshots": [
-      "/assets/games/glass-corridor-infinity/cover.jpg",
-      "/assets/games/glass-corridor-infinity/shot_1.jpg",
-      "/assets/games/glass-corridor-infinity/shot_2.jpg",
-      "/assets/games/glass-corridor-infinity/shot_3.jpg"
+      "/assets/games/glass-corridor-infinity/cover.png",
+      "/assets/games/glass-corridor-infinity/shot_1.png",
+      "/assets/games/glass-corridor-infinity/shot_2.png",
+      "/assets/games/glass-corridor-infinity/shot_3.png"
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55,
+    "file_size_mb": 55.0,
     "sha256": "e51a2f65521b2193237904ba8d4215e88f775f56fa7cc2e84fcb597f67637536",
     "local_zip_path": "",
     "external_download_url": "",
@@ -852,16 +1488,16 @@
       "阈限空间",
       "牌组构筑"
     ],
-    "cover_url": "/assets/games/obsidian-spire-echoes/cover.jpg",
+    "cover_url": "/assets/games/obsidian-spire-echoes/cover.png",
     "screenshots": [
-      "/assets/games/obsidian-spire-echoes/cover.jpg",
-      "/assets/games/obsidian-spire-echoes/shot_1.jpg",
-      "/assets/games/obsidian-spire-echoes/shot_2.jpg",
-      "/assets/games/obsidian-spire-echoes/shot_3.jpg"
+      "/assets/games/obsidian-spire-echoes/cover.png",
+      "/assets/games/obsidian-spire-echoes/shot_1.png",
+      "/assets/games/obsidian-spire-echoes/shot_2.png",
+      "/assets/games/obsidian-spire-echoes/shot_3.png"
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55,
+    "file_size_mb": 55.0,
     "sha256": "ff370dd92970faf48a25096bc3de99c36b47a320d262bc55cd0ff1e7f0102ddb",
     "local_zip_path": "",
     "external_download_url": "",
@@ -886,16 +1522,16 @@
       "阈限空间",
       "牌组构筑"
     ],
-    "cover_url": "/assets/games/poolrooms-perspective-shift/cover.jpg",
+    "cover_url": "/assets/games/poolrooms-perspective-shift/cover.png",
     "screenshots": [
-      "/assets/games/poolrooms-perspective-shift/cover.jpg",
-      "/assets/games/poolrooms-perspective-shift/shot_1.jpg",
-      "/assets/games/poolrooms-perspective-shift/shot_2.jpg",
-      "/assets/games/poolrooms-perspective-shift/shot_3.jpg"
+      "/assets/games/poolrooms-perspective-shift/cover.png",
+      "/assets/games/poolrooms-perspective-shift/shot_1.png",
+      "/assets/games/poolrooms-perspective-shift/shot_2.png",
+      "/assets/games/poolrooms-perspective-shift/shot_3.png"
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55,
+    "file_size_mb": 55.0,
     "sha256": "c9617f8bb0e7714efef455029c07f8a321140de5ad30c282a09808b699f6d17f",
     "local_zip_path": "",
     "external_download_url": "",
@@ -920,16 +1556,16 @@
       "阈限空间",
       "牌组构筑"
     ],
-    "cover_url": "/assets/games/kaleidoscope-mirror-rift/cover.jpg",
+    "cover_url": "/assets/games/kaleidoscope-mirror-rift/cover.png",
     "screenshots": [
-      "/assets/games/kaleidoscope-mirror-rift/cover.jpg",
-      "/assets/games/kaleidoscope-mirror-rift/shot_1.jpg",
-      "/assets/games/kaleidoscope-mirror-rift/shot_2.jpg",
-      "/assets/games/kaleidoscope-mirror-rift/shot_3.jpg"
+      "/assets/games/kaleidoscope-mirror-rift/cover.png",
+      "/assets/games/kaleidoscope-mirror-rift/shot_1.png",
+      "/assets/games/kaleidoscope-mirror-rift/shot_2.png",
+      "/assets/games/kaleidoscope-mirror-rift/shot_3.png"
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 55,
+    "file_size_mb": 55.0,
     "sha256": "5eaf35fa84fe89e783fb192b81b04c87210ef91826ebb546b20f40bdc5fd1887",
     "local_zip_path": "",
     "external_download_url": "",
@@ -937,6 +1573,142 @@
     "webgl_playable": false,
     "featured": false,
     "updated_at": "2026-12-27T07:41:42Z"
+  },
+  {
+    "id": "liminal-007",
+    "slug": "midnight-reception-deck",
+    "title_zh": "午夜接待台：阈限牌局",
+    "title_en": "Midnight Reception: Liminal Deck》",
+    "collection": "牌组与阈限空间",
+    "dimension": "3D",
+    "genre": "deckbuilderroguelike",
+    "playtime": "1.5 - 2.5 小时",
+    "summary_zh": "融合牌组构筑、超阈限错视或镜面穿梭机制的独立作品（Unity 2022.3.59f1 实机验证）。",
+    "summary_en": "Midnight Reception: Liminal Deck》 — experimental deckbuilder / liminal space game.",
+    "tags": [
+      "3D",
+      "阈限空间",
+      "牌组构筑"
+    ],
+    "cover_url": "/assets/games/midnight-reception-deck/cover.png",
+    "screenshots": [
+      "/assets/games/midnight-reception-deck/cover.png",
+      "/assets/games/midnight-reception-deck/shot_1.png",
+      "/assets/games/midnight-reception-deck/shot_2.png",
+      "/assets/games/midnight-reception-deck/shot_3.png"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 55.0,
+    "sha256": "2b66c80423dfddf8898976b1d7ea013ad7cbf9be479ed4ecb75a12fb243e5a4b",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T12:40:39Z"
+  },
+  {
+    "id": "liminal-008",
+    "slug": "framed-corridor-gallery",
+    "title_zh": "画框折廊：失真美术馆",
+    "title_en": "Framed Corridor: Distorted Gallery》",
+    "collection": "牌组与阈限空间",
+    "dimension": "3D",
+    "genre": "liminalsuperliminal",
+    "playtime": "1.5 - 2.5 小时",
+    "summary_zh": "融合牌组构筑、超阈限错视或镜面穿梭机制的独立作品（Unity 2022.3.59f1 实机验证）。",
+    "summary_en": "Framed Corridor: Distorted Gallery》 — experimental deckbuilder / liminal space game.",
+    "tags": [
+      "3D",
+      "阈限空间",
+      "牌组构筑"
+    ],
+    "cover_url": "/assets/games/framed-corridor-gallery/cover.png",
+    "screenshots": [
+      "/assets/games/framed-corridor-gallery/cover.png",
+      "/assets/games/framed-corridor-gallery/shot_1.png",
+      "/assets/games/framed-corridor-gallery/shot_2.png",
+      "/assets/games/framed-corridor-gallery/shot_3.png"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 55.0,
+    "sha256": "a220bee2ffd4ecc109729767af066379e8dffdcac6ef96c2a67b6dc0606d8acd",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T17:13:59Z"
+  },
+  {
+    "id": "liminal-009",
+    "slug": "clockwork-conservatory-mirrors",
+    "title_zh": "玻璃温室：发条镜界",
+    "title_en": "Clockwork Conservatory: Mirror Bloom》",
+    "collection": "牌组与阈限空间",
+    "dimension": "3D",
+    "genre": "mirrorportalshuttling",
+    "playtime": "1.5 - 2.5 小时",
+    "summary_zh": "融合牌组构筑、超阈限错视或镜面穿梭机制的独立作品（Unity 2022.3.59f1 实机验证）。",
+    "summary_en": "Clockwork Conservatory: Mirror Bloom》 — experimental deckbuilder / liminal space game.",
+    "tags": [
+      "3D",
+      "阈限空间",
+      "牌组构筑"
+    ],
+    "cover_url": "/assets/games/clockwork-conservatory-mirrors/cover.png",
+    "screenshots": [
+      "/assets/games/clockwork-conservatory-mirrors/cover.png",
+      "/assets/games/clockwork-conservatory-mirrors/shot_1.png",
+      "/assets/games/clockwork-conservatory-mirrors/shot_2.png",
+      "/assets/games/clockwork-conservatory-mirrors/shot_3.png"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 55.0,
+    "sha256": "eeba8120b6aa1e245023a5898a2adde5d677a6875574ef38dfe8a53c9e8372c8",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T21:43:03Z"
+  },
+  {
+    "id": "liminal-010",
+    "slug": "celadon-press-type-folio",
+    "title_zh": "青瓷活字：错版印谱",
+    "title_en": "Celadon Press: Errata Folio》",
+    "collection": "牌组与阈限空间",
+    "dimension": "3D",
+    "genre": "deckbuilderroguelike",
+    "playtime": "1.5 - 2.5 小时",
+    "summary_zh": "融合牌组构筑、超阈限错视或镜面穿梭机制的独立作品（Unity 2022.3.59f1 实机验证）。",
+    "summary_en": "Celadon Press: Errata Folio》 — experimental deckbuilder / liminal space game.",
+    "tags": [
+      "3D",
+      "阈限空间",
+      "牌组构筑"
+    ],
+    "cover_url": "/assets/games/celadon-press-type-folio/cover.png",
+    "screenshots": [
+      "/assets/games/celadon-press-type-folio/cover.png",
+      "/assets/games/celadon-press-type-folio/shot_1.png",
+      "/assets/games/celadon-press-type-folio/shot_2.png",
+      "/assets/games/celadon-press-type-folio/shot_3.png"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 55.0,
+    "sha256": "cd5190805dfc3f82f88133ecf729509b028b8e94199300f24199c5ea9f7177e3",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-28T01:12:46Z"
   },
   {
     "id": "sl2d-`01`",
@@ -960,7 +1732,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72,
+    "file_size_mb": 72.0,
     "sha256": "08e343b034b2bcb558ca93572c1be4c72f210e1a7c5f196c31b472ba32c28368",
     "local_zip_path": "",
     "external_download_url": "",
@@ -991,7 +1763,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72,
+    "file_size_mb": 72.0,
     "sha256": "034affd32d56c72644ce95e8427ce8474970f50dd64ac4148ae5e3c6453185b1",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1022,7 +1794,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72,
+    "file_size_mb": 72.0,
     "sha256": "6faf89ca8ae5abc1474384b5ecb87c4a755274556e193670a3f1d354b883e0db",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1053,7 +1825,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72,
+    "file_size_mb": 72.0,
     "sha256": "496fede141a67c977d7c8c3e6bd8467582a33b3ceecf9c982c8ff1e7f22f82c8",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1084,7 +1856,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72,
+    "file_size_mb": 72.0,
     "sha256": "e0b18ebbe991302e7d061012a2df600f369fb0b3d191dd2949644189db4871e6",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1115,7 +1887,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72,
+    "file_size_mb": 72.0,
     "sha256": "9b06214aa2ddedaf0e4fcee69f614155a704a344e10a836ddde10adadd7932c3",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1146,7 +1918,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72,
+    "file_size_mb": 72.0,
     "sha256": "ab9bb723fd782f09cd75dfdf0504bd25df3f440fb0a54516ee8789b30877e010",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1177,7 +1949,7 @@
     ],
     "price_cny": 18,
     "price_usd": 3.99,
-    "file_size_mb": 72,
+    "file_size_mb": 72.0,
     "sha256": "fd44fd0ea0b7acf69d87f6622022ed413ce685fe4d6717ccd68b123512b0a564",
     "local_zip_path": "",
     "external_download_url": "",
@@ -1185,6 +1957,192 @@
     "webgl_playable": false,
     "featured": false,
     "updated_at": "2026-12-27T06:14:54Z"
+  },
+  {
+    "id": "sl2d-`09`",
+    "slug": "iron-cleaver-cathedralwin64andunity2022source",
+    "title_zh": "铁刃圣堂：忏悔屠夫",
+    "title_en": "Iron-Cleaver Cathedral",
+    "collection": "2D百变剧场",
+    "dimension": "2D",
+    "genre": "2D 解谜探索 (darkslaughter)",
+    "playtime": "~144.0 min",
+    "summary_zh": "包含 8 ch / 52 rooms (58 puzzles) 的完整 2D 主题探索解谜作品。",
+    "summary_en": "Iron-Cleaver Cathedral — 2D atmospheric puzzle adventure.",
+    "tags": [
+      "2D",
+      "解谜探索",
+      "darkslaughter"
+    ],
+    "cover_url": "/assets/games/iron-cleaver-cathedralwin64andunity2022source/cover.svg",
+    "screenshots": [
+      "/assets/games/iron-cleaver-cathedralwin64andunity2022source/cover.svg"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 72.0,
+    "sha256": "bd7b6430109b5f57c0d9be8a8b11fd1b946ac178f9b488e9dd723e4ec8c61829",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T10:13:50Z"
+  },
+  {
+    "id": "sl2d-`10`",
+    "slug": "abyssal-lantern-archivewin64andunity2022source",
+    "title_zh": "渊灯档案馆",
+    "title_en": "Abyssal Lantern Archive",
+    "collection": "2D百变剧场",
+    "dimension": "2D",
+    "genre": "2D 解谜探索 (atmosphericadventure)",
+    "playtime": "~144.0 min",
+    "summary_zh": "包含 8 ch / 52 rooms (64 puzzles) 的完整 2D 主题探索解谜作品。",
+    "summary_en": "Abyssal Lantern Archive — 2D atmospheric puzzle adventure.",
+    "tags": [
+      "2D",
+      "解谜探索",
+      "atmosphericadventure"
+    ],
+    "cover_url": "/assets/games/abyssal-lantern-archivewin64andunity2022source/cover.svg",
+    "screenshots": [
+      "/assets/games/abyssal-lantern-archivewin64andunity2022source/cover.svg"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 72.0,
+    "sha256": "cba0be04a857d7f367249ce50afe5640c4481ca753910e24233703509477ff37",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T13:29:31Z"
+  },
+  {
+    "id": "sl2d-`11`",
+    "slug": "tidebell-lighthouse-postmanwin64andunity2022source",
+    "title_zh": "潮声灯塔邮差",
+    "title_en": "Tidebell Lighthouse Postman",
+    "collection": "2D百变剧场",
+    "dimension": "2D",
+    "genre": "2D 解谜探索 (cozyhealing)",
+    "playtime": "~142.0 min",
+    "summary_zh": "包含 8 ch / 52 rooms (53 puzzles) 的完整 2D 主题探索解谜作品。",
+    "summary_en": "Tidebell Lighthouse Postman — 2D atmospheric puzzle adventure.",
+    "tags": [
+      "2D",
+      "解谜探索",
+      "cozyhealing"
+    ],
+    "cover_url": "/assets/games/tidebell-lighthouse-postmanwin64andunity2022source/cover.svg",
+    "screenshots": [
+      "/assets/games/tidebell-lighthouse-postmanwin64andunity2022source/cover.svg"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 72.0,
+    "sha256": "c1ac91df3fa04e9ea6585a0d2c4e0342fc147b96722c9099e88a8a57c36fa520",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T16:44:16Z"
+  },
+  {
+    "id": "sl2d-`12`",
+    "slug": "rustmoon-ceramic-gardenerwin64andunity2022source",
+    "title_zh": "锈月陶偶园丁",
+    "title_en": "Rustmoon Ceramic Gardener",
+    "collection": "2D百变剧场",
+    "dimension": "2D",
+    "genre": "2D 解谜探索 (atmosphericadventure)",
+    "playtime": "~142.0 min",
+    "summary_zh": "包含 8 ch / 52 rooms (34 puzzles) 的完整 2D 主题探索解谜作品。",
+    "summary_en": "Rustmoon Ceramic Gardener — 2D atmospheric puzzle adventure.",
+    "tags": [
+      "2D",
+      "解谜探索",
+      "atmosphericadventure"
+    ],
+    "cover_url": "/assets/games/rustmoon-ceramic-gardenerwin64andunity2022source/cover.svg",
+    "screenshots": [
+      "/assets/games/rustmoon-ceramic-gardenerwin64andunity2022source/cover.svg"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 72.0,
+    "sha256": "02b3059bb3d5df48ab8392e65fc230880cf07991d2ff2cacad1951355e149aaa",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T20:29:37Z"
+  },
+  {
+    "id": "sl2d-`13`",
+    "slug": "plague-ship-vivisectorwin64andunity2022source",
+    "title_zh": "疫船剖尸官",
+    "title_en": "Plague-Ship Vivisector",
+    "collection": "2D百变剧场",
+    "dimension": "2D",
+    "genre": "2D 解谜探索 (darkslaughter)",
+    "playtime": "~144.0 min",
+    "summary_zh": "包含 8 ch / 52 rooms (52 puzzles) 的完整 2D 主题探索解谜作品。",
+    "summary_en": "Plague-Ship Vivisector — 2D atmospheric puzzle adventure.",
+    "tags": [
+      "2D",
+      "解谜探索",
+      "darkslaughter"
+    ],
+    "cover_url": "/assets/games/plague-ship-vivisectorwin64andunity2022source/cover.svg",
+    "screenshots": [
+      "/assets/games/plague-ship-vivisectorwin64andunity2022source/cover.svg"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 72.0,
+    "sha256": "bd91608799c244053b0966e76a38f2f2158ea5aff7999a9fbabdd232f28f3c1d",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-27T23:59:17Z"
+  },
+  {
+    "id": "sl2d-`14`",
+    "slug": "monsoon-roofline-heistwin64andunity2022source",
+    "title_zh": "雨夜霓瓦盗影",
+    "title_en": "Monsoon Roofline Heist",
+    "collection": "2D百变剧场",
+    "dimension": "2D",
+    "genre": "2D 解谜探索 (atmosphericadventure)",
+    "playtime": "~142.0 min",
+    "summary_zh": "包含 8 ch / 52 rooms (45 puzzles) 的完整 2D 主题探索解谜作品。",
+    "summary_en": "Monsoon Roofline Heist — 2D atmospheric puzzle adventure.",
+    "tags": [
+      "2D",
+      "解谜探索",
+      "atmosphericadventure"
+    ],
+    "cover_url": "/assets/games/monsoon-roofline-heistwin64andunity2022source/cover.svg",
+    "screenshots": [
+      "/assets/games/monsoon-roofline-heistwin64andunity2022source/cover.svg"
+    ],
+    "price_cny": 18,
+    "price_usd": 3.99,
+    "file_size_mb": 72.0,
+    "sha256": "eb636e0ba0d5031b12add3b389c6549f7017eec795cdba8a5f03d9e281430d3d",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": false,
+    "updated_at": "2026-12-28T01:59:30Z"
   },
   {
     "id": "windie-001",
@@ -1202,12 +2160,12 @@
       "大世界",
       "纯离线"
     ],
-    "cover_url": "/assets/games/001_abyssbistro/cover.jpg",
+    "cover_url": "/assets/games/001_abyssbistro/cover.png",
     "screenshots": [
-      "/assets/games/001_abyssbistro/cover.jpg",
-      "/assets/games/001_abyssbistro/shot_1.jpg",
-      "/assets/games/001_abyssbistro/shot_2.jpg",
-      "/assets/games/001_abyssbistro/shot_3.jpg"
+      "/assets/games/001_abyssbistro/cover.png",
+      "/assets/games/001_abyssbistro/shot_1.png",
+      "/assets/games/001_abyssbistro/shot_2.png",
+      "/assets/games/001_abyssbistro/shot_3.png"
     ],
     "price_cny": 42,
     "price_usd": 7.99,
@@ -1236,18 +2194,86 @@
       "大世界",
       "纯离线"
     ],
-    "cover_url": "/assets/games/002_parallaxbelfry/cover.jpg",
+    "cover_url": "/assets/games/002_parallaxbelfry/cover.png",
     "screenshots": [
-      "/assets/games/002_parallaxbelfry/cover.jpg",
-      "/assets/games/002_parallaxbelfry/shot_1.jpg",
-      "/assets/games/002_parallaxbelfry/shot_2.jpg",
-      "/assets/games/002_parallaxbelfry/shot_3.jpg"
+      "/assets/games/002_parallaxbelfry/cover.png",
+      "/assets/games/002_parallaxbelfry/shot_1.png",
+      "/assets/games/002_parallaxbelfry/shot_2.png",
+      "/assets/games/002_parallaxbelfry/shot_3.png"
     ],
     "price_cny": 42,
     "price_usd": 7.99,
     "file_size_mb": 760.58,
     "sha256": "15d33dbde855608ef7c93951f5ed54ff263b91e939895e44b37d55a01a42bf68",
     "local_zip_path": "F:\\Wutong_Indie_Worlds\\Deliverables\\002_ParallaxBelfry.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-27"
+  },
+  {
+    "id": "windie-003",
+    "slug": "003_dampthreshold",
+    "title_zh": "潮湿层阈：后室规则怪谈与霓虹电波",
+    "title_en": "003 Dampthreshold",
+    "collection": "梧桐独立大世界",
+    "dimension": "3D",
+    "genre": "3D 复合玩法大世界",
+    "playtime": "265 分钟 (4.4h) 分钟",
+    "summary_zh": "融合 后室式阈限探索 + 规则怪谈异常识别 + 泳池声学潜行 + 无线电解码 的 4 小时以上体量 3D 独立大世界。",
+    "summary_en": "潮湿层阈：后室规则怪谈与霓虹电波 — 4+ hour 3D indie world.",
+    "tags": [
+      "3D",
+      "大世界",
+      "纯离线"
+    ],
+    "cover_url": "/assets/games/003_dampthreshold/cover.png",
+    "screenshots": [
+      "/assets/games/003_dampthreshold/cover.png",
+      "/assets/games/003_dampthreshold/shot_1.png",
+      "/assets/games/003_dampthreshold/shot_2.png",
+      "/assets/games/003_dampthreshold/shot_3.png"
+    ],
+    "price_cny": 42,
+    "price_usd": 7.99,
+    "file_size_mb": 486.39,
+    "sha256": "7f6beaefa24b82c3ac9bddb74a06d17492b417b34fb82b6a935c04cf12e33d85",
+    "local_zip_path": "F:\\Wutong_Indie_Worlds\\Deliverables\\003_DampThreshold.zip",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-27"
+  },
+  {
+    "id": "windie-004",
+    "slug": "004_foglampberth",
+    "title_zh": "雾灯泊舟：诡海垂钓、时间回环与异象值守",
+    "title_en": "004 Foglampberth",
+    "collection": "梧桐独立大世界",
+    "dimension": "3D",
+    "genre": "3D 复合玩法大世界",
+    "playtime": "275 分钟 (4.6h) 分钟",
+    "summary_zh": "融合 Dredge 诡海网格垂钓 + Outer Wilds 时间回环推理 + 8号出口式灯塔异象巡检 + 黑市以物易物 的 4 小时以上体量 3D 独立大世界。",
+    "summary_en": "雾灯泊舟：诡海垂钓、时间回环与异象值守 — 4+ hour 3D indie world.",
+    "tags": [
+      "3D",
+      "大世界",
+      "纯离线"
+    ],
+    "cover_url": "/assets/games/004_foglampberth/cover.png",
+    "screenshots": [
+      "/assets/games/004_foglampberth/cover.png",
+      "/assets/games/004_foglampberth/shot_1.png",
+      "/assets/games/004_foglampberth/shot_2.png",
+      "/assets/games/004_foglampberth/shot_3.png"
+    ],
+    "price_cny": 42,
+    "price_usd": 7.99,
+    "file_size_mb": 1213.01,
+    "sha256": "89da01dab995246bc6cae9d9768830059146de3a05b46c9f60e9250b2844d3aa",
+    "local_zip_path": "F:\\Wutong_Indie_Worlds\\Deliverables\\004_FoglampBerth.zip",
     "external_download_url": "",
     "local_webgl_dir": "",
     "webgl_playable": false,
@@ -1284,5 +2310,67 @@
     "webgl_playable": false,
     "featured": true,
     "updated_at": "2026-12-26T15:00:49Z"
+  },
+  {
+    "id": "wstory-002",
+    "slug": "002mistybambooshrine",
+    "title_zh": "霜竹旧祠",
+    "title_en": "Clockwork Lantern Pavilion",
+    "collection": "长篇剧情殿堂",
+    "dimension": "3D",
+    "genre": "东方幻想",
+    "playtime": "6 小时+",
+    "summary_zh": "62,892 字长篇悬疑奇谭，6 位梧桐角色出演，支持多周目探索。",
+    "summary_en": "Clockwork Lantern Pavilion — 6-hour mystery adventure.",
+    "tags": [
+      "3D",
+      "悬疑奇谭",
+      "长篇剧情"
+    ],
+    "cover_url": "/assets/games/002mistybambooshrine/cover.svg",
+    "screenshots": [
+      "/assets/games/002mistybambooshrine/cover.svg"
+    ],
+    "price_cny": 38,
+    "price_usd": 6.99,
+    "file_size_mb": 500.15,
+    "sha256": "1e5c36a88b30382e7c440c047ebdc611422898aaeeb48bf640594d8f11d4c932",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-27T12:03:00Z"
+  },
+  {
+    "id": "wstory-003",
+    "slug": "003orbitalrequiem",
+    "title_zh": "白鸥星港安魂曲",
+    "title_en": "Clockwork Lantern Pavilion",
+    "collection": "长篇剧情殿堂",
+    "dimension": "3D",
+    "genre": "科幻歌剧",
+    "playtime": "6 小时+",
+    "summary_zh": "62,892 字长篇悬疑奇谭，6 位梧桐角色出演，支持多周目探索。",
+    "summary_en": "Clockwork Lantern Pavilion — 6-hour mystery adventure.",
+    "tags": [
+      "3D",
+      "悬疑奇谭",
+      "长篇剧情"
+    ],
+    "cover_url": "/assets/games/003orbitalrequiem/cover.svg",
+    "screenshots": [
+      "/assets/games/003orbitalrequiem/cover.svg"
+    ],
+    "price_cny": 38,
+    "price_usd": 6.99,
+    "file_size_mb": 500.15,
+    "sha256": "513a4c1f48781e93ff2e3325b57ecdc73487d3b7dfa64cc40704f6f18a285243",
+    "local_zip_path": "",
+    "external_download_url": "",
+    "local_webgl_dir": "",
+    "webgl_playable": false,
+    "featured": true,
+    "updated_at": "2026-12-27T22:35:42Z"
   }
 ]

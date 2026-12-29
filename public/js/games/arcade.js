@@ -169,10 +169,10 @@ export function mountEmberSurvivor(container, onScore) {
   container.innerHTML = `
     <div class="arcade-stage">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
-        <div><strong>操作：</strong>WASD 或 方向键移动，自动发射发条飞刃，坚持 60 秒！</div>
+        <div><strong>操作：</strong>WASD/方向键 或 触屏拖拽移动，自动发射发条飞刃，坚持 60 秒！</div>
         <div id="es-hud" style="font-weight:800;color:#ffd43b;">HP: 100 | 时间: 60s | 分数: 0</div>
       </div>
-      <canvas class="arcade-canvas" id="es-canvas" width="720" height="420"></canvas>
+      <canvas class="arcade-canvas" id="es-canvas" width="720" height="420" style="width:100%;max-width:720px;height:auto;touch-action:none;user-select:none;"></canvas>
       <div style="text-align:center;margin-top:10px;">
         <button class="btn btn-gold btn-sm" id="es-start">开始 / 重新挑战</button>
       </div>
@@ -192,6 +192,32 @@ export function mountEmberSurvivor(container, onScore) {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
 
+    let touchDrag = { active: false, x: 0, y: 0, dx: 0, dy: 0 };
+    canvas.onpointerdown = (e) => {
+      touchDrag.active = true;
+      touchDrag.x = e.clientX;
+      touchDrag.y = e.clientY;
+      touchDrag.dx = 0;
+      touchDrag.dy = 0;
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+    };
+    canvas.onpointermove = (e) => {
+      if (!touchDrag.active) return;
+      const vx = e.clientX - touchDrag.x;
+      const vy = e.clientY - touchDrag.y;
+      const len = Math.hypot(vx, vy);
+      if (len > 8) {
+        touchDrag.dx = vx / len;
+        touchDrag.dy = vy / len;
+      } else {
+        touchDrag.dx = 0;
+        touchDrag.dy = 0;
+      }
+    };
+    const endTouch = () => { touchDrag.active = false; touchDrag.dx = 0; touchDrag.dy = 0; };
+    canvas.onpointerup = endTouch;
+    canvas.onpointercancel = endTouch;
+
     const player = { x: 360, y: 210, r: 12, hp: 100, speed: 3.4, fireCd: 0 };
     const enemies = [];
     const bullets = [];
@@ -207,7 +233,7 @@ export function mountEmberSurvivor(container, onScore) {
         return;
       }
 
-      let dx = 0, dy = 0;
+      let dx = touchDrag.dx, dy = touchDrag.dy;
       if (keys["w"] || keys["arrowup"]) dy -= 1;
       if (keys["s"] || keys["arrowdown"]) dy += 1;
       if (keys["a"] || keys["arrowleft"]) dx -= 1;

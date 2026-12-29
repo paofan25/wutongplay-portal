@@ -21,9 +21,11 @@ def main() -> None:
         if dst.exists():
             shutil.rmtree(dst)
         dst.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src / "index.html", dst / "index.html")
-        if (src / "Build").exists():
-            shutil.copytree(src / "Build", dst / "Build")
+        for item in src.iterdir():
+            if item.is_file():
+                shutil.copy2(item, dst / item.name)
+            elif item.is_dir() and item.name in {"Build", "StreamingAssets", "TemplateData"}:
+                shutil.copytree(item, dst / item.name)
         g["local_webgl_dir"] = f"public/webgl/{g['slug']}"
         bundled += 1
 
