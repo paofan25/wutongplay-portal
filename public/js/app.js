@@ -303,7 +303,7 @@ function renderHeader() {
     <div class="container nav-inner">
       <div class="nav-group">
         <a href="/" data-nav class="brand-emblem">
-          <span class="brand-title">${esc(state.siteConfig.siteName || "梧桐游研社")}</span>
+          <span class="brand-title">${esc(state.siteConfig.siteName || "梧桐VRC")}</span>
           <span class="brand-sub">VRC · 同好社区</span>
         </a>
         ${navLeft.map((n) => `<a href="${n.path}" data-nav class="nav-link desktop-only-nav ${p === n.path ? "active" : ""}">${n.label}</a>`).join("")}
@@ -1155,7 +1155,7 @@ async function renderHome() {
       <div class="container">
         <section class="community-banner">
           <div class="banner-copy">
-            <h1 class="banner-title">梧桐游研社</h1>
+            <h1 class="banner-title">梧桐VRC</h1>
             <p class="banner-desc">${!state.user ? "平时一起跑 VRC 地图、聊改模，顺便玩玩自己做的几款小游戏。注册账号就能发帖打卡领点数，也可以先点开免费小游戏直接玩。" : "看看大家今天发了什么新帖和日常，顺手签个到、发帖攒点积分。"}</p>
             <div class="banner-actions">
               ${!state.user
@@ -1795,7 +1795,7 @@ async function renderFootprintsPage() {
       } else {
         uCard.innerHTML = `
           <div class="bk3-user-card" style="padding:18px;text-align:center;">
-            <div style="font-weight:700;margin-bottom:6px;">加入梧桐游研社</div>
+            <div style="font-weight:700;margin-bottom:6px;">加入梧桐VRC</div>
             <div style="font-size:12px;color:var(--ink-muted);margin-bottom:12px;">登录后即可发布印迹、关注同好</div>
             <a href="/login" data-nav class="bk3-pub-btn" style="display:inline-block;">立即登录</a>
           </div>
@@ -2372,7 +2372,7 @@ async function renderTapTapGameHub({ type = "official", id = null, slug = null }
               <div style="font-size:13px;color:var(--ink-soft);display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
                 ${isCommunity
                   ? `<span data-user-card="${esc(g.username)}" style="cursor:pointer;display:inline-flex;align-items:center;gap:5px;">${avatarHtml({ avatar_url: g.author_avatar, avatar_frame: g.author_frame }, 20)} <strong>${esc(g.author_name)}</strong></span>`
-                  : `<span>${esc(g.title_en || g.collection || "梧桐游研社")}</span>`}
+                  : `<span>${esc(g.title_en || g.collection || "梧桐VRC")}</span>`}
                 <span>· 热度 ${g.plays_count || 0} 次游玩</span>
                 ${isCommunity ? `<span>· ♥ ${g.likes_count || 0} 赞</span>` : ""}
               </div>
@@ -3148,7 +3148,7 @@ function renderAuthPage(mode) {
         state.unreadNotifications = 1;
       }
       connectEventStream();
-      toast(mode === "register" ? "欢迎加入梧桐游研社！站长给你发了一条欢迎私信~" : "登录成功！");
+      toast(mode === "register" ? "欢迎加入梧桐VRC！站长给你发了一条欢迎私信~" : "登录成功！");
       renderHeader();
       navigate(mode === "register" ? "/profile?onboarding=1" : "/");
     } catch (err) { toast(err.message); }
@@ -3279,7 +3279,7 @@ async function exportProfileCardPng(u, badges = []) {
 
   ctx.fillStyle = "#9C9096";
   ctx.font = "18px monospace";
-  ctx.fillText(`梧桐游研社 · wutongplay.top/user/${u.username}`, 66, 864);
+  ctx.fillText(`梧桐VRC · wutongplay.top/user/${u.username}`, 66, 864);
 
   const a = document.createElement("a");
   a.download = `wutong_card_${u.username}.png`;
@@ -3416,7 +3416,7 @@ async function openUserMiniCard(username) {
       toast("名片分享链接已复制！");
     };
     document.getElementById("mc-copy-text").onclick = () => {
-      const shareTxt = `【梧桐游研社 · 社员名片】\n${u.nickname} (@${u.username})\n粉丝 ${u.followers_count || 0} · 好友 ${u.friends_count || 0} · 积分榜 #${u.rank_points || "-"}\n${u.vrc_name ? `VRC: ${u.vrc_name}\n` : ""}破冰语：${u.swipe_headline || u.signature || "欢迎来找我玩~"}\n名片直达：${cardUrl}`;
+      const shareTxt = `【梧桐VRC · 社员名片】\n${u.nickname} (@${u.username})\n粉丝 ${u.followers_count || 0} · 好友 ${u.friends_count || 0} · 积分榜 #${u.rank_points || "-"}\n${u.vrc_name ? `VRC: ${u.vrc_name}\n` : ""}破冰语：${u.swipe_headline || u.signature || "欢迎来找我玩~"}\n名片直达：${cardUrl}`;
       navigator.clipboard?.writeText(shareTxt);
       toast("QQ/群聊名片文案已复制！");
     };
@@ -3425,14 +3425,14 @@ async function openUserMiniCard(username) {
       if (qr) qr.style.display = qr.style.display === "none" ? "block" : "none";
     };
     document.getElementById("mc-copy-embed").onclick = () => {
-      const code = `<a href="${cardUrl}" target="_blank">【梧桐游研社】${u.nickname} 的个人名片（粉丝 ${u.followers_count || 0} · 积分 #${u.rank_points || "-"}）</a>`;
+      const code = `<a href="${cardUrl}" target="_blank">【梧桐VRC】${u.nickname} 的个人名片（粉丝 ${u.followers_count || 0} · 积分 #${u.rank_points || "-"}）</a>`;
       navigator.clipboard?.writeText(code);
       toast("HTML 嵌入代码已复制！");
     };
     const nativeBtn = document.getElementById("mc-native-share");
     if (nativeBtn) {
       nativeBtn.onclick = () => {
-        navigator.share({ title: `${u.nickname} 的梧桐游研社名片`, text: u.swipe_headline || u.signature || "来看看我的社员名片~", url: cardUrl }).catch(() => {});
+        navigator.share({ title: `${u.nickname} 的梧桐VRC名片`, text: u.swipe_headline || u.signature || "来看看我的社员名片~", url: cardUrl }).catch(() => {});
       };
     }
   } catch (err) {
@@ -3487,7 +3487,7 @@ async function renderProfilePage(publicUsername = null) {
                     ${u.is_vip ? `<span class="vip-badge">VIP</span>` : ""}
                     <span class="title-chip">${esc(u.equipped_title || "见习社员")}</span>
                   </div>
-                  <div style="font-size:12.5px;color:var(--ink-muted);margin-top:3px;">@${esc(u.username)} · ${esc(u.guild_name || "梧桐游研社")}</div>
+                  <div style="font-size:12.5px;color:var(--ink-muted);margin-top:3px;">@${esc(u.username)} · ${esc(u.guild_name || "梧桐VRC")}</div>
                 </div>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:8px;">
@@ -3641,7 +3641,7 @@ async function renderProfilePage(publicUsername = null) {
                   </form>
                 ` : isSelf && Number(u.invited_by || 0) > 0 ? `<div><strong>邀请关系：</strong><span style="color:var(--mint);font-weight:700;">已绑定邀请人 ✓</span></div>` : ""}
                 <div><strong>关注 / 粉丝：</strong>${u.following_count || 0} 关注 · ${u.followers_count || 0} 粉丝</div>
-                <div><strong>所属社团：</strong>${esc(u.guild_name || "梧桐游研社")}</div>
+                <div><strong>所属社团：</strong>${esc(u.guild_name || "梧桐VRC")}</div>
                 <div><strong>挚友 / 搭档：</strong>${esc(u.partner_name || "暂无")}</div>
                 <div><strong>性别 / 生日：</strong>${esc(u.gender || "保密")} ${u.birthday ? `· ${esc(u.birthday)}` : ""}</div>
                 <div><strong>兴趣标签：</strong>${esc(u.favorite_tags || "VRChat跑图, 独立游戏")}</div>
@@ -4085,7 +4085,7 @@ async function renderProfilePage(publicUsername = null) {
                 ${(state.themesCatalog || []).map((t) => `<option value="${esc(t.id)}" ${pickedTheme === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}
               </select>
             </label>
-            <label style="font-size:12.5px;">所属社团 <input class="input-field" name="guild_name" value="${esc(u.guild_name || "梧桐游研社")}" /></label>
+            <label style="font-size:12.5px;">所属社团 <input class="input-field" name="guild_name" value="${esc(u.guild_name || "梧桐VRC")}" /></label>
             <label style="font-size:12.5px;">挚友 / 搭档 <input class="input-field" name="partner_name" value="${esc(u.partner_name || "")}" placeholder="可选" /></label>
             <label style="font-size:12.5px;">VRC 昵称 / ID <input class="input-field" name="vrc_name" value="${esc(u.vrc_name || "")}" placeholder="如 Wutong_Chiffon" /></label>
             <label style="font-size:12.5px;">VRC 信任等级

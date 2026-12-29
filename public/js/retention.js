@@ -319,7 +319,7 @@ export function mountPwaInstallBanner(toast) {
     el.className = "ret-pwa-banner";
     el.innerHTML = `
       <div style="font-size:12.5px;line-height:1.4;">
-        <strong>📱 添加「梧桐游研社」到桌面</strong>
+        <strong>📱 添加「梧桐VRC」到桌面</strong>
         <div style="color:var(--ink-muted);font-size:11.5px;">${hasPrompt ? "一键安装为桌面 App，下次直达无需记域名" : "点击浏览器底部分享按钮 →「添加到主屏幕」"}</div>
       </div>
       <div style="display:flex;gap:6px;flex-shrink:0;">
@@ -336,7 +336,7 @@ export function mountPwaInstallBanner(toast) {
         await deferredPrompt.userChoice.catch(() => {});
         deferredPrompt = null;
         el.remove();
-        toast("感谢安装梧桐游研社！");
+        toast("感谢安装梧桐VRC！");
       };
     }
     document.getElementById("wt-pwa-close").onclick = () => {

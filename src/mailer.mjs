@@ -1,6 +1,6 @@
 const RESEND_API_KEY = (process.env.RESEND_API_KEY || "").trim();
 const BREVO_API_KEY = (process.env.BREVO_API_KEY || "").trim();
-const MAIL_FROM = (process.env.MAIL_FROM || "梧桐游研社 <noreply@wutongplay.top>").trim();
+const MAIL_FROM = (process.env.MAIL_FROM || "梧桐VRC <noreply@wutongplay.top>").trim();
 const RESEND_API_BASE = (process.env.RESEND_API_BASE || "https://api.resend.com").trim().replace(/\/+$/, "");
 
 export function getMailerProvider() {
@@ -15,11 +15,11 @@ export function isMailerConfigured() {
 
 function buildResetEmailContent(nickname, code) {
   const safeName = String(nickname || "社员").replace(/[<>&"]/g, "");
-  const subject = `【梧桐游研社】密码重置验证码：${code}`;
-  const text = `${safeName} 你好，\n\n你正在申请重置梧桐游研社账号密码，验证码为：${code}（10 分钟内有效）。\n如非本人操作，请忽略此邮件。\n\n—— 梧桐游研社 (wutongplay.top)`;
+  const subject = `【梧桐VRC】密码重置验证码：${code}`;
+  const text = `${safeName} 你好，\n\n你正在申请重置梧桐VRC账号密码，验证码为：${code}（10 分钟内有效）。\n如非本人操作，请忽略此邮件。\n\n—— 梧桐VRC (wutongplay.top)`;
   const html = `
     <div style="font-family:'PingFang SC','Microsoft YaHei',sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#FAF7F2;color:#2C272B;border:1px solid #E8E0D7;border-radius:12px;">
-      <h2 style="margin:0 0 12px;font-size:18px;color:#2C272B;">梧桐游研社 · 密码重置验证</h2>
+      <h2 style="margin:0 0 12px;font-size:18px;color:#2C272B;">梧桐VRC · 密码重置验证</h2>
       <p style="margin:0 0 16px;font-size:14px;color:#685F66;">${safeName} 你好，你正在通过邮箱验证码重置登录密码：</p>
       <div style="background:#FFFFFF;border:1px solid #E8E0D7;border-radius:8px;padding:16px;text-align:center;margin-bottom:16px;">
         <span style="font-family:'Cascadia Mono',Consolas,monospace;font-size:28px;font-weight:800;letter-spacing:6px;color:#D95B7A;">${code}</span>
@@ -59,7 +59,7 @@ export async function sendResetCodeEmail(toEmail, nickname, code) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        sender: { name: "梧桐游研社", email: senderEmail },
+        sender: { name: "梧桐VRC", email: senderEmail },
         to: [{ email: toEmail, name: nickname || toEmail }],
         subject,
         htmlContent: html,
@@ -85,7 +85,7 @@ export async function sendFeedbackEmail({ toEmails = [], category = "网站报�
   const recipients = [...new Set((toEmails || []).map((e) => String(e || "").trim()).filter((e) => e.includes("@")))];
   if (!recipients.length) return { ok: false, error: "no_recipients" };
   const escH = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const subject = `【梧桐游研社 · 反馈/报错】${category} - 来自 ${name}`;
+  const subject = `【梧桐VRC · 反馈/报错】${category} - 来自 ${name}`;
   const text = [
     `分类：${category}`,
     `提交人：${name}${replyEmail ? ` (${replyEmail})` : ""}`,
@@ -96,7 +96,7 @@ export async function sendFeedbackEmail({ toEmails = [], category = "网站报�
   ].filter(Boolean).join("\n");
   const html = `
     <div style="font-family:'PingFang SC','Microsoft YaHei',sans-serif;max-width:560px;margin:0 auto;padding:20px;background:#FAF7F2;color:#2C272B;border:1px solid #E8E0D7;border-radius:12px;">
-      <h2 style="margin:0 0 10px;font-size:17px;color:#D95B7A;">梧桐游研社 · 收到新反馈/报错</h2>
+      <h2 style="margin:0 0 10px;font-size:17px;color:#D95B7A;">梧桐VRC · 收到新反馈/报错</h2>
       <div style="font-size:13px;color:#685F66;margin-bottom:12px;">
         <div><strong>分类：</strong>${escH(category)}</div>
         <div><strong>提交人：</strong>${escH(name)}${replyEmail ? ` (${escH(replyEmail)})` : ""}</div>
@@ -126,7 +126,7 @@ export async function sendFeedbackEmail({ toEmails = [], category = "网站报�
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "api-key": BREVO_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ sender: { name: "梧桐游研社", email: senderEmail }, to: recipients.map((e) => ({ email: e })), subject, htmlContent: html, textContent: text }),
+      body: JSON.stringify({ sender: { name: "梧桐VRC", email: senderEmail }, to: recipients.map((e) => ({ email: e })), subject, htmlContent: html, textContent: text }),
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
@@ -144,13 +144,13 @@ export async function sendRecallEmail({ toEmail, nickname, title, body, link = "
   const escH = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const safeName = escH(nickname || "社员");
   const safeTitle = escH(title || "你有新的社区动态");
-  const safeBody = escH(body || "快回梧桐游研社看看吧~");
+  const safeBody = escH(body || "快回梧桐VRC看看吧~");
   const ctaUrl = `https://wutongplay.top${String(link || "/").startsWith("/") ? link : "/"}`;
-  const subject = `【梧桐游研社】${String(title || "你有新消息").slice(0, 80)}`;
+  const subject = `【梧桐VRC】${String(title || "你有新消息").slice(0, 80)}`;
   const text = `${safeName} 你好，\n\n${title}\n${body || ""}\n\n点击查看：${ctaUrl}\n\n（可在个人主页 -> 装扮与设置中关闭离线邮件提醒）`;
   const html = `
     <div style="font-family:'PingFang SC','Microsoft YaHei',sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#FAF7F2;color:#2C272B;border:1px solid #E8E0D7;border-radius:12px;">
-      <h2 style="margin:0 0 10px;font-size:18px;color:#D95B7A;">梧桐游研社 · 离线动态提醒</h2>
+      <h2 style="margin:0 0 10px;font-size:18px;color:#D95B7A;">梧桐VRC · 离线动态提醒</h2>
       <p style="margin:0 0 12px;font-size:14px;color:#685F66;">${safeName} 你好，你离线期间有新的互动：</p>
       <div style="background:#FFFFFF;border:1px solid #E8E0D7;border-radius:10px;padding:16px;margin-bottom:16px;">
         <div style="font-weight:700;font-size:15px;color:#2C272B;margin-bottom:6px;">${safeTitle}</div>
@@ -175,7 +175,7 @@ export async function sendRecallEmail({ toEmail, nickname, title, body, link = "
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "api-key": BREVO_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ sender: { name: "梧桐游研社", email: senderEmail }, to: [{ email: to, name: safeName }], subject, htmlContent: html, textContent: text }),
+      body: JSON.stringify({ sender: { name: "梧桐VRC", email: senderEmail }, to: [{ email: to, name: safeName }], subject, htmlContent: html, textContent: text }),
     });
     return { ok: res.ok, mode: "brevo", status: res.status };
   }

@@ -1,7 +1,7 @@
 {
-  "siteName": "梧桐游研社",
-  "siteNameEn": "Wutong Play Club",
-  "tagline": "同好论坛 · 印迹动态 · VRChat 地图与自研 3D/2D 作品分享",
+  "siteName": "梧桐VRC",
+  "siteNameEn": "WutongPlay",
+  "tagline": "WutongPlay · VRChat 地图与网页独立游戏同好社区",
   "domain": "wutongplay.top",
   "supportEmail": "support@wutongplay.top",
   "studioName": "梧桐独立游戏工作室 / Wutong Indie Studio",
@@ -20,5 +20,5 @@
     "pass": "#store-checkout-pass",
     "sponsor": "#store-checkout-sponsor"
   },
-  "welcomeDmText": "欢迎来梧桐游研社玩呀～我是站长，刚注册完可以先去个人主页换个头像和头图，右边的新手任务和免费试玩小游戏也能顺手领点积分。平时跑 VRC 地图或者玩游戏碰到任何问题，直接在这条私信回我就行！"
+  "welcomeDmText": "欢迎来梧桐VRC玩呀～我是站长，刚注册完可以先去个人主页换个头像和头图，右边的新手任务和免费试玩小游戏也能顺手领点积分。平时跑 VRC 地图或者玩游戏碰到任何问题，直接在这条私信回我就行！"
 }

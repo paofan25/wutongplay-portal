@@ -300,7 +300,7 @@ function readSiteConfig() {
     return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf-8"));
   } catch {
     return {
-      siteName: "梧桐游研社",
+      siteName: "梧桐VRC",
       siteNameEn: "Wutong Play Club",
       tagline: "VRC 跑图与改模 · 同好论坛 · 印迹动态 · 自研 3D/2D 作品分享",
       domain: "yourdomain.com",
@@ -675,7 +675,7 @@ function renderIndexWithMeta(pathname) {
 
   const seoHead = `
   <link rel="canonical" href="${escHtml(canonical)}" />
-  <meta name="keywords" content="梧桐游研社,wutongplay,VRChat,VRC地图,VRC改模,独立游戏,3D网页游戏,同好论坛" />
+  <meta name="keywords" content="梧桐VRC,wutongplay,VRChat,VRC地图,VRC改模,独立游戏,3D网页游戏,同好论坛" />
   <meta property="og:title" content="${escHtml(routeMeta.title)}" />
   <meta property="og:description" content="${escHtml(routeMeta.desc)}" />
   <meta property="og:url" content="${escHtml(canonical)}" />
@@ -702,7 +702,7 @@ const server = http.createServer(async (req, res) => {
 
 const STREAK_REWARDS = [15, 20, 35, 40, 60, 75, 150];
 const DAILY_POLLS = [
-  { question: "今晚打算在梧桐游研社怎么玩？", options: ["去 VRChat 跑图拍照", "来几局象棋排位上分", "试玩站内小游戏 / 自研作品", "在印迹广场摸鱼聊天"] },
+  { question: "今晚打算在梧桐VRC怎么玩？", options: ["去 VRChat 跑图拍照", "来几局象棋排位上分", "试玩站内小游戏 / 自研作品", "在印迹广场摸鱼聊天"] },
   { question: "你最期待站内下一批新增什么内容？", options: ["更多自制 VRChat 世界", "新的联机小游戏 / 棋牌", "长篇剧情向独立游戏", "更多社区活动与徽章"] },
   { question: "平时在 VRC 里最常处于哪种状态？", options: ["Join Me 欢迎来找我", "Ask Me 先问一下", "镜前挂机听歌发呆", "和固定搭子跑恐怖/解密图"] },
   { question: "你更喜欢哪种独立游戏节奏？", options: ["10分钟一局的爽快肉鸽", "烧脑推理与多结局剧情", "轻松治愈的探索收集", "硬核策略或卡牌对战"] },
@@ -1203,7 +1203,7 @@ function fulfillOrderFromAfdian(afdianOrder) {
       const adminUser = db.prepare("SELECT id, username, nickname FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get();
       const welcomeText = String(
         readSiteConfig().welcomeDmText ??
-          "欢迎来梧桐游研社玩呀～我是站长，刚注册完可以先去个人主页换个头像和头图，右边的新手任务和免费试玩小游戏也能顺手领点积分。平时跑 VRC 地图或者玩游戏碰到任何问题，直接在这条私信回我就行！"
+          "欢迎来梧桐VRC玩呀～我是站长，刚注册完可以先去个人主页换个头像和头图，右边的新手任务和免费试玩小游戏也能顺手领点积分。平时跑 VRC 地图或者玩游戏碰到任何问题，直接在这条私信回我就行！"
       ).trim().slice(0, 600);
       if (adminUser && adminUser.id !== newUid && welcomeText) {
         db.prepare(
@@ -1799,7 +1799,7 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
       const equipped_title = String(body.equipped_title ?? user.equipped_title).trim().slice(0, 24);
       const gender = String(body.gender ?? user.gender ?? "保密").trim().slice(0, 10);
       const birthday = String(body.birthday ?? user.birthday ?? "").trim().slice(0, 20);
-      const guild_name = String(body.guild_name ?? user.guild_name ?? "梧桐游研社").trim().slice(0, 24);
+      const guild_name = String(body.guild_name ?? user.guild_name ?? "梧桐VRC").trim().slice(0, 24);
       const partner_name = String(body.partner_name ?? user.partner_name ?? "").trim().slice(0, 24);
       const vrc_name = String(body.vrc_name ?? user.vrc_name ?? "").trim().slice(0, 40);
       const vrc_rank = ["Visitor", "New User", "User", "Known", "Known User", "Trusted", "Trusted User"].includes(body.vrc_rank) ? body.vrc_rank : (user.vrc_rank || "User");
@@ -3265,7 +3265,7 @@ function evaluateUserTasks(user) {
         userId: newcomerId,
         actorId: user.id,
         type: "system",
-        title: `${user.nickname} 欢迎你加入梧桐游研社！`,
+        title: `${user.nickname} 欢迎你加入梧桐VRC！`,
         body: "对方送了你一点小心意（+5 积分 · +1 魅力），快去回访一下吧~",
         link: `/user/${user.username}`,
       });
@@ -4475,7 +4475,7 @@ function evaluateUserTasks(user) {
       const role = body.role === "admin" ? "admin" : "member";
       const points = Number(body.points ?? 100);
       const equipped_title = String(body.equipped_title || "见习小侦探").trim();
-      const bio = String(body.bio || "欢迎来到梧桐游研社").trim();
+      const bio = String(body.bio || "欢迎来到梧桐VRC").trim();
 
       if (!/^[a-zA-Z0-9_]{3,24}$/.test(username)) return sendJson(res, 400, { error: "用户名格式不合法" });
       if (!email.includes("@")) return sendJson(res, 400, { error: "邮箱格式不合法" });

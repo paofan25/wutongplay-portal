@@ -14,7 +14,7 @@ export function getLang() {
 }
 
 const DICT = {
-  "梧桐游研社": { en: "Wutong Play Club", ja: "梧桐ゲーム研", ko: "오동 게임 연구소" },
+  "梧桐VRC": { en: "WutongVRC", ja: "梧桐VRC", ko: "오동VRC" },
   "VRC · 同好社区": { en: "VRC · Community", ja: "VRC・同好コミュニティ", ko: "VRC · 동호 커뮤니티" },
   "社区主页": { en: "Home", ja: "ホーム", ko: "홈" },
   "印迹广场": { en: "Moments", ja: "タイムライン", ko: "모멘트" },
