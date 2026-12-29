@@ -3420,6 +3420,7 @@ async function openUserMiniCard(username) {
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <a href="/user/${esc(u.username)}" data-nav id="mc-go-profile" class="btn btn-sm btn-primary" style="flex:1;justify-content:center;">进入主页</a>
               ${!isSelf ? `<a href="/messages/${esc(u.username)}" data-nav id="mc-go-dm" class="btn btn-sm btn-outline">私信</a>` : ""}
+              ${!isSelf && state.user ? `<button type="button" class="btn btn-sm btn-outline" id="mc-block-btn" style="color:${u.is_blocked ? "var(--danger)" : "var(--ink-muted)"};">${u.is_blocked ? "已拉黑 · 取消" : "拉黑"}</button>` : ""}
             </div>
 
             <div class="mc-share-panel">
@@ -3446,6 +3447,15 @@ async function openUserMiniCard(username) {
     document.getElementById("mc-go-profile").onclick = () => (root.innerHTML = "");
     const dmEl = document.getElementById("mc-go-dm");
     if (dmEl) dmEl.onclick = () => (root.innerHTML = "");
+    const mcBlockBtn = document.getElementById("mc-block-btn");
+    if (mcBlockBtn) {
+      mcBlockBtn.onclick = async () => {
+        if (!u.is_blocked && !confirm(`确定拉黑 ${u.nickname} 吗？拉黑后将解除关注/好友关系并屏蔽其私信。`)) return;
+        const r = await api(`/api/users/${encodeURIComponent(u.username)}/block`, { method: "POST" });
+        toast(r.blocked ? `已拉黑 ${u.nickname}` : `已取消拉黑 ${u.nickname}`);
+        openUserMiniCard(u.username);
+      };
+    }
     document.getElementById("mc-save-png").onclick = () => exportProfileCardPng(u, badges);
     document.getElementById("mc-copy-link").onclick = () => {
       navigator.clipboard?.writeText(cardUrl);
@@ -3532,6 +3542,7 @@ async function renderProfilePage(publicUsername = null) {
                   <button class="btn btn-sm ${u.is_following ? "btn-outline" : "btn-secondary"}" id="btn-follow-user">${u.is_mutual ? "互相关注" : u.is_following ? "已关注" : "关注"}</button>
                   <a href="/messages/${esc(u.username)}" data-nav class="btn btn-sm btn-outline">${svgIcon("mail", 14)} 发私信</a>
                   <button class="btn btn-sm btn-primary" id="btn-send-flower">${svgIcon("flower", 14)} 送礼物</button>
+                  ${state.user ? `<button type="button" class="btn btn-sm btn-outline" id="btn-block-user" style="color:${u.is_blocked ? "var(--danger)" : "var(--ink-muted)"};">${u.is_blocked ? "已拉黑 · 取消" : "拉黑"}</button>` : ""}
                 ` : ""}
                 <button type="button" class="btn btn-sm btn-primary" id="btn-show-card">${svgIcon("user", 14)} 展示名片卡</button>
                 <button class="btn btn-sm btn-outline" id="btn-copy-profile">${svgIcon("copy", 14)} 复制主页</button>
@@ -3869,6 +3880,15 @@ async function renderProfilePage(publicUsername = null) {
       };
     }
 
+    const blockUserBtn = document.getElementById("btn-block-user");
+    if (blockUserBtn) {
+      blockUserBtn.onclick = async () => {
+        if (!u.is_blocked && !confirm(`确定拉黑 ${u.nickname} 吗？拉黑后将解除关注/好友关系并屏蔽其私信。`)) return;
+        const r = await api(`/api/users/${encodeURIComponent(u.username)}/block`, { method: "POST" });
+        toast(r.blocked ? `已拉黑 ${u.nickname}` : `已取消拉黑 ${u.nickname}`);
+        renderProfilePage(publicUsername);
+      };
+    }
     const followBtn = document.getElementById("btn-follow-user");
     if (followBtn) {
       followBtn.onclick = async () => {
@@ -4182,6 +4202,10 @@ async function renderProfilePage(publicUsername = null) {
         </form>
 
         <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+        <h4 style="margin:0 0 8px;">🚫 黑名单管理</h4>
+        <div id="prof-blocks-list" style="font-size:13px;color:var(--ink-muted);margin-bottom:14px;">加载中...</div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
         <h4 style="margin:0 0 8px;">修改密码</h4>
         <form id="pw-change-form" style="display:flex;gap:8px;flex-wrap:wrap;">
           <input class="input-field" name="currentPassword" type="password" placeholder="当前密码" required style="flex:1;min-width:150px;" />
@@ -4189,6 +4213,26 @@ async function renderProfilePage(publicUsername = null) {
           <button class="btn btn-outline btn-sm" type="submit">更新密码</button>
         </form>
       `;
+      api("/api/blocks").then((res) => {
+        const box = document.getElementById("prof-blocks-list");
+        if (!box) return;
+        const list = res.blocks || [];
+        box.innerHTML = list.length
+          ? list.map((b) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--paper);border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">
+                <span>${esc(b.nickname)} (@${esc(b.username)})</span>
+                <button type="button" class="btn btn-sm btn-outline" data-unblock-u="${esc(b.username)}">取消拉黑</button>
+              </div>
+            `).join("")
+          : `暂无拉黑用户`;
+        box.querySelectorAll("[data-unblock-u]").forEach((btn) => {
+          btn.onclick = async () => {
+            await api(`/api/users/${encodeURIComponent(btn.dataset.unblockU)}/block`, { method: "POST" });
+            toast("已取消拉黑");
+            drawProfile();
+          };
+        });
+      }).catch(() => {});
       body.querySelectorAll("[data-pick-av]").forEach((el) => {
         el.onclick = () => {
           pickedAvatar = el.dataset.pickAv;

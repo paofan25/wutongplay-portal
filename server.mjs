@@ -1443,6 +1443,18 @@ function getCombinedFriends(userId) {
   return [...map.values()];
 }
 
+function isBlockedEitherWay(uidA, uidB) {
+  if (!uidA || !uidB || uidA === uidB) return false;
+  return Boolean(
+    db.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)").get(uidA, uidB, uidB, uidA)
+  );
+}
+
+function getBlockedIdsSet(uid) {
+  if (!uid) return new Set();
+  return new Set(db.prepare("SELECT blocked_id FROM user_blocks WHERE blocker_id = ?").all(uid).map((r) => r.blocked_id));
+}
+
 function buildUserProfilePayload(targetId, viewerId = null) {
   const user = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(targetId);
   if (!user) return null;
@@ -1568,6 +1580,8 @@ function buildUserProfilePayload(targetId, viewerId = null) {
       following_count,
       is_following,
       is_mutual,
+      is_blocked: viewerId && viewerId !== targetId ? Boolean(db.prepare("SELECT 1 FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?").get(viewerId, targetId)) : false,
+      blocked_by_target: viewerId && viewerId !== targetId ? Boolean(db.prepare("SELECT 1 FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?").get(targetId, viewerId)) : false,
       gift_cooldown_sec,
       friend_status,
       pending_request_id,
@@ -3606,6 +3620,35 @@ function evaluateUserTasks(user) {
       if (ev.host_id !== user.id && user.role !== "admin") return sendJson(res, 403, { error: "无权删除" });
       db.prepare("DELETE FROM community_events WHERE id = ?").run(eid);
       return sendJson(res, 200, { ok: true });
+    }
+
+    const blockMatch = pathname.match(/^\/api\/users\/([^/]+)\/block$/);
+    if (blockMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const target = db.prepare("SELECT id, username, nickname FROM users WHERE username = ?").get(blockMatch[1]);
+      if (!target) return sendJson(res, 404, { error: "用户不存在" });
+      if (target.id === user.id) return sendJson(res, 400, { error: "不能拉黑自己" });
+      const exists = db.prepare("SELECT 1 FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?").get(user.id, target.id);
+      if (exists) {
+        db.prepare("DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?").run(user.id, target.id);
+        return sendJson(res, 200, { ok: true, blocked: false });
+      }
+      db.prepare("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (?, ?)").run(user.id, target.id);
+      db.prepare("DELETE FROM user_follows WHERE (follower_id = ? AND following_id = ?) OR (follower_id = ? AND following_id = ?)").run(user.id, target.id, target.id, user.id);
+      db.prepare("DELETE FROM friend_requests WHERE (from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?)").run(user.id, target.id, target.id, user.id);
+      return sendJson(res, 200, { ok: true, blocked: true });
+    }
+
+    if (pathname === "/api/blocks" && method === "GET") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const list = db.prepare(
+        `SELECT u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame, b.created_at
+         FROM user_blocks b JOIN users u ON u.id = b.blocked_id
+         WHERE b.blocker_id = ? ORDER BY b.created_at DESC`
+      ).all(user.id);
+      return sendJson(res, 200, { ok: true, blocks: list });
     }
 
     if (pathname === "/api/invites/bind" && method === "POST") {
