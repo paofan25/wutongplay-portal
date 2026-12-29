@@ -972,16 +972,56 @@ function fulfillOrderFromAfdian(afdianOrder) {
       return res.end("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nSitemap: https://wutongplay.top/sitemap.xml\n");
     }
 
-    if (pathname === "/sitemap.xml" && method === "GET") {
-      const base = "https://wutongplay.top";
-      const staticPaths = ["/", "/footprints", "/forum", "/vrc", "/arcade", "/games", "/rankings", "/support", "/store", "/legal/terms", "/legal/privacy", "/legal/refund"];
+    const DEFAULT_INDEXNOW_KEY = "wutongplay2026indexnow88a7b6c5d4";
+    const getIndexNowKey = (cfg) => String(cfg?.seoVerification?.indexnowKey || DEFAULT_INDEXNOW_KEY).trim();
+    const getAllSitemapUrls = (base = "https://wutongplay.top") => {
+      const staticPaths = ["/", "/footprints", "/discover", "/xiangqi", "/forum", "/vrc", "/live", "/arcade", "/games", "/rankings", "/support", "/store", "/legal/terms", "/legal/privacy", "/legal/refund"];
       const gamePaths = readGamesWithOverrides().map((g) => `/games/${g.slug}`);
+      const cgPaths = db.prepare("SELECT id FROM user_games WHERE status = 'published' ORDER BY id DESC LIMIT 100").all().map((g) => `/user-game/${g.id}`);
       const postPaths = db.prepare("SELECT id FROM forum_posts ORDER BY id DESC LIMIT 100").all().map((p) => `/forum/${p.id}`);
-      const userPaths = db.prepare("SELECT username FROM users LIMIT 50").all().map((u) => `/user/${u.username}`);
-      const allUrls = [...staticPaths, ...gamePaths, ...postPaths, ...userPaths];
-      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${allUrls.map((u) => `  <url><loc>${base}${u}</loc></url>`).join("\n")}\n</urlset>`;
+      const userPaths = db.prepare("SELECT username FROM users WHERE status = 'active' LIMIT 50").all().map((u) => `/user/${u.username}`);
+      return [...new Set([...staticPaths, ...gamePaths, ...cgPaths, ...postPaths, ...userPaths])].map((p) => `${base}${p}`);
+    };
+    const pushUrlsToIndexNow = async (urlList, cfg) => {
+      const domain = String(cfg?.domain || "wutongplay.top").trim();
+      const key = getIndexNowKey(cfg);
+      const keyLocation = `https://${domain}/${key}.txt`;
+      const resFetch = await fetch("https://api.indexnow.org/indexnow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ host: domain, key, keyLocation, urlList: (urlList || []).slice(0, 500) }),
+        signal: AbortSignal.timeout(10000),
+      });
+      return { ok: resFetch.ok, status: resFetch.status, keyLocation, pushedCount: Math.min(500, (urlList || []).length) };
+    };
+
+    if (pathname === "/sitemap.xml" && method === "GET") {
+      const base = `https://${readSiteConfig().domain || "wutongplay.top"}`;
+      const allUrls = getAllSitemapUrls(base);
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${allUrls.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}\n</urlset>`;
       res.writeHead(200, { "Content-Type": "application/xml; charset=utf-8" });
       return res.end(xml);
+    }
+
+    if (pathname === "/BingSiteAuth.xml" && method === "GET") {
+      const bingCode = String(readSiteConfig().seoVerification?.bing || "").trim();
+      if (!bingCode) { res.writeHead(404); return res.end("Not configured"); }
+      res.writeHead(200, { "Content-Type": "application/xml; charset=utf-8" });
+      return res.end(`<?xml version="1.0"?>\n<users>\n\t<user>${escHtml(bingCode)}</user>\n</users>\n`);
+    }
+
+    {
+      const cfgNow = readSiteConfig();
+      const ikey = getIndexNowKey(cfgNow);
+      if (pathname === `/${ikey}.txt` && method === "GET") {
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end(ikey);
+      }
+      const bFile = String(cfgNow.seoVerification?.baiduVerifyFile || "").trim().replace(/^\/+/, "");
+      if (bFile && pathname === `/${bFile}` && method === "GET") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end(String(cfgNow.seoVerification?.baiduVerifyContent || bFile));
+      }
     }
 
     // 1. Bootstrap
@@ -4619,10 +4659,48 @@ function evaluateUserTasks(user) {
           ...(cur.afdian || {}),
           ...(body.afdian || {}),
         },
+        seoVerification: {
+          ...(cur.seoVerification || {}),
+          ...(body.seoVerification || {}),
+        },
         welcomeDmText: body.welcomeDmText !== undefined ? String(body.welcomeDmText).trim().slice(0, 600) : (cur.welcomeDmText ?? ""),
       };
       writeSiteConfig(next);
       return sendJson(res, 200, { siteConfig: next });
+    }
+
+    if (pathname === "/api/admin/seo/push-bing" && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const cfg = readSiteConfig();
+      const base = `https://${cfg.domain || "wutongplay.top"}`;
+      try {
+        const result = await pushUrlsToIndexNow(getAllSitemapUrls(base), cfg);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 502, { ok: false, error: err?.message || "IndexNow 推送失败" });
+      }
+    }
+
+    if (pathname === "/api/admin/seo/push-baidu" && method === "POST") {
+      if (!requireAdmin(req, res)) return;
+      const body = await readBody(req).catch(() => ({}));
+      const cfg = readSiteConfig();
+      const token = String(body.token || cfg.seoVerification?.baiduPushToken || "").trim();
+      if (!token) return sendJson(res, 400, { error: "请先填写百度主动推送 Token" });
+      const base = `https://${cfg.domain || "wutongplay.top"}`;
+      const urls = getAllSitemapUrls(base);
+      try {
+        const r = await fetch(`http://data.zz.baidu.com/urls?site=${encodeURIComponent(base)}&token=${encodeURIComponent(token)}`, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: urls.join("\n"),
+          signal: AbortSignal.timeout(10000),
+        });
+        const result = await r.json().catch(() => ({}));
+        return sendJson(res, r.ok ? 200 : 400, { ok: r.ok, status: r.status, result, pushedCount: urls.length });
+      } catch (err) {
+        return sendJson(res, 502, { ok: false, error: err?.message || "百度推送失败" });
+      }
     }
 
     if (pathname === "/api/admin/games" && method === "GET") {

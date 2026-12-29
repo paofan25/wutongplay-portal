@@ -617,7 +617,61 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
           <label>新用户注册自动发送的站长私信（留空则关闭） <textarea class="input-field" name="welcomeDmText" rows="3">${esc(cfg.welcomeDmText || "")}</textarea></label>
           <button class="btn btn-gold" type="submit">保存站点配置</button>
         </form>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:20px 0;" />
+        <h2 style="margin-top:0;">🔍 Bing & 百度搜索引擎收录中心</h2>
+        <p style="font-size:13px;color:var(--ink-soft);">
+          站点地图：<a href="/sitemap.xml" target="_blank" style="color:var(--accent);font-weight:700;">/sitemap.xml</a> ·
+          <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener" style="color:var(--accent);">Bing 站长平台 ↗</a> ·
+          <a href="https://ziyuan.baidu.com/site/index" target="_blank" rel="noopener" style="color:var(--accent);">百度搜索资源平台 ↗</a>
+        </p>
+        <form id="adm-seo-form" style="display:flex;flex-direction:column;gap:10px;max-width:560px;margin-bottom:14px;">
+          <label>Bing 验证码 (msvalidate.01 / BingSiteAuth.xml) <input class="input-field" name="bing" value="${esc(cfg.seoVerification?.bing || "")}" placeholder="如：A1B2C3D4E5F6..." /></label>
+          <label>百度 HTML 标签验证码 (baidu-site-verification) <input class="input-field" name="baidu" value="${esc(cfg.seoVerification?.baidu || "")}" placeholder="如：codeva-xxxxxxxxxx" /></label>
+          <div class="grid-2" style="gap:10px;">
+            <label>百度验证文件名 (可选) <input class="input-field" name="baiduVerifyFile" value="${esc(cfg.seoVerification?.baiduVerifyFile || "")}" placeholder="baidu_verify_codeva-xxx.html" /></label>
+            <label>百度验证文件内容 (可选) <input class="input-field" name="baiduVerifyContent" value="${esc(cfg.seoVerification?.baiduVerifyContent || "")}" placeholder="codeva-xxx" /></label>
+          </div>
+          <label>百度主动推送 Token (data.zz.baidu.com) <input class="input-field" name="baiduPushToken" value="${esc(cfg.seoVerification?.baiduPushToken || "")}" placeholder="在百度搜索资源平台 -> 普通收录 -> API 提交获取" /></label>
+          <label>Google 验证码 (google-site-verification) <input class="input-field" name="google" value="${esc(cfg.seoVerification?.google || "")}" placeholder="可选" /></label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" type="submit">保存搜索引擎配置</button>
+            <button class="btn btn-outline" type="button" id="adm-push-bing">🚀 一键推送全站到 Bing (IndexNow)</button>
+            <button class="btn btn-outline" type="button" id="adm-push-baidu">🚀 一键推送全站到百度</button>
+          </div>
+        </form>
       `;
+      document.getElementById("adm-seo-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await api("/api/admin/site-config", {
+          method: "PATCH",
+          body: JSON.stringify({
+            seoVerification: {
+              bing: fd.get("bing"),
+              baidu: fd.get("baidu"),
+              baiduVerifyFile: fd.get("baiduVerifyFile"),
+              baiduVerifyContent: fd.get("baiduVerifyContent"),
+              baiduPushToken: fd.get("baiduPushToken"),
+              google: fd.get("google"),
+            },
+          }),
+        });
+        toast("搜索引擎配置已保存！");
+        renderTab();
+      };
+      document.getElementById("adm-push-bing").onclick = async () => {
+        try {
+          const r = await api("/api/admin/seo/push-bing", { method: "POST" });
+          toast(r.ok ? `已成功推送 ${r.pushedCount} 个页面到 Bing IndexNow (HTTP ${r.status})` : `Bing 推送返回 HTTP ${r.status}`);
+        } catch (err) { toast(err?.message || "Bing 推送失败"); }
+      };
+      document.getElementById("adm-push-baidu").onclick = async () => {
+        try {
+          const r = await api("/api/admin/seo/push-baidu", { method: "POST" });
+          toast(r.ok ? `百度推送成功：成功 ${r.result?.success ?? r.pushedCount} 条，今日剩余配额 ${r.result?.remain ?? "-"}` : `百度推送失败：${r.result?.message || r.error || r.status}`);
+        } catch (err) { toast(err?.message || "百度推送失败"); }
+      };
       document.getElementById("adm-site-form").onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
