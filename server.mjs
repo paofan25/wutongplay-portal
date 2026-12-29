@@ -1029,7 +1029,7 @@ function fulfillOrderFromAfdian(afdianOrder) {
     const DEFAULT_INDEXNOW_KEY = "wutongplay2026indexnow88a7b6c5d4";
     const getIndexNowKey = (cfg) => String(cfg?.seoVerification?.indexnowKey || DEFAULT_INDEXNOW_KEY).trim();
     const getAllSitemapUrls = (base = "https://wutongplay.top") => {
-      const staticPaths = ["/", "/footprints", "/discover", "/xiangqi", "/forum", "/vrc", "/live", "/arcade", "/games", "/rankings", "/support", "/store", "/legal/terms", "/legal/privacy", "/legal/refund"];
+      const staticPaths = ["/", "/events", "/footprints", "/discover", "/xiangqi", "/forum", "/vrc", "/live", "/arcade", "/games", "/rankings", "/support", "/store", "/legal/terms", "/legal/privacy", "/legal/refund"];
       const gamePaths = readGamesWithOverrides().map((g) => `/games/${g.slug}`);
       const cgPaths = db.prepare("SELECT id FROM user_games WHERE status = 'published' ORDER BY id DESC LIMIT 100").all().map((g) => `/user-game/${g.id}`);
       const postPaths = db.prepare("SELECT id FROM forum_posts ORDER BY id DESC LIMIT 100").all().map((p) => `/forum/${p.id}`);
@@ -1143,6 +1143,7 @@ function fulfillOrderFromAfdian(afdianOrder) {
         dailyPoll: getDailyPoll(user),
         pulse: getCommunityPulse(),
         newcomers: getRecentNewcomers(user ? user.id : 0),
+        upcomingEvents: db.prepare("SELECT id, title, category, event_time, location, reward_points, (SELECT COUNT(*) FROM event_rsvps r WHERE r.event_id = community_events.id) AS attendees_count FROM community_events WHERE status = 'open' ORDER BY id DESC LIMIT 4").all(),
         stats: {
           totalGames: games.length,
           webglGames: games.filter((g) => g.webgl_playable).length,
@@ -3512,6 +3513,99 @@ function evaluateUserTasks(user) {
         points: updatedUser.points,
         reason: fRes?.reason || (match ? "" : "not_found_yet"),
       });
+    }
+
+    // 6.8 Community Events & Meetups
+    if (pathname === "/api/events" && method === "GET") {
+      const user = getSessionUser(req);
+      const rows = db.prepare(
+        `SELECT e.*, u.username AS host_username, u.nickname AS host_name, u.avatar_url AS host_avatar, u.avatar_frame AS host_frame
+         FROM community_events e JOIN users u ON u.id = e.host_id
+         WHERE e.status = 'open' ORDER BY e.id DESC LIMIT 30`
+      ).all();
+      const events = rows.map((ev) => {
+        const attendees = db.prepare(
+          "SELECT u.id, u.username, u.nickname, u.avatar_url, u.avatar_frame FROM event_rsvps r JOIN users u ON u.id = r.user_id WHERE r.event_id = ? ORDER BY r.created_at DESC LIMIT 20"
+        ).all(ev.id);
+        const comments = db.prepare(
+          "SELECT c.*, u.username, u.nickname FROM event_comments c JOIN users u ON u.id = c.user_id WHERE c.event_id = ? ORDER BY c.id ASC LIMIT 20"
+        ).all(ev.id);
+        const joinedByMe = user ? Boolean(db.prepare("SELECT 1 FROM event_rsvps WHERE event_id = ? AND user_id = ?").get(ev.id, user.id)) : false;
+        return { ...ev, attendees, attendees_count: attendees.length, comments, joinedByMe };
+      });
+      return sendJson(res, 200, { ok: true, events });
+    }
+
+    if (pathname === "/api/events" && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const body = await readBody(req);
+      const title = String(body.title || "").trim().slice(0, 50);
+      const category = ["VRC跑图", "象棋比赛", "游戏派对", "新人茶话", "其他聚会"].includes(body.category) ? body.category : "其他聚会";
+      const event_time = String(body.event_time || "").trim().slice(0, 40);
+      const location = String(body.location || "").trim().slice(0, 60);
+      const vrc_world_url = String(body.vrc_world_url || "").trim().slice(0, 200);
+      const description = String(body.description || "").trim().slice(0, 400);
+      if (title.length < 3 || !event_time || !location || description.length < 4) {
+        return sendJson(res, 400, { error: "请完整填写活动标题、时间、地点与说明" });
+      }
+      const info = db.prepare(
+        "INSERT INTO community_events (host_id, title, category, event_time, location, vrc_world_url, description, reward_points) VALUES (?, ?, ?, ?, ?, ?, ?, 10)"
+      ).run(user.id, title, category, event_time, location, vrc_world_url, description);
+      const eid = Number(info.lastInsertRowid);
+      db.prepare("INSERT OR IGNORE INTO event_rsvps (event_id, user_id) VALUES (?, ?)").run(eid, user.id);
+      const ptsRes = addPointsCapped(user.id, 15);
+      const ev = db.prepare(
+        `SELECT e.*, u.username AS host_username, u.nickname AS host_name, u.avatar_url AS host_avatar, u.avatar_frame AS host_frame
+         FROM community_events e JOIN users u ON u.id = e.host_id WHERE e.id = ?`
+      ).get(eid);
+      return sendJson(res, 201, {
+        ok: true,
+        points: ptsRes.points,
+        event: { ...ev, attendees: [{ id: user.id, username: user.username, nickname: user.nickname, avatar_url: user.avatar_url, avatar_frame: user.avatar_frame }], attendees_count: 1, comments: [], joinedByMe: true },
+      });
+    }
+
+    const evRsvpMatch = pathname.match(/^\/api\/events\/(\d+)\/rsvp$/);
+    if (evRsvpMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const eid = Number(evRsvpMatch[1]);
+      const ev = db.prepare("SELECT * FROM community_events WHERE id = ?").get(eid);
+      if (!ev) return sendJson(res, 404, { error: "活动不存在" });
+      const exists = db.prepare("SELECT 1 FROM event_rsvps WHERE event_id = ? AND user_id = ?").get(eid, user.id);
+      if (exists) {
+        db.prepare("DELETE FROM event_rsvps WHERE event_id = ? AND user_id = ?").run(eid, user.id);
+        return sendJson(res, 200, { ok: true, joined: false, points: user.points, added: 0 });
+      }
+      db.prepare("INSERT INTO event_rsvps (event_id, user_id) VALUES (?, ?)").run(eid, user.id);
+      const ptsRes = addPointsCapped(user.id, ev.reward_points || 10);
+      pushNotification({ userId: ev.host_id, actorId: user.id, type: "system", title: `${user.nickname} 报名了你的聚会《${ev.title}》`, link: "/events" });
+      return sendJson(res, 200, { ok: true, joined: true, points: ptsRes.points, added: ptsRes.added });
+    }
+
+    const evCommentMatch = pathname.match(/^\/api\/events\/(\d+)\/comments$/);
+    if (evCommentMatch && method === "POST") {
+      const user = getSessionUser(req);
+      if (!requireActivePoster(user, res)) return;
+      const eid = Number(evCommentMatch[1]);
+      const body = await readBody(req);
+      const content = String(body.content || "").trim().slice(0, 240);
+      if (!content) return sendJson(res, 400, { error: "留言不能为空" });
+      db.prepare("INSERT INTO event_comments (event_id, user_id, content) VALUES (?, ?, ?)").run(eid, user.id, content);
+      return sendJson(res, 201, { ok: true });
+    }
+
+    const evDelMatch = pathname.match(/^\/api\/events\/(\d+)$/);
+    if (evDelMatch && method === "DELETE") {
+      const user = getSessionUser(req);
+      if (!user) return sendJson(res, 401, { error: "请先登录" });
+      const eid = Number(evDelMatch[1]);
+      const ev = db.prepare("SELECT * FROM community_events WHERE id = ?").get(eid);
+      if (!ev) return sendJson(res, 404, { error: "活动不存在" });
+      if (ev.host_id !== user.id && user.role !== "admin") return sendJson(res, 403, { error: "无权删除" });
+      db.prepare("DELETE FROM community_events WHERE id = ?").run(eid);
+      return sendJson(res, 200, { ok: true });
     }
 
     if (pathname === "/api/invites/bind" && method === "POST") {

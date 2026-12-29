@@ -372,6 +372,41 @@ db.exec(`
     PRIMARY KEY (visit_date, visitor_key)
   );
 
+  CREATE TABLE IF NOT EXISTS community_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    host_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    category TEXT DEFAULT 'VRC跑图',
+    event_time TEXT NOT NULL,
+    location TEXT DEFAULT '',
+    vrc_world_url TEXT DEFAULT '',
+    description TEXT DEFAULT '',
+    reward_points INTEGER DEFAULT 10,
+    max_attendees INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'open',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (host_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS event_rsvps (
+    event_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (event_id, user_id),
+    FOREIGN KEY (event_id) REFERENCES community_events(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS event_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (event_id) REFERENCES community_events(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
   CREATE TABLE IF NOT EXISTS vrc_worlds (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -1255,4 +1290,21 @@ seedDatabase();
   db.prepare("UPDATE footprints SET mood = 'VRC挂机', content = '昨晚在宿舍重建世界里挂机听雨声，顺便改了半小时衣服穿模。' WHERE content LIKE '%氛围太治愈了%'").run();
   db.prepare("UPDATE footprints SET mood = '更新', content = '把几款 WebGL 小游戏直接嵌进站里了，浏览器点开就能试玩。' WHERE content LIKE '%4 款 3D WebGL 作品%'").run();
   db.prepare("UPDATE footprint_comments SET content = '有以前逛老论坛那味了，没事来刷刷动态挺舒服。' WHERE content LIKE '%太喜欢这种氛围了%'").run();
+})();
+
+
+// v51 Seed starter community events if empty
+(function seedEvents() {
+  const cnt = db.prepare("SELECT COUNT(*) AS c FROM community_events").get().c;
+  if (cnt > 0) return;
+  const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get()
+    || db.prepare("SELECT id FROM users ORDER BY id ASC LIMIT 1").get();
+  if (!admin) return;
+  const ins = db.prepare(
+    "INSERT INTO community_events (host_id, title, category, event_time, location, description, reward_points) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  );
+  ins.run(admin.id, "周末 VRChat 夜间跑图 & 镜前合影", "VRC跑图", "本周六 21:00", "VRChat 社团房 (Friends+)", "一起逛最新高分风景与解密世界，结尾统一镜前大合影！新手、Desktop、PCVR 全部欢迎，报名后可在下方留言留 VRC ID 方便拉人。", 15);
+  ins.run(admin.id, "相弈象棋 · 社员周末水友赛", "象棋比赛", "本周日 20:00", "站内 /xiangqi 象棋大厅", "10分钟快棋瑞士制切磋，无论萌新还是棋王都能来玩！报名参与即送积分，赛后可在复盘区交流棋路。", 15);
+  ins.run(admin.id, "《数阵对决》& 网页小游戏联机夜", "游戏派对", "每周五 20:30", "站内 /games & 语音群", "集中试玩玩家自研作品《数阵对决》和站内 15 款免费小游戏，晒高分截图、写评价还能领双倍社区存在感~", 10);
+  ins.run(admin.id, "新人破冰茶话会 · 扩列交友专场", "新人茶话", "每天 19:30 - 23:00", "印迹广场 & 偶遇划卡", "刚入社不知道找谁玩？来这里报名报个到，互相关注加好友、交换 VRC 名片，老社员在线带飞！", 10);
 })();

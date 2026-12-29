@@ -13,6 +13,7 @@ import { renderChatCenter } from "./chat.js";
 import { openGiftShopModal, renderStoreHub, renderLiveHub } from "./economy.js";
 import { renderDiscoverPage } from "./social_match.js";
 import { renderXiangqiPage, renderXiangqiHomeCard } from "./xiangqi.js";
+import { renderEventsPage } from "./events.js";
 import {
   openQuickAuthModal,
   mountGuestRewardBar,
@@ -287,6 +288,7 @@ function renderHeader() {
     { path: "/discover", label: "偶遇划卡" },
     { path: "/xiangqi", label: "象棋" },
     { path: "/forum", label: "论坛板块" },
+    { path: "/events", label: "聚会活动" },
     { path: "/rankings", label: "排行榜" },
   ];
   const navRight = [
@@ -335,6 +337,7 @@ function renderHeader() {
       <div class="container">
         <div class="mobile-drawer-grid">
           <a href="/forum" data-nav class="mobile-drawer-link ${p.startsWith("/forum") ? "active" : ""}">💬 论坛板块</a>
+          <a href="/events" data-nav class="mobile-drawer-link ${p.startsWith("/events") ? "active" : ""}">🎉 聚会活动</a>
           <a href="/xiangqi" data-nav class="mobile-drawer-link ${p.startsWith("/xiangqi") ? "active" : ""}">♟️ 象棋对弈</a>
           <a href="/rankings" data-nav class="mobile-drawer-link ${p.startsWith("/rankings") ? "active" : ""}">🏆 排行榜</a>
           <a href="/games" data-nav class="mobile-drawer-link ${p.startsWith("/games") || p.startsWith("/user-game") ? "active" : ""}">🎮 全部作品</a>
@@ -1176,6 +1179,22 @@ async function renderHome() {
         </section>
 
         <div id="home-pulse-wrap" style="margin-top:14px;">${renderCommunityPulseBar(state.pulse, esc)}</div>
+        ${(state.upcomingEvents || []).length ? `
+          <div class="panel" style="margin-bottom:14px;">
+            <div class="panel-head" style="margin-bottom:8px;">
+              <h3 class="panel-title">🎉 近期社团聚会与联机活动</h3>
+              <a href="/events" data-nav class="panel-more">全部活动 / 发起聚会 ${svgIcon("arrowRight", 13)}</a>
+            </div>
+            <div class="ev-home-strip">
+              ${(state.upcomingEvents || []).map((ev) => `
+                <a href="/events" data-nav class="ev-home-chip">
+                  <div style="font-weight:700;font-size:13px;color:var(--ink);">${esc(ev.title)}</div>
+                  <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${esc(ev.event_time)} · ${ev.attendees_count || 0}人已报名 · <span style="color:var(--accent);font-weight:700;">+${ev.reward_points || 10}点</span></div>
+                </a>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
         <div id="home-xiangqi-widget" style="margin-bottom:16px;"></div>
 
         <div class="forum-main-grid">
@@ -4528,6 +4547,7 @@ function renderRoute() {
   const gm = p.match(/^\/games\/([^/]+)$/);
   if (gm) return renderTapTapGameHub({ type: "official", slug: gm[1] });
   if (p === "/forum") return renderForumPage();
+  if (p === "/events") return renderEventsPage({ state, api, toast, esc, avatarHtml, navigate });
   const fm = p.match(/^\/forum\/(\d+)$/);
   if (fm) return renderForumPage(fm[1]);
   if (p === "/store") return renderStorePage();
@@ -4729,6 +4749,7 @@ async function init() {
     dailyPoll: boot.dailyPoll || null,
     pulse: boot.pulse || [],
     newcomers: boot.newcomers || [],
+    upcomingEvents: boot.upcomingEvents || [],
     stats: boot.stats,
     boards: boot.boards || [],
     announcements: boot.announcements || [],
