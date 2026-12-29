@@ -3013,3 +3013,49 @@ img, video {
     margin-left: 12px;
   }
 }
+
+/* ===== v46: 4-Language Switcher ===== */
+.lang-switch-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.lang-select {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.lang-select:hover {
+  border-color: var(--accent);
+}
+.mobile-lang-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.mobile-lang-btn {
+  padding: 7px 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.mobile-lang-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}

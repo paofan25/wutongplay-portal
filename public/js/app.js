@@ -26,6 +26,7 @@ import {
   bindNewcomerWelcomeEvents,
   mountPwaInstallBanner,
 } from "./retention.js";
+import { getLang, LANG_OPTIONS, renderLangSwitcherHtml, bindLangSwitcher, initI18n } from "./i18n.js";
 
 const state = {
   siteConfig: {},
@@ -313,6 +314,7 @@ function renderHeader() {
           <div class="notif-popover" id="online-popover" style="display:none;width:300px;"></div>
         </div>
         ${navRight.map((n) => `<a href="${n.path}" data-nav class="nav-link desktop-only-nav ${p.startsWith(n.path) ? "active" : ""}">${n.label}</a>`).join("")}
+        ${renderLangSwitcherHtml()}
         ${
           state.user
             ? `<div class="notif-wrap">
@@ -343,9 +345,13 @@ function renderHeader() {
           ${state.user && state.user.role === "admin" ? `<a href="/admin" data-nav class="mobile-drawer-link ${p.startsWith("/admin") ? "active" : ""}">🛡️ 站长后台</a>` : ""}
           ${!state.user ? `<a href="/login" data-nav class="mobile-drawer-link">🔑 登录</a><a href="/register" data-nav class="mobile-drawer-link" style="background:var(--accent-soft);color:var(--accent);font-weight:700;">🌸 加入社团</a>` : ""}
         </div>
+        <div class="mobile-lang-row" data-no-i18n>
+          ${LANG_OPTIONS.map((o) => `<button type="button" class="mobile-lang-btn ${getLang() === o.code ? "active" : ""}" data-set-lang="${o.code}">${o.label}</button>`).join("")}
+        </div>
       </div>
     </div>
   `;
+  bindLangSwitcher(document.getElementById("site-header"));
 
   const mbn = document.getElementById("mobile-bottom-nav");
   if (mbn) {
@@ -4846,6 +4852,12 @@ async function init() {
   setInterval(pingPresence, 25000);
   mountGuestRewardBar({ state, api, toast, esc, onAuthed: () => { renderHeader(); render(); } });
   mountPwaInstallBanner(toast);
+  initI18n();
+  window.addEventListener("wt:langchange", () => {
+    const sel = document.getElementById("wt-lang-select");
+    if (sel) sel.value = getLang();
+    document.querySelectorAll("[data-set-lang]").forEach((b) => b.classList.toggle("active", b.dataset.setLang === getLang()));
+  });
 }
 
 init();
