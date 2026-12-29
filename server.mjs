@@ -4688,16 +4688,23 @@ function evaluateUserTasks(user) {
       const token = String(body.token || cfg.seoVerification?.baiduPushToken || "").trim();
       if (!token) return sendJson(res, 400, { error: "请先填写百度主动推送 Token" });
       const base = `https://${cfg.domain || "wutongplay.top"}`;
-      const urls = getAllSitemapUrls(base);
+      const batch = getAllSitemapUrls(base).slice(0, 10);
       try {
         const r = await fetch(`http://data.zz.baidu.com/urls?site=${encodeURIComponent(base)}&token=${encodeURIComponent(token)}`, {
           method: "POST",
           headers: { "Content-Type": "text/plain" },
-          body: urls.join("\n"),
+          body: batch.join("\n"),
           signal: AbortSignal.timeout(10000),
         });
         const result = await r.json().catch(() => ({}));
-        return sendJson(res, r.ok ? 200 : 400, { ok: r.ok, status: r.status, result, pushedCount: urls.length });
+        const rawMsg = String(result?.message || "");
+        let message = rawMsg;
+        if (!r.ok) {
+          if (/over quota/i.test(rawMsg)) message = "今日百度推送配额已用完（新站每日 10 条，今日已推满），明天 0 点自动恢复";
+          else if (/site error|token/i.test(rawMsg)) message = "站点域名或百度 Token 不匹配，请核对";
+          else message = rawMsg || `百度返回 HTTP ${r.status}`;
+        }
+        return sendJson(res, 200, { ok: r.ok, status: r.status, result, pushedCount: batch.length, message });
       } catch (err) {
         return sendJson(res, 502, { ok: false, error: err?.message || "百度推送失败" });
       }

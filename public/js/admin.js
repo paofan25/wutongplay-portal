@@ -669,7 +669,7 @@ export async function renderAdminPage({ state, api, toast, esc, navigate }) {
       document.getElementById("adm-push-baidu").onclick = async () => {
         try {
           const r = await api("/api/admin/seo/push-baidu", { method: "POST" });
-          toast(r.ok ? `百度推送成功：成功 ${r.result?.success ?? r.pushedCount} 条，今日剩余配额 ${r.result?.remain ?? "-"}` : `百度推送失败：${r.result?.message || r.error || r.status}`);
+          toast(r.ok ? `百度推送成功：成功 ${r.result?.success ?? r.pushedCount} 条，今日剩余配额 ${r.result?.remain ?? "-"}` : `百度提示：${r.message || r.result?.message || r.error || r.status}`);
         } catch (err) { toast(err?.message || "百度推送失败"); }
       };
       document.getElementById("adm-site-form").onsubmit = async (e) => {
