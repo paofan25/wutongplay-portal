@@ -35,9 +35,28 @@ export async function renderChatCenter({ state, api, toast, esc, avatarHtml, upl
   let threadData = null;
   if (curType === "dm" && curId) {
     threadData = await api(`/api/messages/${curId}`).catch(() => null);
+    if (threadData && Array.isArray(convData.conversations)) {
+      const activeConv = convData.conversations.find((c) => c.username === curId);
+      if (activeConv && activeConv.unread_count > 0) {
+        convData.total_unread = Math.max(0, (convData.total_unread || 0) - activeConv.unread_count);
+        activeConv.unread_count = 0;
+        state.unreadMessages = convData.total_unread;
+      }
+    }
   } else if (curType === "group" && curId) {
     threadData = await api(`/api/groups/${curId}/messages`).catch(() => null);
   }
+
+  // Sync top/bottom nav unread badges immediately
+  const msgTot = (state.unreadMessages || 0) + (state.pendingFriendRequests || 0);
+  document.querySelectorAll("#site-header .unread-dot, #mobile-bottom-nav .mbn-badge").forEach((el) => {
+    if (msgTot > 0) {
+      el.textContent = msgTot > 99 ? "99+" : String(msgTot);
+      el.style.display = "";
+    } else {
+      el.style.display = "none";
+    }
+  });
 
   if (myRouteSeq !== (window.__wtRouteSeq || 0)) return;
   let lastMsgSig = (threadData?.messages || []).map((m) => m.id).join(",");
