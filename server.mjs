@@ -2774,11 +2774,33 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
       const image_url = isSafeMediaUrl(body.image_url) ? body.image_url : "";
       if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "请输入回复内容或上传图片" });
 
+      const replyToId = Number(body.reply_to_id || body.parent_id || 0);
+      let parent_id = 0;
+      let reply_to_user_id = 0;
+      let reply_to_name = "";
+      if (replyToId > 0) {
+        const target = db.prepare(
+          "SELECT r.id, r.parent_id, r.author_id, u.nickname FROM forum_replies r JOIN users u ON u.id = r.author_id WHERE r.id = ? AND r.post_id = ?"
+        ).get(replyToId, id);
+        if (target) {
+          parent_id = Number(target.parent_id || 0) > 0 ? Number(target.parent_id) : Number(target.id);
+          reply_to_user_id = Number(target.author_id);
+          reply_to_name = String(target.nickname || "");
+        }
+      }
+
       const info = db
-        .prepare("INSERT INTO forum_replies (post_id, author_id, content, image_url) VALUES (?, ?, ?, ?)")
-        .run(id, user.id, content, image_url);
+        .prepare("INSERT INTO forum_replies (post_id, author_id, content, image_url, parent_id, reply_to_user_id, reply_to_name) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(id, user.id, content, image_url, parent_id, reply_to_user_id, reply_to_name);
       db.prepare("UPDATE forum_posts SET replies_count = replies_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
       db.prepare("UPDATE users SET points = points + 3 WHERE id = ?").run(user.id);
+      const post = db.prepare("SELECT author_id, title FROM forum_posts WHERE id = ?").get(id);
+      if (reply_to_user_id > 0 && reply_to_user_id !== user.id) {
+        pushNotification({ userId: reply_to_user_id, actorId: user.id, type: "reply", title: `${user.nickname} 回复了你的评论`, body: content.slice(0, 80) || "[图片]", link: `/forum/${id}` });
+      }
+      if (post && post.author_id !== user.id && post.author_id !== reply_to_user_id) {
+        pushNotification({ userId: post.author_id, actorId: user.id, type: "reply", title: `${user.nickname} 回复了你的帖子《${post.title}》`, body: content.slice(0, 80) || "[图片]", link: `/forum/${id}` });
+      }
       const reply = db
         .prepare(
           `SELECT r.*, u.username, u.nickname AS author_name, u.avatar_emoji, u.avatar_bg, u.avatar_url, u.avatar_frame, u.equipped_title
@@ -3713,9 +3735,32 @@ function evaluateUserTasks(user) {
       const content = String(body.content || "").trim();
       const image_url = isSafeMediaUrl(body.image_url) ? body.image_url : "";
       if (content.length < 1 && !image_url) return sendJson(res, 400, { error: "评论内容或图片不能为空" });
-      db.prepare("INSERT INTO footprint_comments (footprint_id, user_id, content, image_url) VALUES (?, ?, ?, ?)").run(id, user.id, content, image_url);
+      const replyToId = Number(body.reply_to_id || body.parent_id || 0);
+      let parent_id = 0;
+      let reply_to_user_id = 0;
+      let reply_to_name = "";
+      if (replyToId > 0) {
+        const target = db.prepare(
+          "SELECT c.id, c.parent_id, c.user_id, u.nickname FROM footprint_comments c JOIN users u ON u.id = c.user_id WHERE c.id = ? AND c.footprint_id = ?"
+        ).get(replyToId, id);
+        if (target) {
+          parent_id = Number(target.parent_id || 0) > 0 ? Number(target.parent_id) : Number(target.id);
+          reply_to_user_id = Number(target.user_id);
+          reply_to_name = String(target.nickname || "");
+        }
+      }
+      db.prepare("INSERT INTO footprint_comments (footprint_id, user_id, content, image_url, parent_id, reply_to_user_id, reply_to_name) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        id, user.id, content, image_url, parent_id, reply_to_user_id, reply_to_name
+      );
       db.prepare("UPDATE footprints SET replies_count = replies_count + 1 WHERE id = ?").run(id);
       db.prepare("UPDATE users SET points = points + 2 WHERE id = ?").run(user.id);
+      const fp = db.prepare("SELECT user_id FROM footprints WHERE id = ?").get(id);
+      if (reply_to_user_id > 0 && reply_to_user_id !== user.id) {
+        pushNotification({ userId: reply_to_user_id, actorId: user.id, type: "reply", title: `${user.nickname} 回复了你的印迹评论`, body: content.slice(0, 80) || "[图片]", link: "/footprints" });
+      }
+      if (fp && fp.user_id !== user.id && fp.user_id !== reply_to_user_id) {
+        pushNotification({ userId: fp.user_id, actorId: user.id, type: "reply", title: `${user.nickname} 评论了你的印迹`, body: content.slice(0, 80) || "[图片]", link: "/footprints" });
+      }
       return sendJson(res, 201, { ok: true });
     }
 

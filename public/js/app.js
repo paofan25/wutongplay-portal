@@ -1860,7 +1860,43 @@ async function renderFootprintsPage() {
           </div>
 
           <div class="bk-fp-replies" id="fp-replies-${f.id}" style="margin:0 16px 14px;${comments.length ? "" : "display:none;"}">
-            ${comments.map((c) => `<div class="bk-fp-reply-row"><strong style="color:var(--ink);">${esc(c.nickname)}：</strong>${renderRichContent(c.content, "text")}${c.image_url ? `<br><img src="${esc(c.image_url)}" data-lightbox="${esc(c.image_url)}" style="max-height:100px;border-radius:6px;margin-top:4px;cursor:pointer;" />` : ""}</div>`).join("")}
+            ${(() => {
+              const idSet = new Set(comments.map((c) => c.id));
+              const childMap = new Map();
+              const roots = [];
+              for (const c of comments) {
+                const pid = Number(c.parent_id || 0);
+                if (pid > 0 && idSet.has(pid)) {
+                  if (!childMap.has(pid)) childMap.set(pid, []);
+                  childMap.get(pid).push(c);
+                } else {
+                  roots.push(c);
+                }
+              }
+              return roots.map((c) => {
+                const subs = childMap.get(c.id) || [];
+                return `
+                  <div class="bk-fp-reply-row">
+                    <strong data-user-card="${esc(c.username)}" style="color:var(--ink);cursor:pointer;">${esc(c.nickname)}：</strong>${renderRichContent(c.content, "text")}
+                    <button type="button" class="bk-fp-reply-btn" data-fp-reply-c="${f.id}" data-cid="${c.id}" data-cname="${esc(c.nickname)}">回复</button>
+                    ${c.image_url ? `<br><img src="${esc(c.image_url)}" data-lightbox="${esc(c.image_url)}" style="max-height:100px;border-radius:6px;margin-top:4px;cursor:pointer;" />` : ""}
+                    ${subs.length ? `
+                      <div class="bk-fp-sub-list">
+                        ${subs.map((sc) => `
+                          <div style="font-size:12.5px;">
+                            <strong data-user-card="${esc(sc.username)}" style="color:var(--ink);cursor:pointer;">${esc(sc.nickname)}</strong>
+                            ${sc.reply_to_name ? ` 回复 <span class="reply-at">@${esc(sc.reply_to_name)}</span>` : ""}：${renderRichContent(sc.content, "text")}
+                            <button type="button" class="bk-fp-reply-btn" data-fp-reply-c="${f.id}" data-cid="${sc.id}" data-cname="${esc(sc.nickname)}">回复</button>
+                            ${sc.image_url ? `<br><img src="${esc(sc.image_url)}" data-lightbox="${esc(sc.image_url)}" style="max-height:90px;border-radius:6px;margin-top:4px;cursor:pointer;" />` : ""}
+                          </div>
+                        `).join("")}
+                      </div>
+                    ` : ""}
+                  </div>
+                `;
+              }).join("");
+            })()}
+            <div class="reply-target-bar" id="fp-rt-${f.id}" style="display:none;"></div>
             <form class="fp-c-form" data-fp-cid="${f.id}" style="display:flex;gap:6px;margin-top:${comments.length ? "8px" : "0"};align-items:center;flex-wrap:wrap;">
               <input class="input-field" id="fp-c-in-${f.id}" name="content" placeholder="回复 ${esc(f.nickname)}..." style="padding:5px 8px;font-size:12.5px;flex:1;min-width:140px;" />
               <button type="button" class="btn btn-sm btn-outline fp-c-stk" data-target="fp-c-in-${f.id}">${svgIcon("smile", 14)}</button>
@@ -1895,14 +1931,44 @@ async function renderFootprintsPage() {
       box.style.display = box.style.display === "none" ? "block" : "none";
       if (box.style.display === "block") document.getElementById(`fp-c-in-${b.dataset.fpReplyToggle}`)?.focus();
     }));
+    const fpReplyTargets = {};
+    listEl.querySelectorAll("[data-fp-reply-c]").forEach((b) => {
+      b.onclick = () => {
+        const fpId = b.dataset.fpReplyC;
+        const box = document.getElementById(`fp-replies-${fpId}`);
+        if (box) box.style.display = "block";
+        fpReplyTargets[fpId] = { replyToId: Number(b.dataset.cid), name: b.dataset.cname };
+        const rtBar = document.getElementById(`fp-rt-${fpId}`);
+        if (rtBar) {
+          rtBar.style.display = "flex";
+          rtBar.innerHTML = `<span>正在回复 <span class="reply-at">@${esc(b.dataset.cname)}</span></span><button type="button" class="bk-fp-reply-btn" data-fp-rt-cancel="${fpId}">取消</button>`;
+          rtBar.querySelector(`[data-fp-rt-cancel="${fpId}"]`).onclick = () => {
+            delete fpReplyTargets[fpId];
+            rtBar.style.display = "none";
+            const inp = document.getElementById(`fp-c-in-${fpId}`);
+            if (inp) inp.placeholder = "写下你的回复...";
+          };
+        }
+        const inp = document.getElementById(`fp-c-in-${fpId}`);
+        if (inp) {
+          inp.placeholder = `回复 @${b.dataset.cname}...`;
+          inp.focus();
+        }
+      };
+    });
     listEl.querySelectorAll(".fp-c-stk").forEach((b) => mountStickerPopover(b, document.getElementById(b.dataset.target)));
     listEl.querySelectorAll(".fp-c-form").forEach((f) => {
       f.onsubmit = async (e) => {
         e.preventDefault();
         if (!state.user) return navigate("/login");
+        const fpId = f.dataset.fpCid;
         const file = f.querySelector(".fp-c-img").files[0];
         const image_url = file ? await uploadImageFile(file) : "";
-        await api(`/api/footprints/${f.dataset.fpCid}/comments`, { method: "POST", body: JSON.stringify({ content: new FormData(f).get("content"), image_url }) });
+        const target = fpReplyTargets[fpId];
+        await api(`/api/footprints/${fpId}/comments`, {
+          method: "POST",
+          body: JSON.stringify({ content: new FormData(f).get("content"), image_url, reply_to_id: target?.replyToId || 0 }),
+        });
         loadAndDraw();
       };
     });
@@ -2751,7 +2817,56 @@ async function renderForumPage(postId = null) {
           </div>
           <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
           <h3>回复 (${data.replies.length})</h3>
-          ${data.replies.map((r) => `<div style="padding:10px;background:var(--paper);border-radius:6px;margin-bottom:8px;"><strong>${esc(r.author_name)}：</strong>${renderRichContent(r.content, "text")}${r.image_url ? `<br><img src="${esc(r.image_url)}" data-lightbox="${esc(r.image_url)}" style="max-height:120px;margin-top:6px;cursor:pointer;" />` : ""}</div>`).join("")}
+          ${(() => {
+            const allReplies = data.replies || [];
+            const idSet = new Set(allReplies.map((r) => r.id));
+            const childMap = new Map();
+            const roots = [];
+            for (const r of allReplies) {
+              const pid = Number(r.parent_id || 0);
+              if (pid > 0 && idSet.has(pid)) {
+                if (!childMap.has(pid)) childMap.set(pid, []);
+                childMap.get(pid).push(r);
+              } else {
+                roots.push(r);
+              }
+            }
+            return roots.map((r, idx) => {
+              const subs = childMap.get(r.id) || [];
+              return `
+                <div class="reply-floor-card">
+                  <div class="reply-floor-head">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span data-user-card="${esc(r.username)}" style="cursor:pointer;">${avatarHtml(r, 26)}</span>
+                      <strong data-user-card="${esc(r.username)}" style="cursor:pointer;">${esc(r.author_name)}</strong>
+                      <span class="board-tag">#${idx + 1}楼</span>
+                      <span style="font-size:11.5px;color:var(--ink-muted);">${esc(r.created_at)}</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline" data-forum-reply-id="${r.id}" data-forum-reply-name="${esc(r.author_name)}" style="padding:2px 8px;font-size:11.5px;">回复</button>
+                  </div>
+                  <div>${renderRichContent(r.content, "text")}</div>
+                  ${r.image_url ? `<br><img src="${esc(r.image_url)}" data-lightbox="${esc(r.image_url)}" style="max-height:140px;margin-top:6px;border-radius:6px;cursor:pointer;" />` : ""}
+                  ${subs.length ? `
+                    <div class="reply-sub-list">
+                      ${subs.map((sr) => `
+                        <div class="reply-sub-row">
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                            <div>
+                              <strong data-user-card="${esc(sr.username)}" style="cursor:pointer;">${esc(sr.author_name)}</strong>
+                              ${sr.reply_to_name ? ` 回复 <span class="reply-at">@${esc(sr.reply_to_name)}</span>` : ""}：${renderRichContent(sr.content, "text")}
+                            </div>
+                            <button type="button" class="bk-fp-reply-btn" data-forum-reply-id="${sr.id}" data-forum-reply-name="${esc(sr.author_name)}">回复</button>
+                          </div>
+                          ${sr.image_url ? `<img src="${esc(sr.image_url)}" data-lightbox="${esc(sr.image_url)}" style="max-height:100px;margin-top:4px;border-radius:6px;cursor:pointer;" />` : ""}
+                        </div>
+                      `).join("")}
+                    </div>
+                  ` : ""}
+                </div>
+              `;
+            }).join("") || `<div class="empty-box">暂无回复，快来抢沙发~</div>`;
+          })()}
+          <div class="reply-target-bar" id="forum-reply-target" style="display:none;"></div>
           <form id="reply-form" style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap;">
             <input class="input-field" id="reply-ta" name="content" placeholder="发表你的看法..." style="flex:1;min-width:180px;" />
             <button type="button" class="btn btn-sm btn-outline" id="btn-reply-stk">${svgIcon("smile", 14)}</button>
@@ -2769,12 +2884,38 @@ async function renderForumPage(postId = null) {
       toast(r.favorited ? "已加入个人收藏夹" : "已取消收藏");
       renderForumPage(postId);
     };
+    let replyTarget = null;
+    document.querySelectorAll("[data-forum-reply-id]").forEach((b) => {
+      b.onclick = () => {
+        replyTarget = { id: Number(b.dataset.forumReplyId), name: b.dataset.forumReplyName };
+        const rtEl = document.getElementById("forum-reply-target");
+        if (rtEl) {
+          rtEl.style.display = "flex";
+          rtEl.innerHTML = `<span>正在回复 <span class="reply-at">@${esc(replyTarget.name)}</span></span><button type="button" class="bk-fp-reply-btn" id="forum-rt-cancel">取消回复</button>`;
+          document.getElementById("forum-rt-cancel").onclick = () => {
+            replyTarget = null;
+            rtEl.style.display = "none";
+            const ta = document.getElementById("reply-ta");
+            if (ta) ta.placeholder = "发表你的看法...";
+          };
+        }
+        const ta = document.getElementById("reply-ta");
+        if (ta) {
+          ta.placeholder = `回复 @${replyTarget.name}...`;
+          ta.scrollIntoView({ behavior: "smooth", block: "center" });
+          ta.focus({ preventScroll: true });
+        }
+      };
+    });
     document.getElementById("reply-form").onsubmit = async (e) => {
       e.preventDefault();
       if (!state.user) return navigate("/login");
       const file = document.getElementById("reply-img-input").files[0];
       const image_url = file ? await uploadImageFile(file) : "";
-      await api(`/api/forum/posts/${postId}/replies`, { method: "POST", body: JSON.stringify({ content: new FormData(e.target).get("content"), image_url }) });
+      await api(`/api/forum/posts/${postId}/replies`, {
+        method: "POST",
+        body: JSON.stringify({ content: new FormData(e.target).get("content"), image_url, reply_to_id: replyTarget?.id || 0 }),
+      });
       renderForumPage(postId);
     };
     return;
