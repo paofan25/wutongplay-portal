@@ -1854,6 +1854,18 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
       const user = getSessionUser(req);
       if (!user) return sendJson(res, 401, { error: "请先登录" });
       const body = await readBody(req);
+      let nextUsername = user.username;
+      if (body.username !== undefined) {
+        const rawU = String(body.username || "").trim();
+        if (rawU && rawU !== user.username) {
+          if (!/^[a-zA-Z0-9_]{2,20}$/.test(rawU)) {
+            return sendJson(res, 400, { error: "用户名需为 2-20 位字母、数字或下划线" });
+          }
+          const dupU = db.prepare("SELECT id FROM users WHERE LOWER(username) = ? AND id != ?").get(rawU.toLowerCase(), user.id);
+          if (dupU) return sendJson(res, 409, { error: "该用户名已被占用" });
+          nextUsername = rawU;
+        }
+      }
       const nickname = String(body.nickname ?? user.nickname).trim().slice(0, 24);
       const bio = String(body.bio ?? user.bio).trim().slice(0, 200);
       const signature = String(body.signature ?? user.signature).trim().slice(0, 120);
@@ -1894,12 +1906,12 @@ function evaluateAndAwardProfileMilestones(userId, doAward = false) {
 
       const email_notify_enabled = body.email_notify_enabled !== undefined ? (body.email_notify_enabled ? 1 : 0) : Number(user.email_notify_enabled ?? 1);
       db.prepare(
-        `UPDATE users SET nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
+        `UPDATE users SET username = ?, nickname = ?, bio = ?, signature = ?, favorite_tags = ?, social_link = ?,
          avatar_url = ?, avatar_frame = ?, profile_theme = ?, equipped_title = ?,
          gender = ?, birthday = ?, guild_name = ?, partner_name = ?, email = ?,
          vrc_name = ?, vrc_rank = ?, vrc_status = ?, vrc_device = ?, banner_url = ?, vrc_profile_url = ?, nudge_emoji = ?, nudge_action = ?,
          swipe_enabled = ?, swipe_cover_url = ?, swipe_headline = ?, swipe_looking_for = ?, swipe_active_time = ?, swipe_mbti = ?, email_notify_enabled = ? WHERE id = ?`
-      ).run(nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, nudge_emoji || "🐾", nudge_action || "戳了戳", swipe_enabled, swipe_cover_url, swipe_headline, swipe_looking_for, swipe_active_time, swipe_mbti, email_notify_enabled, user.id);
+      ).run(nextUsername, nickname, bio, signature, favorite_tags, social_link, avatar_url, avatar_frame, profile_theme, equipped_title, gender, birthday, guild_name, partner_name, email, vrc_name, vrc_rank, vrc_status, vrc_device, banner_url, vrc_profile_url, nudge_emoji || "🐾", nudge_action || "戳了戳", swipe_enabled, swipe_cover_url, swipe_headline, swipe_looking_for, swipe_active_time, swipe_mbti, email_notify_enabled, user.id);
 
       const profileCompletion = evaluateAndAwardProfileMilestones(user.id, true);
       const updated = db.prepare(`SELECT ${SAFE_USER_COLS} FROM users WHERE id = ?`).get(user.id);

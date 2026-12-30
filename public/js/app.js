@@ -3530,6 +3530,7 @@ async function renderProfilePage(publicUsername = null) {
                 <div style="padding-top:8px;">
                   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                     <h1 style="margin:0;font-size:23px;color:var(--ink);">${esc(u.nickname)}</h1>
+                    ${isSelf ? `<button type="button" class="btn btn-sm btn-outline" id="btn-quick-rename" style="padding:2px 8px;font-size:11.5px;">✏️ 改名字</button>` : ""}
                     ${u.is_vip ? `<span class="vip-badge">VIP</span>` : ""}
                     <span class="title-chip">${esc(u.equipped_title || "见习社员")}</span>
                   </div>
@@ -3732,6 +3733,51 @@ async function renderProfilePage(publicUsername = null) {
         } catch (err) {
           toast(err?.message || "补填失败");
         }
+      };
+    }
+
+    const quickRenameBtn = document.getElementById("btn-quick-rename");
+    if (quickRenameBtn) {
+      quickRenameBtn.onclick = () => {
+        const root = document.getElementById("modal-root");
+        root.innerHTML = `
+          <div class="modal-backdrop" id="rn-bg">
+            <div class="modal-box" style="max-width:400px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 style="margin:0;">✏️ 修改名字</h3>
+                <button type="button" class="btn btn-sm btn-outline" id="rn-close">×</button>
+              </div>
+              <form id="rn-form" style="display:flex;flex-direction:column;gap:10px;">
+                <label style="font-size:12.5px;">显示昵称（2-24字）
+                  <input class="input-field" name="nickname" value="${esc(u.nickname)}" minlength="1" maxlength="24" required />
+                </label>
+                <label style="font-size:12.5px;">用户名 / 主页后缀 @（2-20位字母/数字/下划线）
+                  <input class="input-field" name="username" value="${esc(u.username)}" minlength="2" maxlength="20" required />
+                </label>
+                <button type="submit" class="btn btn-primary">保存新名字</button>
+              </form>
+            </div>
+          </div>
+        `;
+        document.getElementById("rn-bg").onclick = (e) => { if (e.target.id === "rn-bg") root.innerHTML = ""; };
+        document.getElementById("rn-close").onclick = () => (root.innerHTML = "");
+        document.getElementById("rn-form").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            const res = await api("/api/auth/profile", {
+              method: "PATCH",
+              body: JSON.stringify({ nickname: fd.get("nickname"), username: fd.get("username") }),
+            });
+            u.nickname = res.user.nickname;
+            u.username = res.user.username;
+            state.user = res.user;
+            root.innerHTML = "";
+            toast("名字已更新！");
+            renderHeader();
+            drawProfile();
+          } catch (err) { toast(err?.message || "修改失败"); }
+        };
       };
     }
 
