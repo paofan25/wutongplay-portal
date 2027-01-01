@@ -1,4 +1,5 @@
 import http from "node:http";
+import { cloudrayStore, items as cloudrayItems, catalogueReady, allowCloudrayRequest } from "./src/cloudray.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -50,6 +51,9 @@ const {
   INVITE_MILESTONES,
   TASK_CATALOG,
 } = await import("./src/db.mjs");
+const cloudray = cloudrayStore(db);
+const cloudrayOpen = () => catalogueReady && process.env.CLOUDRAY_SALES !== "off" &&
+  getAfdianStatus().configured && (isCloudEnabled() || process.env.CLOUDRAY_PERSISTENT === "1");
 
 if (isCloudEnabled()) {
   await syncDatabaseToCloud(db, DB_PATH);
@@ -884,6 +888,7 @@ function pushNotification({ userId, actorId = 0, type, title, body = "", link = 
 }
 
 function fulfillOrderFromAfdian(afdianOrder) {
+  if (cloudray.related(afdianOrder)) return cloudray.settle(afdianOrder);
   if (!afdianOrder || Number(afdianOrder.status) !== 2 || !afdianOrder.out_trade_no) {
     return { ok: false, reason: "not_paid" };
   }
@@ -921,6 +926,53 @@ function fulfillOrderFromAfdian(afdianOrder) {
   });
   return { ok: true, fulfilled: true, order_no: orderNo, user_id: localOrder.user_id };
 }
+
+    if (pathname === "/cloudray" || pathname === "/cloudray/") {
+      if (!["GET", "HEAD"].includes(method)) return sendJson(res,405,{error:"method"});
+      res.setHeader("Referrer-Policy","no-referrer");
+      res.setHeader("Content-Security-Policy","default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'");
+      return serveFile(res,path.join(PUBLIC_DIR,"cloudray/index.html"),method,req);
+    }
+    if (pathname === "/cloudray/v2.txt" && ["GET","HEAD"].includes(method)) {
+      const body=cloudray.feed();
+      res.writeHead(200,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store", "X-Robots-Tag":"noindex","Content-Length":Buffer.byteLength(body)});
+      return res.end(method==="HEAD" ? undefined : body);
+    }
+    if (pathname === "/api/cloudray/catalog" && method === "GET") {
+      return sendJson(res,200,{open:cloudrayOpen(),currency:"CNY",prices:{P:cloudrayItems.P.cents,L:cloudrayItems.L.cents}});
+    }
+    if (["/api/cloudray/start","/api/cloudray/verify"].includes(pathname) && method === "POST") {
+      res._needsCloudSync=false;
+      if (req.headers["content-type"]?.split(";")[0]!=="application/json" ||
+          (req.headers.origin && req.headers.origin!=="https://"+req.headers.host && req.headers.origin!=="http://"+req.headers.host))
+        return sendJson(res,403,{error:"origin"});
+      if (!allowCloudrayRequest(req)) return sendJson(res,429,{error:"limit"});
+      if (!getAfdianStatus().configured) return sendJson(res,503,{error:"closed"});
+      const body=await readBody(req,2048);
+      let output;
+      if (pathname.endsWith("/start")) {
+        if (!cloudrayOpen()) return sendJson(res,503,{error:"closed"});
+        output=cloudray.start(body?.ref,body?.sku);
+        if (output.error) return sendJson(res,output.error==="owned"?409:400,output);
+      } else {
+        const number=String(body?.number || "").trim();
+        if (!/^\d{10,48}$/.test(number)) return sendJson(res,400,{error:"order"});
+        let verified;
+        try {
+          const list=await queryAfdianOrders({out_trade_no:number});
+          verified=list.filter(o=>String(o.out_trade_no)===number);
+        } catch {return sendJson(res,503,{error:"unavailable"});}
+        const result=verified.length===1 && cloudray.settle(verified[0]);
+        if (!result?.ok) {
+          if (result?.revoked && isCloudEnabled()) await syncDatabaseToCloud(db,DB_PATH);
+          return sendJson(res,409,{error:"order"});
+        }
+        output={ok:true};
+      }
+      // Persist the pass association before the browser offers payment.
+      if (isCloudEnabled() && !await syncDatabaseToCloud(db,DB_PATH)) return sendJson(res,503,{error:"unavailable"});
+      return sendJson(res,200,output);
+    }
 
     if (pathname === "/healthz" && method === "GET") {
       return sendJson(res, 200, { ok: true, storage: getCloudStatus(), mailer: getMailerProvider(), presence: getPresenceSnapshot(), afdian: getAfdianStatus(readSiteConfig()) });
@@ -3474,7 +3526,7 @@ function evaluateUserTasks(user) {
             const verified = list.find((o) => String(o.out_trade_no) === String(incomingOrder.out_trade_no));
             if (verified) {
               const resFulfill = fulfillOrderFromAfdian(verified);
-              if (resFulfill.fulfilled) res._needsCloudSync = true;
+              if (resFulfill.fulfilled || resFulfill.revoked) res._needsCloudSync = true;
             }
           } catch (err) {
             console.warn("[AFDIAN] Webhook verify failed:", err.message);

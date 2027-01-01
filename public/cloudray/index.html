@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#162e2f">
+<title>云鳐驿 · 旅客服务 | 梧桐 Play</title>
+<link rel="stylesheet" href="/cloudray/desk.css?v=1">
+<script type="module" src="/cloudray/desk.js?v=1"></script>
+</head>
+<body>
+<header><a href="/vrc">←　<span data-t="back">梧桐 Play · 地图馆</span></a><nav aria-label="Language"><button lang="zh" type="button">中文</button><button lang="en" type="button">English</button><button lang="ja" type="button">日本語</button></nav></header>
+<main>
+<section class="scene">
+  <div class="mark"><b>04</b><small>C L O U D R A Y　 /　 04:17</small></div>
+  <div><h1 data-t="name">云鳐驿</h1><p data-t="welcome">今晚停航，灯给你留着。</p></div>
+</section>
+<section class="desk">
+  <div id="choose">
+    <small>WUTONG PLAY　/　VRCHAT PC</small>
+    <h2 data-t="title">旅客服务</h2>
+    <form id="sale">
+      <label class="row" for="ref" data-t="reference">地图票号</label>
+      <input type="text" id="ref" placeholder="XXXX XXXX XXXX XXXX" autocomplete="off" spellcheck="false" autocapitalize="characters" required maxlength="21" aria-describedby="hint">
+      <p class="note" data-t="hint" id="hint">在地图旅客服务台查看 16 位票号。请核对当前 VRChat 账号。</p>
+      <div class="options">
+        <label><input type="radio" name="sku" value="P" required><span><strong data-t="pass">星河航票</strong><em data-t="show">发起流星邮路与花灯归港。全场共用 180 秒间隔。</em></span><b>¥19.90</b></label>
+        <label><input type="radio" name="sku" value="L" required><span><strong data-t="lamp">旅人的灯匣</strong><em data-t="shade">解锁三款桌灯外观，好友也可看见。</em></span><b>¥9.90</b></label>
+      </div>
+      <p class="note" data-t="terms">人民币单次购买，仅限本世界 PC 版永久使用。需允许外部链接。匿名票号和权益类型可公开读取，重置世界数据可能失去关联。</p>
+      <button class="primary" type="submit" id="start" disabled data-t="review">核对订单</button>
+    </form>
+  </div>
+  <section id="confirm" hidden>
+    <small>04　/　AFDIAN</small>
+    <h2 data-t="confirm">确认爱发电订单</h2>
+    <div class="summary"><strong id="title"></strong><b id="price"></b></div>
+    <p id="ticket"></p>
+    <p data-t="copy">请保留爱发电订单留言中的识别码。若未自动填写，请复制下方整串字符并粘贴到留言框。</p>
+    <code id="code"></code>
+    <p class="note" data-t="caution">请核对商品、数量 1 和实付金额。信息不符或不能保留识别码时，请勿付款。直接赞助主页不会解锁商品。</p>
+    <a class="primary" id="pay" target="_blank" rel="noopener noreferrer" data-t="pay">前往爱发电付款 ↗</a>
+    <p data-t="after">完成支付后回地图点「刷新订单」。未到账请用下方补查，勿重复付款。</p>
+    <button id="edit" type="button" data-t="edit">← 返回修改</button>
+  </section>
+  <p id="result" role="status" aria-live="polite"></p>
+  <details id="help"><summary data-t="help">已付款但未解锁？</summary>
+    <form id="query"><label for="number" data-t="orderNo">爱发电订单号</label>
+      <input id="number" required type="text" inputmode="numeric" pattern="[0-9]{10,48}" maxlength="48" autocomplete="off">
+      <button type="submit" class="primary" data-t="verify">补查订单</button>
+    </form>
+  </details>
+  <footer><span data-t="support">需要帮助？请保留订单号并联系创作者。</span> <a href="https://ifdian.net/a/paofan25" rel="noreferrer" target="_blank">爱发电 ↗</a></footer>
+  <noscript>请启用 JavaScript 以核对订单。 Enable JavaScript to continue.</noscript>
+</section>
+</main>
+</body></html>

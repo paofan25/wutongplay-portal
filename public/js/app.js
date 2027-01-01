@@ -2047,6 +2047,7 @@ async function renderVrcPage() {
               <p style="margin:4px 0 0;font-size:13px;color:var(--ink-soft);">点击直达 VRChat 地图链接，支持 360° 全景网页沉浸预览与跑图打卡</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="/cloudray/" class="btn btn-sm btn-primary">云鳐驿 · 旅客服务</a>
               <a href="/forum" data-nav class="btn btn-sm btn-secondary">去论坛晒跑图合照</a>
               ${state.user?.role === "admin" ? `<a href="/admin" data-nav class="btn btn-sm btn-outline">后台管理 VRC 链接</a>` : ""}
             </div>
