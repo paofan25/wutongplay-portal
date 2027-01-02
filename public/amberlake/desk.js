@@ -18,14 +18,17 @@ const strings={
  order:'未匹配，请检查票号和订单号，勿重复付款|未匹配，請檢查票號和訂單號，勿重複付款|Check both numbers. Do not pay twice.|番号が一致しません。再購入しないでください|번호를 확인하세요. 다시 결제하지 마세요',
  copied:'已复制，请粘贴至订单留言|已複製，請貼至訂單留言|Copied. Paste in the order note.|注文メモに貼り付けてください|복사 완료. 주문 메모에 붙여 넣으세요'
 };
+strings.scanned='????????????????|????????????????|Ticket ID scanned. Check it against the game.|??????????????????????|??? ??? ?? ??? ?????';
 const locales=['zh-Hans','zh-Hant','en','ja','ko'];
 const tag=navigator.language.toLowerCase();
 $('lang').selectedIndex=/^zh-(tw|hk|mo|hant)/.test(tag)?1:tag.startsWith('zh')?0:tag.startsWith('ja')?3:tag.startsWith('ko')?4:2;
 const tr=k=>strings[k].split('|')[$('lang').selectedIndex];
 let revision=0;
-function clear(){revision++;$('ready').hidden=true;$('buy').removeAttribute('href');$('feedback').textContent=$('result').textContent='';}
+function clear(){revision++;$('check').hidden=false;$('ready').hidden=true;$('buy').removeAttribute('href');$('feedback').textContent=$('result').textContent='';}
 function locale(){clear();document.documentElement.lang=locales[$('lang').selectedIndex];for(const key in strings)if($(key))$(key).textContent=tr(key);}
-$('lang').onchange=locale;$('ref').oninput=clear;locale();
+$('lang').onchange=()=>{locale();if($('ref').value===scanned && scanned)loadTicket();};
+$('ref').oninput=()=>{clear();$('label').textContent=tr('label');};
+locale();
 async function request(verify){
  clear();const current=revision;
  const out=$(verify?'feedback':'result'), btn=$(verify?'verify':'check');
@@ -36,9 +39,21 @@ async function request(verify){
   if(!response.ok){out.textContent=tr(['invalid','order'].includes(data.error)?data.error:'unavailable');return;}
   if(data.owned){out.textContent=tr('ok');return;}
   if(!verify && data.url==='https://ifdian.net/item/de808eaa067711f294e652540083324c'){
-    $('code').textContent=data.ref;$('buy').href=data.url;$('ready').hidden=false;
+    $('code').textContent=data.ref;$('buy').href=data.url;$('ready').hidden=false;$('check').hidden=true;
   }
  }catch{if(revision===current)out.textContent=tr('unavailable');}finally{btn.disabled=false;}
 }
 $('check').disabled=false;$('check').onclick=()=>request(false);$('verify').onclick=()=>request(true);
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('code').textContent);$('result').textContent=tr('copied');}catch{const range=document.createRange();range.selectNodeContents($('code'));getSelection().removeAllRanges();getSelection().addRange(range);}};
+
+let scanned='';
+function loadTicket(){
+ const id=location.hash.slice(1);
+ scanned=/^AL(?:[1-9]\d{3}){3}$/.test(id)?id:'';
+ $('ref').value=scanned;
+ $('label').textContent=tr(scanned?'scanned':'label');
+ clear();
+ if(scanned)request(false);
+}
+window.addEventListener('hashchange',loadTicket);
+loadTicket();
