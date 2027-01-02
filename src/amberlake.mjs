@@ -3,7 +3,7 @@ export const plan = 'de808eaa067711f294e652540083324c';
 export const price = 3000;
 export function ticket(v) {
   if (typeof v !== 'string') return null;
-  const id = v.trim().toUpperCase();
+  const id = v.trim().toUpperCase().replace(/[ 　]/g, '-');
   return /^AL(?:[1-9]\d{3}){3}$/.test(id) || /^AL(?:-[1-9]\d{3}){3}$/.test(id)
     ? id.replaceAll('-', '') : null;
 }

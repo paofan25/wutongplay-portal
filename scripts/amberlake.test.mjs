@@ -15,6 +15,8 @@ test('single pass only, exact feed, no side effects',()=>{
  const {store,cloud}=setup();
  assert.equal(ticket('al-1234-5678-9012'),ref);
  assert.equal(ticket('AL-1234-5678-90123'),null);
+ assert.equal(ticket('AL 1234 5678 9012'),ref);
+ assert.equal(ticket('AL 1234 5678 9012 extra'),null);
  assert.ok(store.related(sample));
  assert.ok(store.settle(sample).fulfilled);
  assert.ok(store.settle(sample).alreadyFulfilled);
