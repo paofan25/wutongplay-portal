@@ -1,3 +1,4 @@
+import { amberStore, ticket as amberRef, plan as amberPlan, price as amberPrice } from "./src/amberlake.mjs";
 import http from "node:http";
 import { cloudrayStore, items as cloudrayItems, catalogueReady, allowCloudrayRequest } from "./src/cloudray.mjs";
 import fs from "node:fs";
@@ -52,6 +53,9 @@ const {
   TASK_CATALOG,
 } = await import("./src/db.mjs");
 const cloudray = cloudrayStore(db);
+const amber = amberStore(db);
+const amberOpen = () => process.env.AMBERLAKE_SALES !== "off" && getAfdianStatus().configured &&
+  (isCloudEnabled() || process.env.AMBERLAKE_PERSISTENT === "1" || process.env.CLOUDRAY_PERSISTENT === "1");
 const cloudrayOpen = () => catalogueReady && process.env.CLOUDRAY_SALES !== "off" &&
   getAfdianStatus().configured && (isCloudEnabled() || process.env.CLOUDRAY_PERSISTENT === "1");
 
@@ -888,6 +892,7 @@ function pushNotification({ userId, actorId = 0, type, title, body = "", link = 
 }
 
 function fulfillOrderFromAfdian(afdianOrder) {
+  if (amber.related(afdianOrder)) return amber.settle(afdianOrder);
   if (cloudray.related(afdianOrder)) return cloudray.settle(afdianOrder);
   if (!afdianOrder || Number(afdianOrder.status) !== 2 || !afdianOrder.out_trade_no) {
     return { ok: false, reason: "not_paid" };
@@ -926,6 +931,51 @@ function fulfillOrderFromAfdian(afdianOrder) {
   });
   return { ok: true, fulfilled: true, order_no: orderNo, user_id: localOrder.user_id };
 }
+
+    if (pathname === "/amberlake" || pathname === "/amberlake/") {
+      if (!["GET","HEAD"].includes(method)) return sendJson(res,405,{error:"method"});
+      res.setHeader("Referrer-Policy","no-referrer");
+      res.setHeader("Content-Security-Policy","default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'");
+      return serveFile(res,path.join(PUBLIC_DIR,"amberlake/index.html"),method,req);
+    }
+    if (pathname === "/amberlake/s01.txt" && ["GET","HEAD"].includes(method)) {
+      const body=amber.feed();
+      res.writeHead(200,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex","Content-Length":Buffer.byteLength(body)});
+      return res.end(method==="HEAD" ? undefined : body);
+    }
+    if (pathname === "/api/amberlake/catalog" && method==="GET") {
+      return sendJson(res,200,{open:amberOpen(),currency:"CNY",cents:amberPrice});
+    }
+    if (["/api/amberlake/start","/api/amberlake/verify"].includes(pathname) && method==="POST") {
+      res._needsCloudSync=false;
+      if (req.headers["content-type"]?.split(";")[0]!=="application/json" ||
+          (req.headers.origin && req.headers.origin!=="https://"+req.headers.host && req.headers.origin!=="http://"+req.headers.host))
+        return sendJson(res,403,{error:"origin"});
+      if (!allowCloudrayRequest(req)) return sendJson(res,429,{error:"limit"});
+      const body=await readBody(req,1024);
+      const ref=amberRef(body?.ref);
+      if (!ref) return sendJson(res,400,{error:"invalid"});
+      if (pathname.endsWith("/start")) {
+        if (amber.owns(ref)) return sendJson(res,200,{owned:true});
+        if (!amberOpen()) return sendJson(res,503,{error:"closed"});
+        return sendJson(res,200,{ref,url:"https://ifdian.net/item/"+amberPlan});
+      }
+      if (!getAfdianStatus().configured) return sendJson(res,503,{error:"unavailable"});
+      const number=String(body?.number ?? "").trim();
+      if (!/^\d{10,48}$/.test(number)) return sendJson(res,400,{error:"order"});
+      let verified;
+      try {
+        const orders=await queryAfdianOrders({out_trade_no:number});
+        verified=orders.filter(o=>String(o.out_trade_no)===number);
+      } catch {return sendJson(res,503,{error:"unavailable"});}
+      const order=verified.length===1 && verified[0];
+      if (!order || order.plan_id!==amberPlan || amberRef(order.remark)!==ref)
+        return sendJson(res,409,{error:"order"});
+      const result=amber.settle(order);
+      if ((result.ok || result.revoked) && isCloudEnabled() && !await syncDatabaseToCloud(db,DB_PATH))
+        return sendJson(res,503,{error:"unavailable"});
+      return result.ok ? sendJson(res,200,{owned:true}) : sendJson(res,409,{error:"order"});
+    }
 
     if (pathname === "/cloudray" || pathname === "/cloudray/") {
       if (!["GET", "HEAD"].includes(method)) return sendJson(res,405,{error:"method"});
